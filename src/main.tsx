@@ -540,13 +540,17 @@ function App() {
           title="View changes"
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.1.0</span> DEV
+          <span>v0.2.0</span> DEV
         </button>
         <dialog ref={changes}>
           <header>
             <h2>MyMFC · Development build</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
+          <p>
+            0.2.0 · Stability &amp; Recovery. Automatic retries apply only to a
+            session you start. Stop mining cancels retries.
+          </p>
           <p>
             Concept 07 · Unified dashboard, GPU telemetry history, local block
             observations and privacy mode.
@@ -580,6 +584,24 @@ function App() {
               {privacy ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
+          {l.phase === "Recovering" && page !== "Overview" && (
+            <div className="recoveryLine" role="status">
+              <span>{l.diagnosis}</span>
+              <b>
+                Retry {l.attempts}/3 · {l.retry_in}s
+              </b>
+            </div>
+          )}
+          {l.phase === "Synchronizing" &&
+            l.diagnosis &&
+            (page === "Overview" || page === "Node") && (
+              <div className="recoveryLine" role="status">
+                <span>{l.diagnosis}</span>
+                <button className="link" onClick={() => go("Logs")}>
+                  Open logs →
+                </button>
+              </div>
+            )}
           {found && (
             <div className="foundNotice" role="status">
               <Box size={18} />
@@ -743,6 +765,16 @@ function App() {
           {page === "Node" && (
             <>
               {node}
+              <Panel
+                title="Session recovery"
+                action={<small>{l.attempts ?? 0} / 3 retries used</small>}
+              >
+                <p className="note">
+                  Worker failures trigger retries after 5, 15 and 45 seconds.
+                  Stop mining cancels pending retries. Safety stops and closing
+                  the application require a manual start.
+                </p>
+              </Panel>
               <Panel title="Mining engine">
                 <div className="rows">
                   <div className="pair">
@@ -1162,7 +1194,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.1.0{" "}
+                    MyMFC for MFCoin 2.0 · 0.2.0{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>
@@ -1200,7 +1232,7 @@ function App() {
               onClick={() => stop()}
             >
               <Square size={14} fill="currentColor" />
-              Stop mining
+              {l.phase === "Recovering" ? "Cancel recovery" : "Stop mining"}
             </button>
           ) : (
             <button
@@ -1322,7 +1354,11 @@ function App() {
           <header>
             <h2>Local node</h2>
             <button className="link" onClick={() => go("Node")}>
-              {l.phase === "Mining" ? "Synced" : l.node ? l.phase : "Stopped"}
+              {l.phase === "Mining"
+                ? "Synced"
+                : l.node || l.phase === "Recovering"
+                  ? l.phase
+                  : "Stopped"}
             </button>
           </header>
           <div className="pair">

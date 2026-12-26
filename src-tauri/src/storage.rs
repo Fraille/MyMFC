@@ -32,7 +32,14 @@ impl Store {
             "CREATE TABLE IF NOT EXISTS local_blocks(
             session INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
             at INTEGER NOT NULL, hps INTEGER, height INTEGER);
-            CREATE INDEX IF NOT EXISTS local_blocks_at ON local_blocks(at);",
+            CREATE INDEX IF NOT EXISTS local_blocks_at ON local_blocks(at);
+            CREATE INDEX IF NOT EXISTS blocks_session ON local_blocks(session);
+            CREATE TRIGGER IF NOT EXISTS checkpoint_block AFTER INSERT ON local_blocks
+            BEGIN
+              UPDATE sessions SET updated=max(updated,NEW.at),
+                blocks=max(blocks,(SELECT count(*) FROM local_blocks WHERE session=NEW.session))
+                WHERE id=NEW.session;
+            END;",
         )?;
         let s = Self(c);
         s.prune()?;
@@ -128,13 +135,13 @@ impl Store {
                 g.and_then(|g| g.watts)
             ],
         )?;
-        t.execute("UPDATE sessions SET updated=?2,blocks=?3,total=total+?4,n=n+?5,peak=max(peak,?6) WHERE id=?1",params![id,now(),blocks,hps.unwrap_or_default(),hps.is_some(),g.and_then(|g|g.temp).unwrap_or_default()])?;
+        t.execute("UPDATE sessions SET updated=max(updated,?2),blocks=max(blocks,?3),total=total+?4,n=n+?5,peak=max(peak,?6) WHERE id=?1",params![id,now(),blocks,hps.unwrap_or_default(),hps.is_some(),g.and_then(|g|g.temp).unwrap_or_default()])?;
         t.commit()?;
         Ok(())
     }
     pub fn end(&self, id: i64, blocks: u32, outcome: &str) -> Result<()> {
         self.0.execute(
-            "UPDATE sessions SET updated=?2,blocks=?3,outcome=?4 WHERE id=?1",
+            "UPDATE sessions SET updated=max(updated,?2),blocks=max(blocks,?3),outcome=?4 WHERE id=?1",
             params![id, now(), blocks, outcome],
         )?;
         Ok(())
@@ -257,6 +264,23 @@ mod tests {
         assert!(history["found"][0]["matchAmount"].is_null());
         s.record("", 60, "100", "date").unwrap();
         assert_eq!(s.history().unwrap()["found"][0]["matchAmount"], "100");
+    }
+    #[test]
+    fn interrupt_keeps_last_observation_without_resuming() {
+        let path = std::env::temp_dir().join(format!(
+            "mymfc-interrupt-{}-{}.sqlite",
+            std::process::id(),
+            now()
+        ));
+        {
+            let s = Store::open(&path).unwrap();
+            let id = s.start(&Config::default(), None).unwrap();
+            s.found(id, now(), Some(42), None).unwrap();
+        }
+        let history = Store::open(&path).unwrap().history().unwrap();
+        assert_eq!(history["rows"][0]["outcome"], "Interrupted");
+        assert_eq!(history["rows"][0]["blocks"], 1);
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     fn sqlite_roundtrip() {

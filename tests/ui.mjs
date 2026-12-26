@@ -132,7 +132,7 @@ function fixtures() {
           const phase = window.phase;
           const syncing = phase === "Synchronizing";
           const mining = phase === "Mining";
-          const active = !["Idle", "Error"].includes(phase);
+          const active = !["Idle", "Error", "Recovering"].includes(phase);
           return {
             capacity: 8,
             workload: settings.load,
@@ -140,9 +140,19 @@ function fixtures() {
             devices: settings.cpu ? [] : [device],
             live: {
               phase,
+              diagnosis:
+                phase === "Recovering"
+                  ? "CUDA worker exited unexpectedly"
+                  : syncing
+                    ? "Catching up with the chain"
+                    : phase === "Starting"
+                      ? "Worker reported zero hashrate"
+                      : null,
+              attempts: phase === "Recovering" ? 2 : 0,
+              retry_in: phase === "Recovering" ? 12 : null,
               started: row.start,
-              blocks: mining ? 2 : 0,
-              rate: mining ? 1840061234 : null,
+              blocks: mining || phase === "Recovering" ? 2 : 0,
+              rate: mining ? 1840061234 : phase === "Starting" ? 0 : null,
               height: active
                 ? syncing
                   ? 175184 + Math.round(performance.now() * 0.226)
@@ -299,6 +309,7 @@ try {
   await go("Dashboard");
   for (const phase of [
     "Synchronizing",
+    "Recovering",
     "Idle",
     "Starting",
     "Preparing",
@@ -314,6 +325,25 @@ try {
     );
     if (phase === "Synchronizing")
       await page.getByText("Blocks / sec").waitFor({ timeout: 9000 });
+    if (phase === "Recovering") {
+      await page.getByText("Retry in 12s").waitFor({ timeout: 2000 });
+      assert(
+        await page.getByRole("button", { name: "Cancel recovery" }).isEnabled(),
+      );
+      assert(
+        await page
+          .locator(".control")
+          .getByRole("button", { name: "CPU", exact: true })
+          .isDisabled(),
+      );
+      await go("Logs");
+      await check("Recovery logs");
+      await go("Dashboard");
+    }
+    if (phase === "Starting")
+      await page
+        .getByText("Worker reported zero hashrate")
+        .waitFor({ timeout: 2000 });
     await capture("state-" + phase);
     await check(phase);
   }

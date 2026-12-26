@@ -34,10 +34,14 @@ export type Live = {
     | "Idle"
     | "Preparing"
     | "Synchronizing"
+    | "Recovering"
     | "Starting"
     | "Mining"
     | "Stopping"
     | "Error";
+  diagnosis?: string | null;
+  retry_in?: number | null;
+  attempts?: number;
   last_head_change?: number | null;
   started: number;
   rate: number | null;

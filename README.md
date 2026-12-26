@@ -1,12 +1,18 @@
 # MyMFC for MFCoin 2.0
 
-Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.1.0. Personal preview. The CUDA self-test passed on one RTX 4060 Ti. End-to-end solo mining has not been tested.
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.2.0. Personal preview. The CUDA self-test passed on one RTX 4060 Ti. End-to-end solo mining has not been tested.
+
+## Stability & Recovery
+
+Mining only begins when you start it. While a session is active, losing peers or a valid network reference pauses work until the node is ready again. Dashboard explains the current wait. A worker exit, an unresponsive node, stalled catch-up or sustained lack of positive hashrate can trigger up to three retries per session, after 5, 15 and 45 seconds. Each retry restarts the local node and, in GPU mode, its worker after synchronization. Your history stays in one session.
+
+Use Cancel recovery in the right panel to end the session during a countdown. Stop, emergency stop, quitting, temperature protection and missing GPU sensors all prevent automatic retries. Closing to the tray keeps the app running. Reopening after an interruption leaves mining off. Check Node for the retry count and Logs for details.
 
 ## Concept 07 navigation
 
 Dashboard shows local measurements over 1, 6 or 24 hours. Click Public balance for exact amounts and payout details. The eye hides sensitive fields on screen for this run. It does not change storage, clipboard access or network lookups. Mining setup includes schedules and restart. Hardware shows device details. History lists sessions and matched payouts. Network groups Overview, Miners and Blocks. System groups Node, Logs and Settings. The right panel holds start, stop, device and load controls.
 
-Local markers begin with this build. A marker records when the node reported a find. A block number is derived from the parent header when available. An address payout match at height + 10 is indirect evidence only. It cannot prove which device earned a reward. Earlier session totals remain available without fabricated timestamps.
+Local markers begin with the Concept 07 build. A marker records when the node reported a find. A block number is derived from the parent header when available. An address payout match at height + 10 is indirect evidence only. It cannot prove which device earned a reward. Earlier session totals remain available without fabricated timestamps.
 
 ## Windows mining preview
 
@@ -22,7 +28,7 @@ npm run tauri build
 
 ## Run an existing build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.1.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.2.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
 

@@ -94,6 +94,22 @@ export function Overview({
     switch (l.phase) {
       case "Mining":
         return null;
+      case "Recovering":
+        return (
+          <Panel
+            title="Session recovery"
+            cls="transition"
+            action={<small>Retry {l.attempts} of 3</small>}
+          >
+            <div className="state-title">Retry in {l.retry_in}s</div>
+            <p>
+              {l.diagnosis}. Your session stays open. Cancel recovery to end it.
+            </p>
+            <button className="link" onClick={onMining}>
+              Open logs <ChevronRight size={14} />
+            </button>
+          </Panel>
+        );
       case "Synchronizing":
         return <Progress live={l} progress={progress} />;
       case "Idle":
@@ -173,7 +189,8 @@ export function Overview({
         const message = {
           Preparing:
             "Checking the device and mining components before starting the local node.",
-          Starting: "Waiting for a fresh mining hashrate sample.",
+          Starting:
+            l.diagnosis || "Waiting for a fresh mining hashrate sample.",
           Stopping: "Stopping the workers and saving session data.",
           Error:
             "Review the mining console and check your device and component settings before retrying.",

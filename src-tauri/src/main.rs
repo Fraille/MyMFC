@@ -2,6 +2,7 @@
 mod mining;
 mod network;
 mod platform;
+mod recovery;
 mod schedule;
 mod storage;
 use anyhow::{Result, ensure};

@@ -44,7 +44,11 @@ Use the standard src-tauri/target directory for Windows builds. After npm run ta
 
 ## Concept 07
 
-Run npm run test:ui for offline Edge checks against mocked IPC. These cover all ten pages, seven engine phases, scaled layouts, both sidebar toggles, privacy, exact balance, chart markers, tray navigation, scheduling and CPU/GPU selection. The Rust storage test covers sensor averages and address payout matching. These checks do not start mining or establish live block attribution.
+Run npm run test:ui for offline Edge checks against mocked IPC. These cover all ten pages, eight engine phases, scaled layouts, both sidebar toggles, privacy, exact balance, chart markers, tray navigation, scheduling and CPU/GPU selection. The Rust storage test covers sensor averages and address payout matching. These checks do not start mining or establish live block attribution.
+
+## 0.2.0 recovery checks
+
+Offline Rust tests exercise the retry cap, cancellation during countdown, fatal errors, stall timers, simulated worker loss, peer loss, zero hashrate, fresh verification after reconnect and reopening an interrupted SQLite session. The UI suite uses mocked IPC for the recovery countdown, cancellation control, disabled device selection and diagnosis text. No node, CUDA helper or real mining session is needed. Actual Windows process recovery under load remains a live acceptance item.
 
 ## Future live acceptance
 

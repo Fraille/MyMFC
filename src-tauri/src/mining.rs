@@ -1,9 +1,10 @@
 use crate::{
     Config, Rig, network,
     platform::{self, Gpu, Job},
+    recovery::{self, Fault, Watchdog},
     storage::now,
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -24,6 +25,7 @@ pub enum Phase {
     Idle,
     Preparing,
     Synchronizing,
+    Recovering,
     Starting,
     Mining,
     Stopping,
@@ -32,6 +34,9 @@ pub enum Phase {
 #[derive(Serialize, Default)]
 pub struct Live {
     pub phase: Phase,
+    pub diagnosis: Option<String>,
+    pub attempts: usize,
+    pub retry_in: Option<u64>,
     pub started: i64,
     pub blocks: u32,
     pub rate: Option<u64>,
@@ -109,6 +114,8 @@ impl Live {
         };
         self.log(error.clone().unwrap_or_else(|| "Session stopped".into()));
         self.error = error;
+        self.diagnosis = None;
+        self.retry_in = None;
         self.node = None;
         self.cuda = None;
         self.rate = None;
@@ -186,6 +193,20 @@ fn advance(l: &mut Live, gate: &mut impl Control, s: Sync, load: u32) -> Result<
         && s.height > 0
         && !s.syncing
         && s.height.saturating_add(6) >= s.target;
+    l.diagnosis = if s.height == 0 && s.target == 0 {
+        Some("Waiting for local node RPC")
+    } else if s.peers == 0 {
+        Some("No peers connected. Waiting for the network")
+    } else if s.syncing || s.height.saturating_add(6) < s.target {
+        Some("Catching up with the chain")
+    } else if !s.verified {
+        Some("Waiting for a synced Mainnet reference")
+    } else if s.height == 0 {
+        Some("Waiting for the first block")
+    } else {
+        None
+    }
+    .map(str::to_owned);
     if !ready {
         gate.set(0)?;
         l.phase = Phase::Synchronizing;
@@ -200,9 +221,17 @@ fn advance(l: &mut Live, gate: &mut impl Control, s: Sync, load: u32) -> Result<
             .sample
             .filter(|(v, _, at)| *v == load && at.elapsed().as_secs() < 12)
             .map(|(_, r, _)| r);
-        l.phase = if l.rate.is_some() {
+        l.phase = if l.rate.is_some_and(|r| r > 0) {
             Phase::Mining
         } else {
+            l.diagnosis = Some(
+                if l.rate == Some(0) {
+                    "Worker reported zero hashrate"
+                } else {
+                    "Waiting for a fresh hashrate sample"
+                }
+                .into(),
+            );
             Phase::Starting
         };
     }
@@ -234,11 +263,16 @@ struct LogSource {
     id: i64,
     endpoint: Option<String>,
 }
-fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, source: LogSource, session: i64) {
+fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, source: LogSource, pid: u32) {
     thread::spawn(move || {
         for bytes in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
             let mut l = rig.live.lock().unwrap();
-            if l.started != session || !l.active() {
+            let active_pid = if source.endpoint.is_none() {
+                l.cuda
+            } else {
+                l.node
+            };
+            if active_pid != Some(pid) || !l.active() {
                 break;
             }
             let raw = String::from_utf8_lossy(&bytes);
@@ -280,9 +314,14 @@ fn launch(job: &Job, cmd: &mut Command, rig: &Arc<Rig>, source: LogSource) -> Re
         child.stdout.take().unwrap(),
         rig.clone(),
         source.clone(),
-        l.started,
+        child.id(),
     );
-    drain(child.stderr.take().unwrap(), rig.clone(), source, l.started);
+    drain(
+        child.stderr.take().unwrap(),
+        rig.clone(),
+        source,
+        child.id(),
+    );
     Ok(child)
 }
 fn node_key(job: &Job, bin: &Path, spec: &Path, data: &Path, rig: &Rig) -> Result<()> {
@@ -383,15 +422,13 @@ impl Worker for Child {
     }
 }
 fn check_workers<W: Worker>(node: &mut W, cuda: Option<&mut W>) -> Result<()> {
-    ensure!(
-        node.alive()?,
-        "Node exited unexpectedly. Check the console."
-    );
-    if let Some(gpu) = cuda {
-        ensure!(
-            gpu.alive()?,
-            "CUDA worker exited. Check your driver and console."
-        );
+    if !node.alive()? {
+        return Err(Fault::NodeExit.into());
+    }
+    if let Some(gpu) = cuda
+        && !gpu.alive()?
+    {
+        return Err(Fault::CudaExit.into());
     }
     Ok(())
 }
@@ -482,7 +519,7 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
     let mut last_check = Instant::now() - Duration::from_secs(60);
     let mut last_good = Instant::now();
     let mut sampled = None::<Instant>;
-    let mut last_hash = Instant::now();
+    let mut watchdog = Watchdog::default();
     let result = (|| -> Result<()> {
         while !rig.cancelled() {
             check_workers(&mut node, cuda.as_mut())?;
@@ -499,14 +536,18 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
                     last_good = Instant::now();
                     s
                 }
-                Err(e) => {
-                    if last_good.elapsed().as_secs() > 60 {
-                        bail!("Local RPC timed out: {e}")
+                Err(_) => {
+                    if last_good.elapsed().as_secs() >= 60 {
+                        return Err(Fault::Rpc.into());
                     }
                     Sync::default()
                 }
             };
-            if state.peers > 0 && !state.syncing && state.height + 6 >= state.target {
+            if state.peers == 0 || state.syncing || state.height.saturating_add(6) < state.target {
+                if remote.take().is_some() {
+                    last_check = Instant::now() - Duration::from_secs(30);
+                }
+            } else {
                 if last_check.elapsed().as_secs() >= 30 {
                     last_check = Instant::now();
                     remote = network::head(&rig.http).ok();
@@ -521,7 +562,7 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
                     state.target = state.target.max(h);
                     state.verified = true;
                     if !config.cpu
-                        && state.height + 6 >= state.target
+                        && state.height.saturating_add(6) >= state.target
                         && cuda.is_none()
                         && !rig.cancelled()
                     {
@@ -543,21 +584,21 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
             }
             let gpu = sensor(rig, config)?;
             let workload = rig.config.lock().unwrap().workload();
-            let (rate, blocks) = {
+            watchdog.progress(
+                Instant::now(),
+                state.height,
+                state.peers > 0 && state.height.saturating_add(6) < state.target,
+            )?;
+            let (rate, blocks, enabled) = {
                 let mut l = rig.live.lock().unwrap();
                 advance(&mut l, &mut gate, state, workload)?;
-                (l.rate, l.blocks)
+                (
+                    l.rate,
+                    l.blocks,
+                    matches!(l.phase, Phase::Starting | Phase::Mining),
+                )
             };
-            if rate.is_some()
-                || (!config.cpu && cuda.is_none())
-                || !matches!(rig.live.lock().unwrap().phase, Phase::Starting)
-            {
-                last_hash = Instant::now();
-            }
-            ensure!(
-                last_hash.elapsed().as_secs() <= 45,
-                "Miner stopped reporting hashrate"
-            );
+            watchdog.rate(Instant::now(), enabled, rate)?;
             if sampled.is_none_or(|at| at.elapsed().as_secs() >= 5) {
                 rig.store
                     .lock()
@@ -574,19 +615,75 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
         }
         Ok(())
     })();
-    let _ = gate.set(0);
+    let gate_result = gate.set(0);
     stop_workers(
         &mut node,
         cuda.as_mut(),
-        rig.emergency.load(Ordering::Acquire) || result.is_err(),
+        rig.emergency.load(Ordering::Acquire) || gate_result.is_err(),
     );
+    gate_result.context("Could not disable the mining gate")?;
     result
 }
 
 pub fn supervise(rig: &Arc<Rig>, config: Config) -> Result<()> {
     let gpu = sensor(rig, &config)?;
     let id = rig.store.lock().unwrap().start(&config, gpu.as_ref())?;
-    let result = run(rig, &config, id);
+    let cancelled = || {
+        rig.cancelled()
+            || rig.exiting.load(Ordering::Acquire)
+            || rig.thermal.load(Ordering::Acquire)
+            || rig.emergency.load(Ordering::Acquire)
+    };
+    let result = recovery::recover(
+        cancelled,
+        || {
+            sensor(rig, &config)?;
+            run(rig, &config, id)
+        },
+        |fault, attempt, delay| {
+            let blocks = {
+                let mut l = rig.live.lock().unwrap();
+                if cancelled() {
+                    return Ok(());
+                }
+                l.phase = Phase::Recovering;
+                l.sample = None;
+                l.rate = None;
+                l.height = None;
+                l.peers = None;
+                l.target = None;
+                l.last_head_change = None;
+                l.node = None;
+                l.cuda = None;
+                l.attempts = attempt;
+                l.retry_in = Some(delay);
+                l.diagnosis = Some(fault.to_string());
+                l.log(format!(
+                    "{fault}. Recovery {attempt}/{} in {delay}s",
+                    recovery::DELAYS.len()
+                ));
+                l.blocks
+            };
+            rig.store.lock().unwrap().sample(id, None, None, blocks)?;
+            let started = Instant::now();
+            while !cancelled() {
+                let remaining = delay.saturating_sub(started.elapsed().as_secs());
+                if remaining == 0 {
+                    break;
+                }
+                rig.live.lock().unwrap().retry_in = Some(remaining);
+                thread::sleep(Duration::from_millis(100));
+            }
+            let mut l = rig.live.lock().unwrap();
+            l.retry_in = None;
+            if !cancelled() {
+                l.phase = Phase::Preparing;
+                l.diagnosis = None;
+                l.log("Rechecking components and restarting the local node".into());
+            }
+            Ok(())
+        },
+    );
     let blocks = rig.live.lock().unwrap().blocks;
     let outcome = if rig.thermal.load(Ordering::Acquire) {
         "Safety stop"
@@ -608,6 +705,34 @@ pub fn supervise(rig: &Arc<Rig>, config: Config) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reconnect_requires_verification_and_fresh_positive_rate() {
+        let mut l = Live::default();
+        l.begin(false).unwrap();
+        let mut gate = Fake::default();
+        let state = |peers, verified| Sync {
+            height: 101,
+            target: 102,
+            peers,
+            verified,
+            syncing: false,
+        };
+        advance(&mut l, &mut gate, state(2, true), 50).unwrap();
+        l.output("MFC_CUDA_HASHRATE load=50 hps=0", true);
+        advance(&mut l, &mut gate, state(2, true), 50).unwrap();
+        assert_eq!(l.phase, Phase::Starting);
+        assert!(l.diagnosis.as_ref().unwrap().contains("zero"));
+        advance(&mut l, &mut gate, state(0, true), 50).unwrap();
+        l.output("MFC_CUDA_HASHRATE load=50 hps=100", true);
+        advance(&mut l, &mut gate, state(2, false), 50).unwrap();
+        advance(&mut l, &mut gate, state(2, true), 50).unwrap();
+        assert_eq!(l.rate, None);
+        l.output("MFC_CUDA_HASHRATE load=50 hps=200", true);
+        advance(&mut l, &mut gate, state(2, true), 50).unwrap();
+        assert_eq!(l.rate, Some(200));
+        assert!(l.diagnosis.is_none());
+        assert_eq!(gate.0, [50, 50, 0, 0, 50, 50]);
+    }
     #[derive(Default)]
     struct Fake(Vec<u32>);
     struct FakeChild {
