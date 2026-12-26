@@ -1,1 +1,44 @@
-# MyMFC
+# MyMFC for MFCoin 2.0
+
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.1.0. Personal preview. The CUDA self-test passed on one RTX 4060 Ti. End-to-end solo mining has not been tested.
+
+## Windows mining preview
+
+The CPU and schedule build is under `src-tauri/target/parity/release/mymfc.exe`. The older GPU preview remains in ui-dev. Both use the same application ID, data directory and instance lock. Run only one at a time. For an isolated visual check, use `npm run test:ui` instead of launching another native process.
+
+To rebuild without overwriting the standard output, use a separate PowerShell session from the repository root.
+
+```powershell
+$env:CARGO_TARGET_DIR = Join-Path $PWD 'src-tauri\target\parity'
+$env:CARGO_BUILD_JOBS = '2'
+npm run tauri build
+```
+
+## Run an existing build
+
+Launch `src-tauri/target/parity/release/mymfc.exe` or use `src-tauri/target/parity/release/bundle/nsis/MyMFC_0.1.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+
+Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
+
+1. In PowerShell from the project directory, run `.\scripts\install-components.ps1` once if the components are missing. It downloads the pinned MFC Miner Windows archive, verifies SHA-256, extracts only the three required files and never launches them. Already verified files are reused.
+2. In Settings, paste only your public Mainnet mfcx address, choose CPU and thread count or select the intended NVIDIA GPU and save. The address is looked up on mf.life. Confirm it belongs to your external wallet. The checksum cannot establish ownership. No seed, wallet password or private key is needed.
+3. For CUDA, choose a manual load (default 50%) or set both local start times and loads under Mining → GPU schedule. Check Use schedule and click Apply schedule. To return to the saved manual load, uncheck it and apply. This only changes the duty cycle during an existing session. The temperature limit (default 82 °C) applies only to GPU mining. CPU mode uses the node directly with the saved thread count. Choose Start mining only when you intend to run the selected workers. The first sync needs time, network bandwidth and disk space. Watch the console and local node progress. A public Mainnet reference must be available.
+4. Stop mining ends the session. Emergency stop in the sidebar or tray terminates the managed job. Closing the window exits by default. If you enable tray mode, minimizing or closing hides the window and an active session continues. Left-click the tray icon to return. Hover for status and rate. Right-click to start with saved settings, stop, open the console or quit.
+
+Data lives in `%LOCALAPPDATA%\com.fraille.mymfc`. The node database is separate from history.sqlite. Uninstalling the app may leave user data and optional helpers there. Treat node-data as private. Only one instance may use the profile.
+
+## Build from source
+
+Use x64 PowerShell in the repository root. Windows App Installer provides winget.
+
+```powershell
+.\scripts\setup-windows.ps1 -CheckOnly
+.\scripts\setup-windows.ps1
+npm run tauri dev
+# Close the development instance before launching another build.
+npm run tauri build
+```
+
+Setup checks MSVC, SDK, WebView2, Git, Node, npm and the stable Rust MSVC toolchain. By default it installs missing prerequisites with winget and prepares locked dependencies. Use `-WithComponents` to opt into the separate upstream download. A new shell may be needed for PATH updates. When winget or UAC requires manual action, use [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), choose Desktop development with C++ and a Windows 11 SDK, install [Rustup](https://rustup.rs/) and a current [Node LTS](https://nodejs.org/), then rerun the check. No driver is changed by setup.
+
+The Vite page alone has no native bridge. Run the Tauri command for the actual app. See [mining parity](docs/FUNCTIONAL_PARITY.md), [testing](docs/TESTING.md), [security](docs/SECURITY.md), [research](docs/RESEARCH.md), [architecture](docs/ARCHITECTURE.md), [roadmap](docs/ROADMAP.md) and [notices](THIRD_PARTY_NOTICES.md).

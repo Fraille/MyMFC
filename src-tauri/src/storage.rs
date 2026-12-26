@@ -1,0 +1,234 @@
+use crate::{Config, platform::Gpu};
+use anyhow::{Result, ensure};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+use std::{
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+pub struct Store(pub Connection);
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        let c = Connection::open(path)?;
+        let version: u32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        ensure!(version <= 2, "Unsupported database version");
+        if version == 0 {
+            c.execute_batch(include_str!("schema.sql"))?;
+        }
+        if version < 2 {
+            c.execute_batch("BEGIN; CREATE TABLE rewards(address TEXT NOT NULL, block INTEGER NOT NULL, amount TEXT NOT NULL, time TEXT NOT NULL, observed INTEGER NOT NULL, PRIMARY KEY(address,block)); PRAGMA user_version=2; COMMIT;")?;
+        }
+        c.execute_batch("PRAGMA foreign_keys=ON; UPDATE sessions SET outcome='Interrupted' WHERE outcome='Active';")?;
+        // Keep the original settings JSON readable by the UI preview.
+        c.execute_batch("CREATE TABLE IF NOT EXISTS mining_preferences(id INTEGER PRIMARY KEY CHECK(id=1),cpu INTEGER NOT NULL,threads INTEGER NOT NULL,schedule TEXT NOT NULL);")?;
+        let s = Self(c);
+        s.prune()?;
+        Ok(s)
+    }
+    pub fn prune(&self) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM rewards WHERE observed<?1",
+            [now() - 365 * 86400],
+        )?;
+        self.0
+            .execute("DELETE FROM samples WHERE at < ?1", [now() - 7 * 86400])?;
+        self.0.execute(
+            "DELETE FROM sessions WHERE started < ?1 AND outcome!='Active'",
+            [now() - 365 * 86400],
+        )?;
+        Ok(())
+    }
+    pub fn config(&self) -> Result<Config> {
+        let raw: Option<String> = self
+            .0
+            .query_row("SELECT settings FROM config WHERE id=1", [], |r| r.get(0))
+            .optional()?;
+        let mut c: Config = raw
+            .map(|s| serde_json::from_str(&s))
+            .transpose()?
+            .unwrap_or_default();
+        if let Some((cpu, threads, schedule)) = self
+            .0
+            .query_row(
+                "SELECT cpu,threads,schedule FROM mining_preferences WHERE id=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)),
+            )
+            .optional()?
+        {
+            c.cpu = cpu;
+            c.threads = threads;
+            c.schedule = serde_json::from_str(&schedule)?;
+        }
+        Config::validate(&c)?;
+        Ok(c)
+    }
+    pub fn save(&self, c: &Config) -> Result<()> {
+        c.validate()?;
+        let t = self.0.unchecked_transaction()?;
+        let mut legacy = serde_json::to_value(c)?;
+        for field in ["cpu", "threads", "schedule"] {
+            legacy.as_object_mut().unwrap().remove(field);
+        }
+        t.execute(
+            "INSERT OR REPLACE INTO config VALUES(1,?1)",
+            [legacy.to_string()],
+        )?;
+        t.execute(
+            "INSERT OR REPLACE INTO mining_preferences VALUES(1,?1,?2,?3)",
+            params![c.cpu, c.threads, serde_json::to_string(&c.schedule)?],
+        )?;
+        t.commit()?;
+        Ok(())
+    }
+    pub fn start(&self, c: &Config, g: Option<&Gpu>) -> Result<i64> {
+        self.prune()?;
+        self.0.execute(
+            "INSERT INTO sessions(started,updated,address,gpu) VALUES(?1,?1,?2,?3)",
+            params![
+                now(),
+                c.address,
+                g.map_or_else(
+                    || format!("CPU · {} threads", c.threads),
+                    |g| g.name.clone()
+                )
+            ],
+        )?;
+        Ok(self.0.last_insert_rowid())
+    }
+    pub fn sample(
+        &mut self,
+        id: i64,
+        hps: Option<u64>,
+        g: Option<&Gpu>,
+        blocks: u32,
+    ) -> Result<()> {
+        let hps = hps.map(i64::try_from).transpose()?;
+        let t = self.0.transaction()?;
+        t.execute(
+            "INSERT INTO samples VALUES(?1,?2,?3,?4,?5)",
+            params![
+                id,
+                now(),
+                hps,
+                g.and_then(|g| g.temp),
+                g.and_then(|g| g.watts)
+            ],
+        )?;
+        t.execute("UPDATE sessions SET updated=?2,blocks=?3,total=total+?4,n=n+?5,peak=max(peak,?6) WHERE id=?1",params![id,now(),blocks,hps.unwrap_or_default(),hps.is_some(),g.and_then(|g|g.temp).unwrap_or_default()])?;
+        t.commit()?;
+        Ok(())
+    }
+    pub fn end(&self, id: i64, blocks: u32, outcome: &str) -> Result<()> {
+        self.0.execute(
+            "UPDATE sessions SET updated=?2,blocks=?3,outcome=?4 WHERE id=?1",
+            params![id, now(), blocks, outcome],
+        )?;
+        Ok(())
+    }
+    pub fn known(&self, address: &str, block: i64) -> Result<bool> {
+        Ok(self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM rewards WHERE address=?1 AND block=?2)",
+            params![address, block],
+            |r| r.get(0),
+        )?)
+    }
+    pub fn record(&self, address: &str, block: i64, amount: &str, time: &str) -> Result<()> {
+        amount.parse::<u128>()?;
+        self.0.execute(
+            "INSERT OR IGNORE INTO rewards VALUES(?1,?2,?3,?4,?5)",
+            params![address, block, amount, time, now()],
+        )?;
+        Ok(())
+    }
+    pub fn rewards(&self, address: &str) -> Result<Value> {
+        let mut stmt = self.0.prepare(
+            "SELECT block,amount,time FROM rewards WHERE address=?1 ORDER BY block DESC",
+        )?;
+        let mut rows = stmt.query([address])?;
+        let mut total = 0u128;
+        let mut recent = Vec::new();
+        while let Some(row) = rows.next()? {
+            let value: String = row.get(1)?;
+            total = total
+                .checked_add(value.parse()?)
+                .ok_or_else(|| anyhow::anyhow!("Amount overflow"))?;
+            if recent.len() < 200 {
+                recent.push(json!({"block":row.get::<_,i64>(0)?,"amount":value,"time":row.get::<_,String>(2)?}));
+            }
+        }
+        Ok(json!({"total":total.to_string(),"recent":recent}))
+    }
+    pub fn history(&self) -> Result<Value> {
+        let mut sessions=self.0.prepare("SELECT started,updated,blocks,total/nullif(n,0),peak,outcome,gpu,address FROM sessions ORDER BY id DESC LIMIT 200")?;
+        let rows=sessions.query_map([],|r|Ok(json!({"start":r.get::<_,i64>(0)?,"end":r.get::<_,i64>(1)?,"blocks":r.get::<_,u32>(2)?,"rate":r.get::<_,Option<i64>>(3)?,"peak":r.get::<_,u32>(4)?,"outcome":r.get::<_,String>(5)?,"gpu":r.get::<_,String>(6)?,"address":r.get::<_,String>(7)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut samples=self.0.prepare("SELECT at/60*60,CAST(avg(hps) AS INTEGER) FROM samples WHERE at>=?1 AND hps IS NOT NULL GROUP BY at/60 ORDER BY at/60")?;
+        let points = samples
+            .query_map([now() - 86400], |r| {
+                Ok(json!({"at":r.get::<_,i64>(0)?,"hashrate":r.get::<_,i64>(1)?}))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(json!({"rows":rows,"points":points}))
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unique_exact_rewards() {
+        let s = Store::open(Path::new(":memory:")).unwrap();
+        for block in [10, 10, 11] {
+            s.record("a", block, "10000000000000000001", "2026")
+                .unwrap()
+        }
+        assert_eq!(s.rewards("a").unwrap()["total"], "20000000000000000002");
+        assert_eq!(s.rewards("b").unwrap()["total"], "0");
+    }
+    #[test]
+    fn legacy_and_cpu_settings() {
+        let mut s = Store::open(Path::new(":memory:")).unwrap();
+        s.0.execute(
+            "INSERT INTO config VALUES(1,?1)",
+            [r#"{"gpu":"","address":"","load":25,"limit":82,"tray":false,"refresh":30}"#],
+        )
+        .unwrap();
+        let mut c = s.config().unwrap();
+        assert!(!c.cpu && !c.schedule.enabled && c.workload() == 25);
+        c.cpu = true;
+        c.threads = 2;
+        c.schedule.enabled = true;
+        s.save(&c).unwrap();
+        let legacy: String =
+            s.0.query_row("SELECT settings FROM config", [], |r| r.get(0))
+                .unwrap();
+        let old: Value = serde_json::from_str(&legacy).unwrap();
+        assert_eq!(old.as_object().unwrap().len(), 6);
+        assert!(old.get("cpu").is_none());
+        assert!(s.config().unwrap() == c);
+        assert_eq!(c.workload(), 2);
+        let id = s.start(&c, None).unwrap();
+        s.sample(id, Some(55), None, 0).unwrap();
+        assert_eq!(s.history().unwrap()["rows"][0]["gpu"], "CPU · 2 threads");
+    }
+    #[test]
+    fn sqlite_roundtrip() {
+        let mut s = Store::open(Path::new(":memory:")).unwrap();
+        let c = Config::default();
+        s.save(&c).unwrap();
+        assert_eq!(s.config().unwrap().load, c.load);
+        let g = Gpu::default();
+        let id = s.start(&c, Some(&g)).unwrap();
+        for h in [Some(10), None, Some(20)] {
+            s.sample(id, h, Some(&g), 1).unwrap();
+        }
+        s.end(id, 1, "Stopped").unwrap();
+        assert_eq!(s.history().unwrap()["rows"][0]["rate"], 15);
+    }
+}

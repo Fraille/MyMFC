@@ -1,0 +1,47 @@
+# Testing
+
+From an x64 PowerShell session with Cargo on PATH, run the following.
+
+```powershell
+.\scripts\setup-windows.ps1 -CheckOnly
+npm run lint
+npm test
+npm run build
+Push-Location src-tauri
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+# Optional read-only live check using a public Mainnet account, no local mining
+cargo test public_api -- --ignored
+Pop-Location
+npm run tauri build
+```
+
+The offline suite covers state, loss of sync, fake process failure and shutdown, log parsing, address validation, amount precision, payout matching, migrations, settings, missing helpers, unavailable sensors, backoff and a local HTTP 503. Windows job tests run whoami and a loopback ping. Kill-on-close is verified by child lifetime because Windows may return zero on forced termination.
+
+## Session record
+
+- Windows 11 Pro x64 build 26200, PowerShell 7.7, Git 2.56, Node 26.13.1 LTS, npm 11.20, Rustup 1.29.3, Rust/Cargo 1.101, MSVC 14.52.37025, Windows SDK 10.0.26100.0 and WebView2 159.0.4402.78.
+- TypeScript strict, ESLint, frontend build, 3 Vitest and 14 local Rust tests, rustfmt and Clippy passed. The separately run public API test passed, including 7/30/90-day responses and a historical payout pair. A slow analytics request initially timed out at eight seconds. Analytics now allow thirty seconds.
+- Built the optimized EXE and unsigned per-user NSIS installer. Opened the desktop application and inspected Overview, Mining, Network, History and Settings. Checked the default view and 125% WebView2 rendering without changing Windows display settings. Actual Windows DPI transitions, multi-monitor movement and clean installation remain untested.
+- RTX 4060 Ti, driver 617.14. Live nvidia-smi sensors worked. The owner authorized only MFCCudaMiner.exe --validate-only. The hash-pinned helper returned 8/8 matches and exited with code zero. No node, benchmark or mining session was started.
+
+## Dev UI regression testing
+
+Run `npm run test:ui` with Microsoft Edge installed. The script builds the frontend, serves it on loopback and injects a test-only IPC replacement into a headless browser. All screenshot values are fixtures. No native application is launched. The test fails on unhandled browser errors, unexpected control commands or horizontal overflow of the main panels.
+
+The suite visits five pages and all seven supervisor phases. It checks the available CSS viewport at 100%, 125% and 150% equivalents of 1216×814, 1366×768, 1920×1080 and 2560×1440. This does not change Windows settings or test native monitor DPI transitions. Review the captures in `src-tauri/target/parity/screens`.
+
+The dev redesign passed 6 Vitest tests, 14 offline Rust tests, strict TypeScript, ESLint, rustfmt, release Clippy and the headless UI suite. Live RPC and hardware tests are excluded from this redesign pass.
+
+## Parity build checks
+
+The parity build uses a separate CARGO_TARGET_DIR ending in target/parity. After npm run tauri build, run .\scripts\checksums.ps1 in the same shell. Both unsigned outputs are listed relative to the release directory in SHA256SUMS.txt.
+
+20 offline Rust tests passed in release mode plus a separate read-only public API test using a published account. These include CPU and CUDA gate values, local day and night boundaries, old settings compatibility, isolated SQLite, worker lifetime, payout arguments, imported block exclusion, stale rates and tray control states. The live node from the earlier build was left running. Read-only inspection found only loopback TCP listeners and matching SHA-256 for all three components.
+
+6 Vitest tests and the headless IPC suite passed. The suite now also opens the console via simulated tray request, rejects equal start times, saves a night load, switches to CPU and checks readiness without GPU sensors. No hardware session or native application was started. Native tray behavior, clipboard, actual worker throughput, restart and clean install remain acceptance checks.
+
+## Future live acceptance
+
+Only after separate explicit permission for a real session, have the owner supply their public payout address through Settings. Verify node identity creation, loopback RPC, Mainnet height, worker PIDs, measured rate, load transitions, emergency stop, restart cancellation, persistence, network loss and recovery. Verify termination after killing the UI in a disposable test profile. Test thermal decisions with simulated sensors. Never intentionally overheat a GPU. Confirm any reward against independent finalized data before calling the MVP complete.

@@ -1,0 +1,14 @@
+# Roadmap
+
+| Phase | Current status | Remaining acceptance work |
+| --- | --- | --- |
+| 0. Environment and research | Windows tools and upstream manifests verified | Reproduce upstream binaries independently before wider distribution |
+| 1. Architecture | Tauri, Rust, React, SQLite and locked builds | Keep security boundaries narrow |
+| 2. Desktop UI | Redesigned five views, state-aware overview, local fonts, owner-supplied MyMFC logo and bracket tray icon | Verify native display changes and tray readability on multiple monitors |
+| 3. Mainnet | Status, race, supply, charts, blocks, public account and matched payouts | Validate wider reward coverage and future runtime changes |
+| 4. Native solo mining | Windows supervisor, RPC checks, verified helpers and load gate | Explicitly authorized live sync, start, load, stop and restart trial |
+| 5. Hardware and history | NVIDIA sensors, safety stop, session summaries and SQLite | Verify under sustained authorized load and after an interrupted session |
+| 6. Quality | Automated checks, live read-only APIs, Windows UI and GPU self-test | Full hardware lifecycle, extended offline recovery and external review |
+| 7. Distribution | Unsigned per-user NSIS build | Test install, upgrade and removal on clean Windows. Review notices and signing before publication |
+
+The MVP remains open until an authorized mining session verifies the entire lifecycle, hashrate, persistence and payout behavior.
