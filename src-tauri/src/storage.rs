@@ -28,6 +28,12 @@ impl Store {
         c.execute_batch("PRAGMA foreign_keys=ON; UPDATE sessions SET outcome='Interrupted' WHERE outcome='Active';")?;
         // Keep the original settings JSON readable by the UI preview.
         c.execute_batch("CREATE TABLE IF NOT EXISTS mining_preferences(id INTEGER PRIMARY KEY CHECK(id=1),cpu INTEGER NOT NULL,threads INTEGER NOT NULL,schedule TEXT NOT NULL);")?;
+        c.execute_batch(
+            "CREATE TABLE IF NOT EXISTS local_blocks(
+            session INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            at INTEGER NOT NULL, hps INTEGER, height INTEGER);
+            CREATE INDEX IF NOT EXISTS local_blocks_at ON local_blocks(at);",
+        )?;
         let s = Self(c);
         s.prune()?;
         Ok(s)
@@ -166,6 +172,18 @@ impl Store {
         }
         Ok(json!({"total":total.to_string(),"recent":recent}))
     }
+    pub fn found(&self, id: i64, at: i64, rate: Option<u64>, height: Option<u64>) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO local_blocks(session,at,hps,height) VALUES(?1,?2,?3,?4)",
+            params![
+                id,
+                at,
+                rate.map(i64::try_from).transpose()?,
+                height.map(i64::try_from).transpose()?
+            ],
+        )?;
+        Ok(())
+    }
     pub fn history(&self) -> Result<Value> {
         let mut sessions=self.0.prepare("SELECT started,updated,blocks,total/nullif(n,0),peak,outcome,gpu,address FROM sessions ORDER BY id DESC LIMIT 200")?;
         let rows=sessions.query_map([],|r|Ok(json!({"start":r.get::<_,i64>(0)?,"end":r.get::<_,i64>(1)?,"blocks":r.get::<_,u32>(2)?,"rate":r.get::<_,Option<i64>>(3)?,"peak":r.get::<_,u32>(4)?,"outcome":r.get::<_,String>(5)?,"gpu":r.get::<_,String>(6)?,"address":r.get::<_,String>(7)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -175,7 +193,11 @@ impl Store {
                 Ok(json!({"at":r.get::<_,i64>(0)?,"hashrate":r.get::<_,i64>(1)?}))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(json!({"rows":rows,"points":points}))
+        let mut telemetry=self.0.prepare("SELECT at/60*60,avg(temp),avg(watts) FROM samples WHERE at>=?1 AND (temp IS NOT NULL OR watts IS NOT NULL) GROUP BY at/60 ORDER BY at/60")?;
+        let sensors=telemetry.query_map([now()-86400],|r|Ok(json!({"at":r.get::<_,i64>(0)?,"temp":r.get::<_,Option<f64>>(1)?,"watts":r.get::<_,Option<f64>>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut query=self.0.prepare("SELECT b.at,b.height,b.hps,r.amount FROM local_blocks b JOIN sessions s ON s.id=b.session LEFT JOIN rewards r ON r.address=s.address AND r.block=b.height+10 WHERE b.at>=?1 ORDER BY b.at DESC")?;
+        let found=query.query_map([now()-86400],|r|Ok(json!({"at":r.get::<_,i64>(0)?,"height":r.get::<_,Option<i64>>(1)?,"rate":r.get::<_,Option<i64>>(2)?,"matchAmount":r.get::<_,Option<String>>(3)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(json!({"rows":rows,"points":points,"sensors":sensors,"found":found}))
     }
 }
 #[cfg(test)]
@@ -216,6 +238,25 @@ mod tests {
         let id = s.start(&c, None).unwrap();
         s.sample(id, Some(55), None, 0).unwrap();
         assert_eq!(s.history().unwrap()["rows"][0]["gpu"], "CPU · 2 threads");
+    }
+    #[test]
+    fn block_observations() {
+        let mut s = Store::open(Path::new(":memory:")).unwrap();
+        let c = Config::default();
+        let g = Gpu {
+            temp: Some(57),
+            watts: Some(103.5),
+            ..Default::default()
+        };
+        let id = s.start(&c, Some(&g)).unwrap();
+        s.sample(id, Some(123), Some(&g), 1).unwrap();
+        s.found(id, now(), Some(123), Some(50)).unwrap();
+        s.record("other", 60, "100", "date").unwrap();
+        let history = s.history().unwrap();
+        assert_eq!(history["sensors"][0]["watts"], 103.5);
+        assert!(history["found"][0]["matchAmount"].is_null());
+        s.record("", 60, "100", "date").unwrap();
+        assert_eq!(s.history().unwrap()["found"][0]["matchAmount"], "100");
     }
     #[test]
     fn sqlite_roundtrip() {

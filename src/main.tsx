@@ -1,7 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  Cpu,
+  Users,
+  Blocks,
+  Server,
+  Eye,
+  EyeOff,
+  PanelLeft,
+  PanelRight,
+  Box,
   CircleAlert,
   Copy,
   ExternalLink,
@@ -24,6 +33,7 @@ import {
 import { Overview } from "./Overview";
 import { useSync } from "./sync";
 import {
+  duration,
   clock,
   coins,
   fmt,
@@ -57,13 +67,19 @@ import notices from "../THIRD_PARTY_NOTICES.md?raw";
 import minerLicense from "../docs/licenses/MFCMiner.txt?raw";
 import coinLicense from "../docs/licenses/MFCoin.txt?raw";
 import "./style.css";
+import "./concept.css";
 
 const Trend = lazy(() => import("./Trend"));
 const pages = {
   Overview: LayoutDashboard,
   Mining: Pickaxe,
-  Network,
+  Hardware: Cpu,
   History: HistoryIcon,
+  Network,
+  Miners: Users,
+  Blocks,
+  Node: Server,
+  Logs: Terminal,
   Settings,
 };
 type Page = keyof typeof pages;
@@ -203,7 +219,28 @@ function Schedule({
     </Panel>
   );
 }
+const labels: Record<Page, string> = {
+  Overview: "Dashboard",
+  Mining: "Mining setup",
+  Hardware: "Hardware",
+  History: "History",
+  Network: "Overview",
+  Miners: "Miners",
+  Blocks: "Blocks",
+  Node: "Node",
+  Logs: "Logs",
+  Settings: "Settings",
+};
 function App() {
+  const [rail, setRail] = useState(false),
+    [slim, setSlim] = useState(false),
+    [privacy, setPrivacy] = useState(false);
+  const changes = useRef<HTMLDialogElement>(null);
+  const previous = useRef<{ start: number; blocks: number }>({
+    start: 0,
+    blocks: 0,
+  });
+  const [found, setFound] = useState(false);
   const [page, setPage] = useState<Page>("Overview");
   const [setup, setSetup] = useState<Setup>();
   const [draft, setDraft] = useState<Config>();
@@ -221,6 +258,17 @@ function App() {
   const data = usePoll<Snapshot>("snapshot", 1);
   const snap = data?.value,
     l = snap?.live;
+  useEffect(() => {
+    if (!l) return;
+    const old = previous.current;
+    previous.current = { start: l.started, blocks: l.blocks };
+    if (old.start === l.started && old.blocks < l.blocks) setFound(true);
+  }, [l]);
+  useEffect(() => {
+    if (!found) return;
+    const t = setTimeout(() => setFound(false), 3000);
+    return () => clearTimeout(t);
+  }, [found]);
   const progress = useSync(l, data?.time, data?.error);
   const active = l && l.phase !== "Idle" && l.phase !== "Error";
   const stats = usePoll<History>(
@@ -236,21 +284,21 @@ function App() {
     refresh,
     "race",
     "",
-    page === "Network",
+    ["Network", "Miners", "Blocks"].includes(page),
   );
   const supply = usePoll<Supply>(
     "public_data",
     refresh,
     "supply",
     "",
-    page === "Network",
+    ["Network", "Miners", "Blocks"].includes(page),
   );
   const latest = usePoll<Block[]>(
     "public_data",
     refresh,
     "blocks",
     "",
-    page === "Network",
+    ["Network", "Miners", "Blocks"].includes(page),
   );
   const wallet = usePoll<Account>(
     "public_data",
@@ -264,7 +312,7 @@ function App() {
     300,
     days,
     "",
-    page === "Network",
+    ["Network", "Miners", "Blocks"].includes(page),
   );
   const history = stats?.value,
     n = net?.value,
@@ -309,8 +357,8 @@ function App() {
       handled.current === snap.consoleRequest
     )
       return;
-    if (page !== "Mining") {
-      go("Mining");
+    if (page !== "Logs") {
+      go("Logs");
       return;
     }
     if (!log.current) return;
@@ -346,7 +394,17 @@ function App() {
     try {
       await invoke("save", { config });
       setSetup({ settings: config, root: setup!.root });
-      setDraft(config);
+      setDraft((previous) =>
+        previous && page === "Settings" && config !== draft
+          ? {
+              ...previous,
+              load: config.load,
+              ...(config.cpu !== c?.cpu
+                ? { cpu: config.cpu, threads: config.threads }
+                : {}),
+            }
+          : config,
+      );
       setError("");
       setMessage("Settings saved");
     } catch (e) {
@@ -380,7 +438,9 @@ function App() {
       <div className="payout">
         {c.address ? (
           <>
-            <code title={c.address}>{short(c.address)}</code>
+            <code title={privacy ? undefined : c.address}>
+              {privacy ? "••••••" : short(c.address)}
+            </code>
             <button className="icon" title="Copy address" onClick={copy}>
               <Copy size={15} />
             </button>
@@ -425,7 +485,14 @@ function App() {
   const unavailable = [race, supply, latest, analytics].some((x) => x?.error);
 
   return (
-    <div className="shell">
+    <div
+      className={
+        "shell concept" +
+        (rail ? " rail" : "") +
+        (slim ? " slim" : "") +
+        (found ? " found" : "")
+      }
+    >
       <aside>
         <div className="brand">
           <div className="logo">
@@ -439,16 +506,20 @@ function App() {
           {(Object.keys(pages) as Page[]).map((p) => {
             const Icon = pages[p];
             return (
-              <button
-                key={p}
-                aria-label={p}
-                title={p}
-                aria-current={p === page ? "page" : undefined}
-                onClick={() => go(p)}
-              >
-                <Icon size={18} />
-                {p}
-              </button>
+              <Fragment key={p}>
+                {p === "Overview" && <small>Mining</small>}
+                {p === "Network" && <small>Network</small>}
+                {p === "Node" && <small>System</small>}
+                <button
+                  aria-label={labels[p]}
+                  title={labels[p]}
+                  aria-current={p === page ? "page" : undefined}
+                  onClick={() => go(p)}
+                >
+                  <Icon size={18} />
+                  <span>{labels[p]}</span>
+                </button>
+              </Fragment>
             );
           })}
         </nav>
@@ -464,68 +535,57 @@ function App() {
             Emergency stop
           </button>
         )}
+        <button
+          className="version"
+          title="View changes"
+          onClick={() => changes.current?.showModal()}
+        >
+          <span>v0.1.0</span> DEV
+        </button>
+        <dialog ref={changes}>
+          <header>
+            <h2>MyMFC · Development build</h2>
+            <button onClick={() => changes.current?.close()}>Close</button>
+          </header>
+          <p>
+            Concept 07 · Unified dashboard, GPU telemetry history, local block
+            observations and privacy mode.
+          </p>
+          <p>Previous preview · CPU mining, GPU schedules and tray controls.</p>
+        </dialog>
       </aside>
       <main ref={top}>
         <div className={"content " + page.toLowerCase()}>
           <div className="heading">
-            <h1>{page}</h1>
-            <span className="phase">
-              <i className={l.phase === "Error" ? "bad" : active ? "on" : ""} />
-              {l.phase}
-            </span>
+            <button
+              className="icon"
+              title="Toggle navigation"
+              onClick={() => setRail(!rail)}
+            >
+              <PanelLeft size={17} />
+            </button>
+            <h1>{page === "Network" ? "Network overview" : labels[page]}</h1>
             <div className="grow" />
-            {page === "Network" ? (
-              <button onClick={open}>
-                Mainnet explorer <ExternalLink size={14} />
+            {page === "Network" && (
+              <button className="link" onClick={open}>
+                Explorer <ExternalLink size={14} />
               </button>
-            ) : (
-              <>
-                {active && page === "Mining" && (
-                  <button
-                    disabled={l.phase === "Stopping"}
-                    onClick={() => stop(false, true)}
-                  >
-                    <RotateCw size={15} /> Restart
-                  </button>
-                )}
-                {active ? (
-                  <button
-                    className="normal-stop"
-                    disabled={l.phase === "Stopping"}
-                    onClick={() => stop()}
-                  >
-                    <Square size={14} fill="currentColor" />
-                    Stop mining
-                  </button>
-                ) : (
-                  (page === "Overview" || page === "Mining") && (
-                    <button
-                      className="primary"
-                      disabled={!missing && (unsafeTemperature || !!data.error)}
-                      title={
-                        !missing && unsafeTemperature
-                          ? "Check the GPU temperature and sensor"
-                          : undefined
-                      }
-                      onClick={() => {
-                        if (missing) go("Settings");
-                        else {
-                          invoke("start").catch((e) => setError(String(e)));
-                        }
-                      }}
-                    >
-                      {missing ? (
-                        <Settings size={15} />
-                      ) : (
-                        <Play size={15} fill="currentColor" />
-                      )}
-                      {missing || "Start mining"}
-                    </button>
-                  )
-                )}
-              </>
             )}
+            <button
+              className="icon"
+              title="Privacy mode"
+              aria-pressed={privacy}
+              onClick={() => setPrivacy(!privacy)}
+            >
+              {privacy ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
           </div>
+          {found && (
+            <div className="foundNotice" role="status">
+              <Box size={18} />
+              Block found
+            </div>
+          )}
           {message && (
             <div className="toast" role="status">
               {message}
@@ -543,7 +603,7 @@ function App() {
             </div>
           )}
           {(net?.error ||
-            (page === "Network" && unavailable) ||
+            (["Network", "Miners", "Blocks"].includes(page) && unavailable) ||
             wallet?.error) && (
             <div className="alert">
               <WifiOff size={16} />
@@ -557,13 +617,14 @@ function App() {
               config={c}
               gpu={selected}
               verification={verification}
-              hardware={hardware}
+              privacy={privacy}
+              payout={payout}
               history={history}
               wallet={a}
               progress={progress}
-              payout={payout}
+
               onHistory={() => go("History")}
-              onMining={() => go("Mining")}
+              onMining={() => go("Logs")}
               onSettings={() => go("Settings")}
             />
           )}
@@ -630,37 +691,92 @@ function App() {
                     </div>
                   </div>
                 </Panel>
-                {hardware}
-                <Panel title="Mining engine">
-                  <div className="rows">
-                    <div className="pair">
-                      mfc-node.exe<b>{l.node ? "PID " + l.node : "Stopped"}</b>
-                    </div>
-                    {c.cpu ? (
-                      <div className="pair">
-                        CPU threads<b>{c.threads}</b>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="pair">
-                          MFCCudaMiner.exe
-                          <b>{l.cuda ? "PID " + l.cuda : "Stopped"}</b>
-                        </div>
-                        <div className="pair">
-                          Driver / Compute capability
-                          <b>
-                            {selected
-                              ? selected.driver + " / " + selected.compute
-                              : "—"}
-                          </b>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </Panel>
-                {node}
                 {!c.cpu && <Schedule config={c} save={save} />}
               </div>
+              <div className="account-line">
+                {active && page === "Mining" && (
+                  <button
+                    disabled={l.phase === "Stopping"}
+                    onClick={() => stop(false, true)}
+                  >
+                    <RotateCw size={15} /> Restart
+                  </button>
+                )}
+                <button className="link" onClick={() => go("Logs")}>
+                  Open logs
+                </button>
+              </div>
+            </>
+          )}
+          {page === "Hardware" && (
+            <>
+              {hardware}
+              <Panel title="Mining engine">
+                <div className="rows">
+                  <div className="pair">
+                    mfc-node.exe<b>{l.node ? "PID " + l.node : "Stopped"}</b>
+                  </div>
+                  {c.cpu ? (
+                    <div className="pair">
+                      CPU threads<b>{c.threads}</b>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="pair">
+                        MFCCudaMiner.exe
+                        <b>{l.cuda ? "PID " + l.cuda : "Stopped"}</b>
+                      </div>
+                      <div className="pair">
+                        Driver / Compute capability
+                        <b>
+                          {selected
+                            ? selected.driver + " / " + selected.compute
+                            : "—"}
+                        </b>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </Panel>
+            </>
+          )}
+          {page === "Node" && (
+            <>
+              {node}
+              <Panel title="Mining engine">
+                <div className="rows">
+                  <div className="pair">
+                    mfc-node.exe<b>{l.node ? "PID " + l.node : "Stopped"}</b>
+                  </div>
+                  {c.cpu ? (
+                    <div className="pair">
+                      CPU threads<b>{c.threads}</b>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="pair">
+                        MFCCudaMiner.exe
+                        <b>{l.cuda ? "PID " + l.cuda : "Stopped"}</b>
+                      </div>
+                      <div className="pair">
+                        Driver / Compute capability
+                        <b>
+                          {selected
+                            ? selected.driver + " / " + selected.compute
+                            : "—"}
+                        </b>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </Panel>
+              <button className="link" onClick={() => go("Logs")}>
+                Open logs
+              </button>
+            </>
+          )}
+          {page === "Logs" && (
+            <>
               <section>
                 <details open>
                   <summary>
@@ -676,12 +792,21 @@ function App() {
                         12;
                     }}
                   >
-                    {l.logs
-                      .map(([at, line]) => clock(at) + "  " + line)
-                      .join("\n") || "No output yet."}
+                    {privacy
+                      ? "Logs hidden in privacy mode"
+                      : l.logs
+                          .map(([at, line]) => clock(at) + "  " + line)
+                          .join("\n") || "No output yet."}
                   </pre>
                 </details>
               </section>
+              <button
+                onClick={() =>
+                  invoke("clear_logs").catch((e) => setError(String(e)))
+                }
+              >
+                Clear console
+              </button>
             </>
           )}
           {page === "Network" && (
@@ -760,7 +885,7 @@ function App() {
                   </div>
                 </Panel>
               </div>
-              <Leaderboard race={r} address={c.address} />
+
               <Panel title="Supply and rewards" action={<small>MFC</small>}>
                 <div className="rows grid-cols-2">
                   <div className="pair">
@@ -777,12 +902,41 @@ function App() {
                   </div>
                 </div>
               </Panel>
-              <Latest blocks={latest?.value} open={open} />
             </>
           )}
+          {page === "Miners" && (
+            <Leaderboard
+              race={
+                privacy && r
+                  ? {
+                      ...r,
+                      miners: r.miners.map((m, i) => ({
+                        ...m,
+                        address: "Hidden address " + i,
+                        balance: "",
+                      })),
+                    }
+                  : r
+              }
+              address={privacy ? "" : c.address}
+            />
+          )}
+          {page === "Blocks" && <Latest blocks={latest?.value} open={open} />}
           {page === "History" && (
             <>
-              <Sessions history={history} />
+              <Sessions
+                history={
+                  privacy && history
+                    ? {
+                        ...history,
+                        rows: history.rows.map((r) => ({
+                          ...r,
+                          address: "••••••",
+                        })),
+                      }
+                    : history
+                }
+              />
               <small>
                 Blocks are observed locally. Session averages use measured
                 hashrate samples only.
@@ -814,7 +968,7 @@ function App() {
                             <td>{new Date(e.time).toLocaleString()}</td>
                             <td>{fmt(e.block - 10)}</td>
                             <td>{fmt(e.block)}</td>
-                            <td>{coins(e.amount)}</td>
+                            <td>{privacy ? "••••" : coins(e.amount)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -829,7 +983,12 @@ function App() {
                 )}
               </Panel>
               <small>
-                {a && <>Observed total · {coins(a.rewards.total)} MFC. </>}
+                {a && (
+                  <>
+                    Observed total · {privacy ? "••••" : coins(a.rewards.total)}{" "}
+                    MFC.{" "}
+                  </>
+                )}
                 Matched against finalized miner and treasury deposits, using the
                 30 latest account events per refresh. History may be incomplete.{" "}
                 {a?.pending ? "More deposits pending verification." : ""}
@@ -855,6 +1014,8 @@ function App() {
                     spellCheck={false}
                     autoComplete="off"
                     placeholder="mfcx1…"
+                    type={privacy ? "password" : "text"}
+                    autoCapitalize="none"
                     value={draft.address}
                     maxLength={64}
                     onChange={(e) =>
@@ -871,7 +1032,7 @@ function App() {
                 {active && (
                   <p className="note">
                     Stop the session to edit preferences. GPU load is available
-                    in Mining.
+                    in Mining setup.
                   </p>
                 )}
                 <fieldset disabled={active} className="rows">
@@ -1015,40 +1176,180 @@ function App() {
           )}
         </div>
       </main>
-      <footer className="statusbar">
-        <span>
-          <i className={online ? "on" : ""} />
-          Mainnet{" "}
-          {online
-            ? "#" + fmt(n.bestBlock)
-            : net?.error
-              ? "offline"
-              : "connecting…"}
+      <aside className="control">
+        <header>
+          <h2>Mining control</h2>
+          <button
+            className="icon"
+            title="Toggle mining controls"
+            onClick={() => setSlim(!slim)}
+          >
+            <PanelRight size={18} />
+          </button>
+        </header>
+        <span className="phase">
+          <i className={l.phase === "Error" ? "bad" : active ? "on" : ""} />
+          {l.phase}
         </span>
-        {l.node ? (
-          <>
-            <span>{fmt(l.peers)} peers</span>
-            <span>
-              {l.phase === "Mining" ? "Node synced" : "Node #" + fmt(l.height)}
-            </span>
-          </>
-        ) : (
-          <span>Node stopped</span>
-        )}
-        <div className="grow" />
-        {c.cpu && active ? (
-          <span>CPU · {c.threads} threads</span>
-        ) : (
-          !!l.cuda && (
-            <span>
-              {l.phase === "Mining"
-                ? "CUDA · " + snap.workload + "% load"
-                : "CUDA · " + l.phase}
-            </span>
-          )
-        )}
-        <span>v0.1.0</span>
-      </footer>
+
+        <div className="primaryAction">
+          {active ? (
+            <button
+              className="normal-stop"
+              disabled={l.phase === "Stopping"}
+              onClick={() => stop()}
+            >
+              <Square size={14} fill="currentColor" />
+              Stop mining
+            </button>
+          ) : (
+            <button
+              className="primary"
+              disabled={!missing && (unsafeTemperature || !!data.error)}
+              title={
+                !missing && unsafeTemperature
+                  ? "Check the GPU temperature and sensor"
+                  : undefined
+              }
+              onClick={() => {
+                if (missing) go("Settings");
+                else {
+                  invoke("start").catch((e) => setError(String(e)));
+                }
+              }}
+            >
+              {missing ? (
+                <Settings size={15} />
+              ) : (
+                <Play size={15} fill="currentColor" />
+              )}
+              {missing || "Start mining"}
+            </button>
+          )}
+        </div>
+        <section>
+          <h2>Device</h2>
+          <fieldset disabled={active}>
+            <Segments
+              options={["GPU", "CPU"]}
+              current={c.cpu ? "CPU" : "GPU"}
+              onChange={(v) =>
+                save({
+                  ...c,
+                  cpu: v === "CPU",
+                  threads: Math.min(c.threads, snap.capacity),
+                })
+              }
+            />
+          </fieldset>
+          <button className="link model" onClick={() => go("Mining")}>
+            <Cpu size={16} />
+            {c.cpu
+              ? "CPU · " + c.threads + " threads"
+              : selected?.name.replace("NVIDIA GeForce ", "") || "Select GPU"}
+          </button>
+          {!c.cpu && (
+            <>
+              <small>GPU workload</small>
+              {c.schedule.enabled ? (
+                <div>{snap.workload}% · Schedule</div>
+              ) : (
+                <Segments
+                  options={["25%", "50%", "75%", "100%"]}
+                  current={c.load + "%"}
+                  onChange={(v) => save({ ...c, load: parseInt(v) })}
+                />
+              )}
+            </>
+          )}
+        </section>
+        <section>
+          <h2>Device status</h2>
+          {c.cpu ? (
+            <div className="pair">
+              Threads
+              <b>
+                {c.threads} / {snap.capacity}
+              </b>
+            </div>
+          ) : (
+            <>
+              <div className="pair">
+                Temperature
+                <b className={unsafeTemperature ? "bad" : ""}>
+                  {selected?.temp == null ? "—" : selected.temp + " °C"}
+                </b>
+              </div>
+              <div className="pair">
+                Power draw
+                <b>
+                  {selected?.watts == null
+                    ? "—"
+                    : selected.watts.toFixed(1) + " W"}
+                </b>
+              </div>
+              <div className="pair" title="Megahashes per second per watt">
+                Efficiency
+                <b>
+                  {l.rate && selected?.watts && !data.error
+                    ? (l.rate / 1e6 / selected.watts).toFixed(2) + " MH/s/W"
+                    : "—"}
+                </b>
+              </div>
+              <div className="pair">
+                VRAM
+                <b>
+                  {selected?.used == null || !selected.total
+                    ? "—"
+                    : (selected.used / 1024).toFixed(1) +
+                      " / " +
+                      (selected.total / 1024).toFixed(1) +
+                      " GiB"}
+                </b>
+              </div>
+              <div className="pair">
+                Schedule<b>{c.schedule.enabled ? "Day / night" : "Manual"}</b>
+              </div>
+            </>
+          )}
+          {page !== "Overview" && (
+            <div className="pair">
+              Hashrate<b>{rate(l.rate)}</b>
+            </div>
+          )}
+        </section>
+        <section className="bottomNode">
+          <header>
+            <h2>Local node</h2>
+            <button className="link" onClick={() => go("Node")}>
+              {l.phase === "Mining" ? "Synced" : l.node ? l.phase : "Stopped"}
+            </button>
+          </header>
+          <div className="pair">
+            Height<b>{fmt(l.height)}</b>
+          </div>
+          <div className="pair">
+            Peers<b>{fmt(l.peers)}</b>
+          </div>
+          <div
+            className="pair"
+            title="Time since the last observed local height increase"
+          >
+            Last block
+            <b>
+              {l.last_head_change
+                ? duration(Math.floor(Date.now() / 1000) - l.last_head_change)
+                : "—"}
+            </b>
+          </div>
+          <div className="pair">
+            Mainnet
+            <b>
+              {online ? "#" + fmt(n.bestBlock) : net?.error ? "Offline" : "…"}
+            </b>
+          </div>
+        </section>
+      </aside>
     </div>
   );
 }

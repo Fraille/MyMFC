@@ -7,3 +7,4 @@
 - Use integer base units and validated response schemas. Keep stale data visibly distinct from fresh data.
 - Check upstream source, provenance and licenses before changing pins. Keep both hash lists synchronized. Never suppress security controls.
 - Keep lockfiles and the documentation current. Run the checks in docs/TESTING.md. Avoid editing generated targets. Never commit node data, wallet data, downloaded helpers or build outputs.
+- Publish only GitHub pre-releases until the owner requests a stable release. Keep one active local build under src-tauri/target/release.

@@ -1,6 +1,8 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useState, useRef } from "react";
 import { ChevronRight, Check, Minus } from "lucide-react";
 import {
+  clock,
+  rate,
   coins,
   duration,
   fmt,
@@ -10,20 +12,21 @@ import {
   type Config,
   type Snapshot,
 } from "./data";
-import { Panel, Metric, Sessions, Segments, Empty, Progress } from "./panels";
+import { Panel, Empty, Progress } from "./panels";
 import type { estimate } from "./sync";
 
-const Trend = lazy(() => import("./Trend"));
+import { LocalChart, BlockRows } from "./LocalChart";
 type Props = {
   live: Live;
   config: Config;
   gpu?: Snapshot["devices"][number];
   verification: string;
-  hardware: ReactNode;
+  privacy: boolean;
+  payout: React.ReactNode;
   history?: History;
   wallet?: Account;
   progress: ReturnType<typeof estimate>;
-  payout: ReactNode;
+
   onHistory: () => void;
   onMining: () => void;
   onSettings: () => void;
@@ -51,11 +54,12 @@ export function Overview({
   config: c,
   gpu,
   verification,
-  hardware,
+  privacy,
+  payout,
   history,
   wallet,
   progress,
-  payout,
+
   onHistory,
   onMining,
   onSettings,
@@ -68,27 +72,28 @@ export function Overview({
     verification === "Verified" &&
     c.address &&
     (c.cpu || (capable && c.gpu && gpu.temp != null && gpu.temp < c.limit));
-  const recent = history?.rows.length;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const account = useRef<HTMLDialogElement>(null);
+  const units = BigInt(wallet?.balance || "0");
+  const cents = (units + 5000000000n) / 10000000000n;
+  const compact =
+    units > 0n && units < 10000000000n
+      ? "<0.01"
+      : cents >= 1000000n
+        ? (cents / 100n).toLocaleString("en-US", {
+            notation: "compact",
+            maximumFractionDigits: 2,
+          })
+        : Number(cents % 1000000n) / 100;
+  const [speed, unit] = rate(l.rate).split(" ");
+  const blocks = (history?.found ?? []).filter(
+    (b) => b.at >= Date.now() / 1000 - parseInt(period) * 3600,
+  );
+  const recent = history?.rows.slice(0, 4) ?? [];
   function primary() {
     switch (l.phase) {
       case "Mining":
-        return (
-          <Suspense fallback={<Empty>Loading chart…</Empty>}>
-            <Trend
-              local
-              hours={parseInt(period)}
-              current={l.rate}
-              points={history?.points}
-              action={
-                <Segments
-                  current={period}
-                  options={["1h", "6h", "24h"]}
-                  onChange={setPeriod}
-                />
-              }
-            />
-          </Suspense>
-        );
+        return null;
       case "Synchronizing":
         return <Progress live={l} progress={progress} />;
       case "Idle":
@@ -189,41 +194,119 @@ export function Overview({
   }
   return (
     <>
-      <div className="split overview-top">
-        {primary()}
-        {hardware}
+      <div className="topNumbers">
+        <button onClick={onHistory}>
+          <span>Hashrate</span>
+          <b title={rate(l.rate)}>
+            {speed} <small>{unit}</small>
+          </b>
+        </button>
+        <button onClick={onHistory}>
+          <span>Session time</span>
+          <b>{running ? elapsed : "—"}</b>
+        </button>
+        <button onClick={() => dialog.current?.showModal()}>
+          <span>Blocks found</span>
+          <b>{fmt(l.blocks)}</b>
+        </button>
+        <button onClick={() => account.current?.showModal()}>
+          <span>Public balance</span>
+          <b title={privacy ? undefined : coins(wallet?.balance)}>
+            {privacy ? "••••" : wallet ? compact : "—"} <small>MFC</small>
+          </b>
+        </button>
       </div>
-      <section className="metrics summary">
-        {running ? (
-          <>
-            <Metric label="Session uptime" value={elapsed} />
-            <Metric label="Blocks found" value={fmt(l.blocks)} />
-          </>
-        ) : null}
-        {c.address ? (
-          <>
-            <Metric
-              label="Matched payouts"
-              value={wallet ? coins(wallet.rewards.total) : "—"}
-              unit="MFC"
-            />
-            <Metric
-              label="Public balance"
-              value={wallet ? coins(wallet.balance) : "—"}
-              unit="MFC"
-            />
-          </>
-        ) : (
-          <div className="missing">
-            A public Mainnet address is required for solo mining.
+      {primary()}
+      {["Idle", "Mining"].includes(l.phase) && (
+        <LocalChart
+          history={history}
+          blocks={blocks}
+          period={period}
+          setPeriod={setPeriod}
+          privacy={privacy}
+        />
+      )}
+      <div className="twin">
+        <Panel
+          title="Block activity"
+          action={
+            <button
+              className="link"
+              onClick={() => dialog.current?.showModal()}
+            >
+              All blocks ↗
+            </button>
+          }
+        >
+          <BlockRows blocks={blocks.slice(0, 4)} compact privacy={privacy} />
+        </Panel>
+        <Panel
+          title="Recent sessions"
+          action={
+            <button className="link" onClick={onHistory}>
+              History →
+            </button>
+          }
+        >
+          {recent.length ? (
+            <table>
+              <thead>
+                <tr>
+                  <th>Started</th>
+                  <th>Duration</th>
+                  <th>Blocks</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((r, i) => (
+                  <tr key={i}>
+                    <td title={r.gpu}>
+                      {new Date(r.start * 1000).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                      })}
+                      , {clock(r.start).slice(0, 5)}
+                    </td>
+                    <td>{duration(r.end - r.start)}</td>
+                    <td>{r.blocks}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <Empty>No sessions yet.</Empty>
+          )}
+        </Panel>
+      </div>
+      <dialog ref={account}>
+        <header>
+          <h2>Public payout</h2>
+          <button onClick={() => account.current?.close()}>Close</button>
+        </header>
+        <div className="rows">
+          {payout}
+          <div className="pair">
+            Public balance<b>{privacy ? "••••" : coins(wallet?.balance)} MFC</b>
           </div>
-        )}
-      </section>
-      <div className="account-line">
-        <span>Public payout</span>
-        {payout}
-      </div>
-      {recent ? <Sessions history={history} more={onHistory} /> : null}
+          <div className="pair">
+            Matched payouts
+            <b>{privacy ? "••••" : coins(wallet?.rewards.total)} MFC</b>
+          </div>
+          <button onClick={onHistory}>Payout history</button>
+        </div>
+      </dialog>
+      <dialog ref={dialog}>
+        <header>
+          <h2>Local blocks · {period}</h2>
+          <button onClick={() => dialog.current?.close()}>Close</button>
+        </header>
+        <BlockRows blocks={blocks} privacy={privacy} />
+        <p>
+          Only timed observations are shown. Address payout matches are inferred
+          from finalized deposits and may include other devices. A missing
+          height means the parent could not be verified.
+        </p>
+      </dialog>
     </>
   );
 }

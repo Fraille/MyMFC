@@ -37,6 +37,7 @@ pub struct Live {
     pub rate: Option<u64>,
     pub height: Option<u64>,
     pub target: Option<u64>,
+    pub last_head_change: Option<i64>,
     pub peers: Option<u64>,
     pub node: Option<u32>,
     pub cuda: Option<u32>,
@@ -113,6 +114,7 @@ impl Live {
         self.rate = None;
         self.peers = None;
         self.height = None;
+        self.last_head_change = None;
         self.target = None;
     }
 }
@@ -170,6 +172,12 @@ fn advance(l: &mut Live, gate: &mut impl Control, s: Sync, load: u32) -> Result<
     if l.phase == Phase::Stopping {
         return gate.set(0);
     }
+    if s.height > 0 && l.height.is_some_and(|h| h > 0 && s.height > h) {
+        l.last_head_change = Some(now());
+    }
+    if s.height == 0 {
+        l.last_head_change = None;
+    }
     l.height = Some(s.height);
     l.peers = Some(s.peers);
     l.target = Some(s.target);
@@ -201,27 +209,80 @@ fn advance(l: &mut Live, gate: &mut impl Control, s: Sync, load: u32) -> Result<
     Ok(())
 }
 
-fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, gpu: bool, session: i64) {
+// The log identifies the parent, never the mined block itself.
+fn mined_height(line: &str, node: &Node<'_>) -> Option<u64> {
+    let parent = line
+        .split_once("Successfully mined block on top of:")?
+        .1
+        .split_whitespace()
+        .next()?;
+    if parent.len() != 66
+        || !parent
+            .strip_prefix("0x")?
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    let header = node.rpc("chain_getHeader", json!([parent])).ok()?;
+    u64::from_str_radix(header["number"].as_str()?.strip_prefix("0x")?, 16)
+        .ok()?
+        .checked_add(1)
+}
+#[derive(Clone)]
+struct LogSource {
+    id: i64,
+    endpoint: Option<String>,
+}
+fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, source: LogSource, session: i64) {
     thread::spawn(move || {
         for bytes in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
             let mut l = rig.live.lock().unwrap();
             if l.started != session || !l.active() {
                 break;
             }
-            l.output(String::from_utf8_lossy(&bytes).trim(), gpu);
+            let raw = String::from_utf8_lossy(&bytes);
+            let before = l.blocks;
+            l.output(raw.trim(), source.endpoint.is_none());
+            if l.blocks != before
+                && let Some(url) = &source.endpoint
+            {
+                let at = now();
+                let rate = l.rate;
+                drop(l);
+                let height = mined_height(
+                    &raw,
+                    &Node {
+                        url: url.clone(),
+                        http: &rig.http,
+                    },
+                );
+                let result = rig.store.lock().unwrap().found(source.id, at, rate, height);
+                if result.is_err() {
+                    rig.live
+                        .lock()
+                        .unwrap()
+                        .log("Failed to save local block observation".into());
+                }
+            }
         }
     });
 }
-fn launch(job: &Job, cmd: &mut Command, rig: &Arc<Rig>, gpu: bool) -> Result<Child> {
+fn launch(job: &Job, cmd: &mut Command, rig: &Arc<Rig>, source: LogSource) -> Result<Child> {
     let mut child = job.spawn(cmd.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     let mut l = rig.live.lock().unwrap();
-    if gpu {
+    if source.endpoint.is_none() {
         l.cuda = Some(child.id())
     } else {
         l.node = Some(child.id())
     }
-    drain(child.stdout.take().unwrap(), rig.clone(), gpu, l.started);
-    drain(child.stderr.take().unwrap(), rig.clone(), gpu, l.started);
+    drain(
+        child.stdout.take().unwrap(),
+        rig.clone(),
+        source.clone(),
+        l.started,
+    );
+    drain(child.stderr.take().unwrap(), rig.clone(), source, l.started);
     Ok(child)
 }
 fn node_key(job: &Job, bin: &Path, spec: &Path, data: &Path, rig: &Rig) -> Result<()> {
@@ -411,7 +472,10 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
         &job,
         &mut node_command(&dir, &data, &port, &gate.0, config)?,
         rig,
-        false,
+        LogSource {
+            id,
+            endpoint: Some(endpoint.url.clone()),
+        },
     )?;
     let mut cuda = None::<Child>;
     let mut remote = None;
@@ -469,7 +533,7 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
                                 .args(["--device", "0", "--rpc", &endpoint.url, "--gate"])
                                 .arg(gate.0.file_name().unwrap()),
                             rig,
-                            true,
+                            LogSource { id, endpoint: None },
                         )?);
                     }
                 }

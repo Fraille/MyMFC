@@ -36,11 +36,15 @@ The dev redesign passed 6 Vitest tests, 14 offline Rust tests, strict TypeScript
 
 ## Parity build checks
 
-The parity build uses a separate CARGO_TARGET_DIR ending in target/parity. After npm run tauri build, run .\scripts\checksums.ps1 in the same shell. Both unsigned outputs are listed relative to the release directory in SHA256SUMS.txt.
+Use the standard src-tauri/target directory for Windows builds. After npm run tauri build, run .\scripts\checksums.ps1 in the same shell. Both unsigned outputs are listed relative to the release directory in SHA256SUMS.txt.
 
 20 offline Rust tests passed in release mode plus a separate read-only public API test using a published account. These include CPU and CUDA gate values, local day and night boundaries, old settings compatibility, isolated SQLite, worker lifetime, payout arguments, imported block exclusion, stale rates and tray control states. The live node from the earlier build was left running. Read-only inspection found only loopback TCP listeners and matching SHA-256 for all three components.
 
 6 Vitest tests and the headless IPC suite passed. The suite now also opens the console via simulated tray request, rejects equal start times, saves a night load, switches to CPU and checks readiness without GPU sensors. No hardware session or native application was started. Native tray behavior, clipboard, actual worker throughput, restart and clean install remain acceptance checks.
+
+## Concept 07
+
+Run npm run test:ui for offline Edge checks against mocked IPC. These cover all ten pages, seven engine phases, scaled layouts, both sidebar toggles, privacy, exact balance, chart markers, tray navigation, scheduling and CPU/GPU selection. The Rust storage test covers sensor averages and address payout matching. These checks do not start mining or establish live block attribution.
 
 ## Future live acceptance
 

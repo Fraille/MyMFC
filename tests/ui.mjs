@@ -49,6 +49,16 @@ function fixtures() {
       { ...row, start: now - 56007, end: now - 28600, outcome: "Stopped" },
     ],
     points,
+    sensors: points.map((p) => ({ at: p.at, temp: 57, watts: 122 })),
+    found: [
+      { at: now - 700, height: 398421, rate: 1840000000, matchAmount: null },
+      {
+        at: now - 2130,
+        height: 398221,
+        rate: 1830000000,
+        matchAmount: "856164383561",
+      },
+    ],
   };
   const device = {
     name: row.gpu,
@@ -211,7 +221,7 @@ try {
   );
   await page.addInitScript(fixtures);
   await page.goto(server.resolvedUrls.local[0]);
-  await page.waitForSelector(".recharts-line-curve", { timeout: 6000 });
+  await page.waitForSelector(".trace", { timeout: 6000 });
   await page.evaluate(() => document.fonts.ready);
   const capture = async (name) => {
     await page.mouse.move(2, 2);
@@ -219,7 +229,10 @@ try {
     await page.screenshot({ path: output + "/" + name + ".png" });
   };
   const go = async (p) =>
-    page.getByRole("navigation").getByText(p, { exact: true }).click();
+    page
+      .getByRole("navigation")
+      .getByRole("button", { name: p, exact: true })
+      .click();
   const check = async (tag) => {
     const problems = await page.evaluate(() =>
       Array.from(
@@ -240,13 +253,50 @@ try {
     "true",
   );
   await page.getByRole("button", { name: "1h", exact: true }).click();
-  const pages = ["Overview", "Mining", "Network", "History", "Settings"];
+  await page.locator(".eventLine").last().hover();
+  await page
+    .locator(".chartHint")
+    .getByText(/#398,221/)
+    .waitFor({ timeout: 3000 });
+  await page.getByTitle("Privacy mode").click();
+  assert.match(await page.locator(".topNumbers").innerText(), /••••/);
+  await page.getByTitle("Privacy mode").click();
+  await page.getByRole("button", { name: "Temperature", exact: true }).click();
+  await page
+    .locator(".chartSummary")
+    .getByText(/57.0 °C/)
+    .first()
+    .waitFor({ timeout: 3000 });
+  await page.getByRole("button", { name: "Hashrate", exact: true }).click();
+  await page.locator(".topNumbers button").last().click();
+  await page
+    .getByRole("dialog")
+    .getByText("12,329.402382361025 MFC")
+    .waitFor({ timeout: 3000 });
+  await page.keyboard.press("Escape");
+  for (const title of ["Toggle navigation", "Toggle mining controls"]) {
+    await page.getByTitle(title).click();
+    await check(title);
+    await page.getByTitle(title).click();
+  }
+  const pages = [
+    "Dashboard",
+    "Mining setup",
+    "Hardware",
+    "History",
+    "Overview",
+    "Miners",
+    "Blocks",
+    "Node",
+    "Logs",
+    "Settings",
+  ];
   for (const p of pages) {
     await go(p);
     await capture(p);
     await check(p);
   }
-  await go("Overview");
+  await go("Dashboard");
   for (const phase of [
     "Synchronizing",
     "Idle",
@@ -286,7 +336,7 @@ try {
         await check(name);
         if (
           (width === 1366 && scale === 1.5) ||
-          (p === "Overview" && scale === 1)
+          (p === "Dashboard" && scale === 1)
         )
           await capture(name);
       }
@@ -305,6 +355,7 @@ try {
     window.logsRequested = 1;
   });
   await page.locator("details[open] pre").waitFor({ timeout: 4500 });
+  await go("Mining setup");
   await page.getByLabel("Use schedule").check();
   await page.getByLabel("Night start").fill("08:00");
   const apply = page.getByText("Apply schedule");
@@ -332,11 +383,28 @@ try {
       .getByRole("button", { name: "Start mining", exact: true })
       .isEnabled(),
   );
+  assert.equal(await page.getByLabel("CPU threads").inputValue(), "3");
   await page.getByTitle("Open account").first().click();
   assert.equal(await page.evaluate(() => window.site), "explorer");
   await check("cpu");
-  await go("Overview");
+  await go("Dashboard");
   await page.getByText("Ready to mine").waitFor();
+  await go("Mining setup");
+  await page.getByLabel("Mining device").selectOption("gpu");
+  await page
+    .locator(".control .model")
+    .filter({ hasText: "RTX 4060 Ti" })
+    .waitFor({ timeout: 5000 });
+  assert.equal(
+    await page.getByLabel("GPU", { exact: true }).inputValue(),
+    "test",
+  );
+  assert(
+    await page
+      .getByRole("button", { name: "Start mining", exact: true })
+      .isEnabled(),
+  );
+  assert.equal(await page.evaluate(() => window.saved.cpu), false);
   assert.equal(
     await page.evaluate(() =>
       window.calls.some((c) => ["start", "stop"].includes(c)),

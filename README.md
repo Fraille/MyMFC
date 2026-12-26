@@ -2,27 +2,33 @@
 
 Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.1.0. Personal preview. The CUDA self-test passed on one RTX 4060 Ti. End-to-end solo mining has not been tested.
 
+## Concept 07 navigation
+
+Dashboard shows local measurements over 1, 6 or 24 hours. Click Public balance for exact amounts and payout details. The eye hides sensitive fields on screen for this run. It does not change storage, clipboard access or network lookups. Mining setup includes schedules and restart. Hardware shows device details. History lists sessions and matched payouts. Network groups Overview, Miners and Blocks. System groups Node, Logs and Settings. The right panel holds start, stop, device and load controls.
+
+Local markers begin with this build. A marker records when the node reported a find. A block number is derived from the parent header when available. An address payout match at height + 10 is indirect evidence only. It cannot prove which device earned a reward. Earlier session totals remain available without fabricated timestamps.
+
 ## Windows mining preview
 
-The CPU and schedule build is under `src-tauri/target/parity/release/mymfc.exe`. The older GPU preview remains in ui-dev. Both use the same application ID, data directory and instance lock. Run only one at a time. For an isolated visual check, use `npm run test:ui` instead of launching another native process.
+Use one local Windows build. Close MyMFC before rebuilding. For isolated UI checks, use `npm run test:ui`. Publish development builds as GitHub pre-releases only.
 
-To rebuild without overwriting the standard output, use a separate PowerShell session from the repository root.
+To rebuild from the repository root, use PowerShell.
 
 ```powershell
-$env:CARGO_TARGET_DIR = Join-Path $PWD 'src-tauri\target\parity'
+$env:CARGO_TARGET_DIR = Join-Path $PWD 'src-tauri\target'
 $env:CARGO_BUILD_JOBS = '2'
 npm run tauri build
 ```
 
 ## Run an existing build
 
-Launch `src-tauri/target/parity/release/mymfc.exe` or use `src-tauri/target/parity/release/bundle/nsis/MyMFC_0.1.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.1.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
 
 1. In PowerShell from the project directory, run `.\scripts\install-components.ps1` once if the components are missing. It downloads the pinned MFC Miner Windows archive, verifies SHA-256, extracts only the three required files and never launches them. Already verified files are reused.
 2. In Settings, paste only your public Mainnet mfcx address, choose CPU and thread count or select the intended NVIDIA GPU and save. The address is looked up on mf.life. Confirm it belongs to your external wallet. The checksum cannot establish ownership. No seed, wallet password or private key is needed.
-3. For CUDA, choose a manual load (default 50%) or set both local start times and loads under Mining → GPU schedule. Check Use schedule and click Apply schedule. To return to the saved manual load, uncheck it and apply. This only changes the duty cycle during an existing session. The temperature limit (default 82 °C) applies only to GPU mining. CPU mode uses the node directly with the saved thread count. Choose Start mining only when you intend to run the selected workers. The first sync needs time, network bandwidth and disk space. Watch the console and local node progress. A public Mainnet reference must be available.
+3. For CUDA, choose a manual load (default 50%) or set both local start times and loads under Mining setup → GPU schedule. Check Use schedule and click Apply schedule. To return to the saved manual load, uncheck it and apply. This only changes the duty cycle during an existing session. The temperature limit (default 82 °C) applies only to GPU mining. CPU mode uses the node directly with the saved thread count. Choose Start mining only when you intend to run the selected workers. The first sync needs time, network bandwidth and disk space. Watch the console and local node progress. A public Mainnet reference must be available.
 4. Stop mining ends the session. Emergency stop in the sidebar or tray terminates the managed job. Closing the window exits by default. If you enable tray mode, minimizing or closing hides the window and an active session continues. Left-click the tray icon to return. Hover for status and rate. Right-click to start with saved settings, stop, open the console or quit.
 
 Data lives in `%LOCALAPPDATA%\com.fraille.mymfc`. The node database is separate from history.sqlite. Uninstalling the app may leave user data and optional helpers there. Treat node-data as private. Only one instance may use the profile.

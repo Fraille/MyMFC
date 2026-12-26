@@ -95,9 +95,15 @@ fn parse(line: &str) -> Option<Gpu> {
     })
 }
 pub fn devices() -> Result<Vec<Gpu>> {
-    let mut child=Command::new(r"C:\Windows\System32\nvidia-smi.exe")
+    // FreeConsole after a node stop can leave the GUI's inherited stdin invalid.
+    let mut child = Command::new(r"C:\Windows\System32\nvidia-smi.exe")
       .args(["--query-gpu=index,uuid,name,temperature.gpu,power.draw,utilization.gpu,memory.used,memory.total,driver_version,compute_cap","--format=csv,noheader,nounits"])
-      .creation_flags(CREATE_NO_WINDOW).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().context("NVIDIA driver utility unavailable")?;
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| anyhow::anyhow!("Cannot start NVIDIA driver utility: {error}"))?;
     let start = Instant::now();
     while child.try_wait()?.is_none() {
         if start.elapsed() > Duration::from_secs(4) {

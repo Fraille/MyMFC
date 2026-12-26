@@ -38,6 +38,7 @@ export type Live = {
     | "Mining"
     | "Stopping"
     | "Error";
+  last_head_change?: number | null;
   started: number;
   rate: number | null;
   blocks: number;
@@ -100,7 +101,15 @@ export type Point = {
   hashrate: number;
   difficulty?: string;
 };
+export type FoundBlock = {
+  at: number;
+  height: number | null;
+  rate: number | null;
+  matchAmount: string | null;
+};
 export type History = {
+  sensors?: { at: number; temp: number | null; watts: number | null }[];
+  found?: FoundBlock[];
   rows: {
     start: number;
     end: number;
