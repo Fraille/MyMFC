@@ -10,19 +10,21 @@ function collect(name, dir, license) {
   );
   const ids = [];
   if (!files.length) {
-    const key = name.startsWith("bitcoin_hashes ")
-      ? "CC0-1.0"
-      : name.startsWith("substrate-bip39 ")
-        ? "substrate-bip39"
-        : name.startsWith("getrandom_or_panic ")
-          ? "getrandom_or_panic"
-          : name.startsWith("webview2-com")
-            ? "webview2-rs"
-            : name.startsWith("selectors ")
-              ? "MPL-2.0"
-              : name.startsWith("alloc-stdlib ")
-                ? "rust-alloc-no-stdlib"
-                : null;
+    const key = name.startsWith("impl-trait-for-tuples ")
+      ? "Apache-2.0"
+      : name.startsWith("bitcoin_hashes ")
+        ? "CC0-1.0"
+        : name.startsWith("substrate-bip39 ")
+          ? "substrate-bip39"
+          : name.startsWith("getrandom_or_panic ")
+            ? "getrandom_or_panic"
+            : name.startsWith("webview2-com")
+              ? "webview2-rs"
+              : name.startsWith("selectors ")
+                ? "MPL-2.0"
+                : name.startsWith("alloc-stdlib ")
+                  ? "rust-alloc-no-stdlib"
+                  : null;
     if (!key) throw new Error("Review missing license: " + name);
     const content = read("docs/licenses/" + key + ".txt")
       .replaceAll("\r", "")

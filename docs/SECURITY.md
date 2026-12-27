@@ -2,9 +2,15 @@
 
 ## Local accounts in 0.5.0
 
-The dedicated local-account form and Rust IPC temporarily handle plaintext phrases and passwords. The WebView, OS and local machine must be trusted. JavaScript strings, IPC buffers, crash dumps, clipboard contents and process memory cannot be guaranteed to be erased. No export, signing or transfer command is exposed. No decrypted session is retained by the application. Do not use funded accounts during development.
+The dedicated local-account form and Rust IPC temporarily handle plaintext phrases and passwords. The WebView, OS and local machine must be trusted. JavaScript strings, IPC buffers, crash dumps, clipboard contents and process memory cannot be guaranteed to be erased. There is no decrypted key export or general signing command. Native transfers require a one-use review and local password. No decrypted session is retained by the application. Do not use funded accounts during development.
 
 The separate wallet-v1.sqlite file stores the public address, format version, 16-byte random salt, 24-byte random nonce and authenticated ciphertext of the BIP39 entropy. Argon2id v19 uses 64 MiB, three iterations and one lane to derive a 32-byte encryption key. XChaCha20-Poly1305 authenticates the wallet format, network, account type and address. The password check decrypts locally and re-derives the address. Duplicate addresses cannot replace existing records. The password does not protect an exposed recovery phrase. Keep the offline recovery phrase independent of the PC.
+
+## Native transfers
+
+Rust connects to wss://mf.life/mainnet-ws and checks the Mainnet genesis, runtime 125, transaction version 1 and the SHA-256 digest of the v14 metadata. Unknown layouts stop transfer review. The call is balances.transferKeepAlive with a 64-block mortal era and no tip. The RPC receives the proposed transfer with a dummy signature for payment_queryInfo. The estimate is not an on-chain fee cap. The one-use review token expires after two minutes. Confirmation recomputes the quote, unlocks only the sender, checks the signature locally and stores the transaction hash before submitting once. No automatic retry is made.
+
+The wallet database stores public receipts including both addresses, amount, fee estimate and status. A pending row blocks another outgoing transaction from that account. While a local account is open, pending transfers are checked against finalized RPC block extrinsics and the Explorer result at the matching block hash and index. Trust depends on the RPC, Explorer, Windows and the application. This is not independent consensus verification. A network outage or indexing delay can postpone status updates.
 
 ## Mining and watch list
 

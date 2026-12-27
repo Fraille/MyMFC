@@ -4,6 +4,7 @@ import { Copy, Plus, QrCode, Check } from "lucide-react";
 import { Panel, Empty } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
+import { Send } from "./Send";
 import { LocalAccount, type Action } from "./LocalAccount";
 
 type Activity = {
@@ -129,6 +130,7 @@ function Details({
           </div>
         ))}
       </section>
+      {local && <Send address={address} />}
       <Panel
         title="Receive MFC"
         action={

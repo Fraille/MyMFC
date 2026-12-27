@@ -8,6 +8,7 @@ mod recovery;
 mod schedule;
 mod smart;
 mod storage;
+mod transfer;
 mod vault;
 mod wallet;
 use anyhow::{Result, ensure};
@@ -565,6 +566,9 @@ fn main() {
             configuration,
             integrity,
             save,
+            transfer::review_transfer,
+            transfer::confirm_transfer,
+            transfer::transfer_status,
             vault::local_accounts,
             vault::new_phrase,
             vault::preview_phrase,

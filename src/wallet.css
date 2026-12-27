@@ -149,3 +149,46 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.sendBody,
+.sendBody form,
+.receipt {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  font-size: 14px;
+}
+.sendBody {
+  margin-top: 14px;
+}
+.sendBody button {
+  justify-self: start;
+}
+.sendBody code {
+  font:
+    13px/1.6 "JetBrains Mono",
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sendBody input {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  min-width: 0;
+}
+.sendBody label {
+  min-width: 0;
+}
+.sendBody .pair {
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.sendBody [role="alert"] {
+  color: #ff9696;
+}
+.receipt {
+  border-left: 2px solid var(--line);
+  padding-left: 14px;
+}

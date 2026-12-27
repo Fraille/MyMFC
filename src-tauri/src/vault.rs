@@ -1,4 +1,4 @@
-//! Local Mainnet seed custody. No signing, broadcast or decrypted export.
+//! Local Mainnet seed custody. Only reviewed native transfers can request a signature.
 use crate::{App, network};
 use anyhow::{Context, Result, ensure};
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -17,7 +17,7 @@ static BUSY: Mutex<()> = Mutex::new(());
 const INVALID: &str = "Check the English recovery phrase and its word order.";
 const FAILED: &str = "Could not verify the password and local account.";
 const STORAGE: &str = "Local account storage unavailable.";
-fn open(root: &Path) -> Result<Connection> {
+pub(crate) fn open(root: &Path) -> Result<Connection> {
     let db = Connection::open(root.join("wallet-v1.sqlite"))?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS accounts(address TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, salt BLOB NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL);")?;
     Ok(db)
@@ -67,7 +67,12 @@ fn cipher(password: &str, salt: &[u8]) -> Result<XChaCha20Poly1305> {
 fn aad(addr: &str) -> String {
     format!("MyMFC:mainnet:sr25519:v1:{addr}")
 }
-fn insert(db: &Connection, entropy: &[u8], expected: &str, password: &str) -> Result<()> {
+pub(crate) fn insert(
+    db: &Connection,
+    entropy: &[u8],
+    expected: &str,
+    password: &str,
+) -> Result<()> {
     ensure!(address(entropy)? == expected, "Address mismatch");
     let salt = random::<16>()?;
     let nonce = random::<24>()?;
@@ -85,7 +90,7 @@ fn insert(db: &Connection, entropy: &[u8], expected: &str, password: &str) -> Re
     )?;
     Ok(())
 }
-fn verify(db: &Connection, addr: &str, password: &str) -> Result<()> {
+fn unlock(db: &Connection, addr: &str, password: &str) -> Result<Zeroizing<Vec<u8>>> {
     network::account(addr)?;
     let (salt, nonce, sealed): (Vec<u8>, Vec<u8>, Vec<u8>) = db.query_row(
         "SELECT salt,nonce,sealed FROM accounts WHERE address=?1 AND version=1",
@@ -105,7 +110,27 @@ fn verify(db: &Connection, addr: &str, password: &str) -> Result<()> {
         },
     )?);
     ensure!(address(&secret)? == addr, "Invalid address");
-    Ok(())
+    Ok(secret)
+}
+fn verify(db: &Connection, addr: &str, password: &str) -> Result<()> {
+    unlock(db, addr, password).map(drop)
+}
+pub(crate) fn sign_transfer(
+    db: &Connection,
+    addr: &str,
+    password: &str,
+    payload: &[u8],
+) -> Result<[u8; 64]> {
+    let _guard = BUSY.try_lock().ok().context("Wallet busy")?;
+    let secret = unlock(db, addr, password)?;
+    let pair = substrate_bip39::mini_secret_from_entropy(&secret, "")
+        .map_err(|_| anyhow::anyhow!("Invalid account"))?
+        .expand_to_keypair(ExpansionMode::Ed25519);
+    let signature = pair.sign_simple(b"substrate", payload);
+    pair.public
+        .verify_simple(b"substrate", payload, &signature)
+        .map_err(|_| anyhow::anyhow!("Signature verification failed"))?;
+    Ok(signature.to_bytes())
 }
 fn list(db: &Connection) -> Result<Vec<String>> {
     let mut q = db.prepare("SELECT address FROM accounts ORDER BY rowid")?;

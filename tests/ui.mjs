@@ -235,6 +235,33 @@ function fixtures(qr) {
             },
           };
         }
+        case "transfer_status":
+          return window.lastTransfer ?? null;
+        case "review_transfer":
+          if (args.from !== address || args.to === address)
+            throw "Choose a different recipient.";
+          window.txPreview = {
+            from: args.from,
+            to: args.to,
+            amount: "1200000000000",
+            fee: "1500000000",
+            total: "1201500000000",
+            remaining: (12327402381456025000n - 1201500000000n).toString(),
+            reserve: "1000000000",
+            token: "fixture",
+          };
+          return window.txPreview;
+        case "confirm_transfer":
+          if (args.token !== "fixture" || args.password !== "fixture password")
+            throw "Review again.";
+          window.lastTransfer = {
+            ...window.txPreview,
+            status: "Pending",
+            hash: "0x" + "1".repeat(64),
+            block: null,
+            paid: null,
+          };
+          return window.lastTransfer;
         case "local_accounts":
           return [];
         case "new_phrase":
@@ -465,6 +492,7 @@ try {
     .waitFor({ timeout: 3000 });
   const walletButton = (name) =>
     page.getByRole("button", { name, exact: true });
+  assert.equal(await walletButton("New transfer").count(), 0);
   await walletButton("Create account").click();
   await walletButton("Generate 12 words").click();
   await page.locator(".localAccount li").last().waitFor({ timeout: 4000 });
@@ -483,6 +511,49 @@ try {
   await page.getByLabel("Local password").fill("fixture password");
   await walletButton("Check password").click();
   await walletButton("Done").click();
+  await walletButton("New transfer").click();
+  await page.getByLabel("Recipient address").fill(other);
+  await page.getByLabel("Amount in MFC").fill("1.2");
+  await walletButton("Review transfer").click();
+  await page
+    .getByText("1.2015 MFC", { exact: true })
+    .waitFor({ timeout: 4000 });
+  await walletButton("Confirm and send").scrollIntoViewIfNeeded();
+  await check("Transfer review");
+  await capture("Transfer");
+  await page.setViewportSize({ width: 800, height: 580 });
+  await check("Transfer narrow");
+  await page.setViewportSize({ width: 1216, height: 814 });
+  await walletButton("Cancel").click();
+  assert.equal(
+    await page.evaluate(() => window.calls.includes("confirm_transfer")),
+    false,
+  );
+  await walletButton("New transfer").click();
+  await walletButton("Review transfer").click();
+  await page.getByLabel("Local password").fill("fixture password");
+  await walletButton("Confirm and send").click();
+  await page.getByText(/Waiting for finality/).waitFor({ timeout: 3000 });
+  assert.equal(await walletButton("New transfer").count(), 0);
+  assert.equal(
+    await page.evaluate(
+      () => window.calls.filter((x) => x === "confirm_transfer").length,
+    ),
+    1,
+  );
+  await page.evaluate(() =>
+    Object.assign(window.lastTransfer, {
+      status: "Finalized",
+      paid: "1500000000",
+      block: 398490,
+    }),
+  );
+  await walletButton("Verify password").click();
+  await walletButton("Cancel").click();
+  await page
+    .getByText("Finalized · #398,490", { exact: true })
+    .waitFor({ timeout: 3000 });
+  await page.getByText("Paid fee · 0.0015 MFC").waitFor({ timeout: 3000 });
   await walletButton("Restore from phrase").click();
   await page.getByLabel("English recovery phrase").fill(recovery);
   await walletButton("Preview address").click();

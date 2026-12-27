@@ -147,8 +147,8 @@ export function LocalAccount({ action, address, close, done }: Props) {
               ready before continuing.
             </p>
             <small>
-              Development preview. Test with an empty account. Transfers are not
-              available yet.
+              Development preview. Test with an empty account. Transfers use real
+              Mainnet funds.
             </small>
           </>
         )}

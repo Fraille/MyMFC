@@ -1,5 +1,11 @@
 # Testing
 
+## Native transfer checks
+
+The offline suite checks decimal precision, reserve boundaries, changed reviews, SCALE signing payload compatibility with Polkadot.js 16.4.4, an encrypted public test vector with a fictional checkpoint, and a fake submission adapter that loses its response. It checks restart handling, duplicate suppression, execution status, UI cancellation and confirmation. No live transaction is submitted.
+
+An optional read-only check from src-tauri is `cargo test --locked transfer::tests::public_fee -- --ignored`. It uses a public test vector and a dummy signature. Review the [reference wallet](https://github.com/PavelMuntyan/mfcoin-wallet/blob/aff52624c058b253e8c34e99dd812a8e51903e27/src/background/chain.ts) and runtime layout before changing any network pin.
+
 ## Local account checks
 
 Use public test vectors only. The Sr25519 address vector uses the public BIP39 all-zero 128-bit entropy example. Its reference address was produced with @polkadot/keyring and @polkadot/util-crypto 13.5.5 and the official [MFCoin address encoder](https://github.com/PavelMuntyan/mfcoin-wallet/blob/aff52624c058b253e8c34e99dd812a8e51903e27/src/lib/mfc-address.js). The Rust suite checks invalid phrases, duplicate insertion, database reopen, wrong password and modified ciphertext. The browser fixture exercises creation, full phrase confirmation, password mismatch, password verification, restore preview and focus loss. Never save a screenshot of real recovery words.
