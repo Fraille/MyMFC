@@ -26,6 +26,9 @@ type Receipt = {
 };
 const pending = (r: Receipt | null) =>
   r?.status === "Pending" || r?.status === "Uncertain";
+function revoke(token: string) {
+  void invoke("cancel_transfer", { token }).catch(() => {});
+}
 export function Send({ address }: { address: string }) {
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState("");
@@ -39,6 +42,19 @@ export function Send({ address }: { address: string }) {
   const [offline, setOffline] = useState(false);
   const password = useRef<HTMLInputElement>(null);
   const locked = useRef(false);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, [address]);
+  useEffect(() => {
+    if (!review) return;
+    return () => {
+      revoke(review.token);
+    };
+  }, [review]);
   useEffect(() => {
     let live = true,
       timer: number;
@@ -89,8 +105,15 @@ export function Send({ address }: { address: string }) {
           to,
           amountText: amount.replace(",", "."),
         });
-        if (q.from !== address || q.to !== to || !document.hasFocus())
+        if (
+          !active.current ||
+          q.from !== address ||
+          q.to !== to ||
+          !document.hasFocus()
+        ) {
+          revoke(q.token);
           throw Error("Check the details again.");
+        }
         setReview(q);
       } else if (review && password.current?.value) {
         const pass = password.current.value;
@@ -262,7 +285,8 @@ export function Send({ address }: { address: string }) {
                     ))}
                   </div>
                   <small>
-                    Verify the full address. A confirmed transfer cannot be
+                    Check both addresses and the amount in the Windows
+                    confirmation dialog. A confirmed transfer cannot be
                     reversed. The fee is estimated and checked again before
                     signing.
                   </small>
@@ -271,7 +295,6 @@ export function Send({ address }: { address: string }) {
                     <input
                       type="password"
                       autoComplete="off"
-                      maxLength={256}
                       disabled={busy}
                       ref={password}
                     />

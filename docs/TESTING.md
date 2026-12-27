@@ -2,6 +2,17 @@
 
 ## Native transfer checks
 
+The [Testnet 2 check](WALLET-AUDIT.md) is excluded from normal runs. Only with explicit permission for one public faucet claim and one test transaction, run from src-tauri in PowerShell. It generates temporary accounts and cannot sign with an installed profile. Never repeat a claim to work around a faucet limit.
+
+```powershell
+$env:MYMFC_TESTNET2 = 'one-transfer'
+try {
+    cargo test --locked transfer::testnet::testnet_two_roundtrip -- --exact --ignored --nocapture
+} finally {
+    Remove-Item Env:MYMFC_TESTNET2
+}
+```
+
 The offline suite checks decimal precision, reserve boundaries, changed reviews, SCALE signing payload compatibility with Polkadot.js 16.4.4, an encrypted public test vector with a fictional checkpoint, and a fake submission adapter that loses its response. It checks restart handling, duplicate suppression, execution status, UI cancellation and confirmation. No live transaction is submitted.
 
 An optional read-only check from src-tauri is `cargo test --locked transfer::tests::public_fee -- --ignored`. It uses a public test vector and a dummy signature. Review the [reference wallet](https://github.com/PavelMuntyan/mfcoin-wallet/blob/aff52624c058b253e8c34e99dd812a8e51903e27/src/background/chain.ts) and runtime layout before changing any network pin.

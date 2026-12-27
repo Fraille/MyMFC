@@ -80,12 +80,34 @@ fn ss58(a: &[u8; 32]) -> String {
     account.extend(&sum[..2]);
     bs58::encode(account).into_string()
 }
-struct Rpc(WebSocket<MaybeTlsStream<TcpStream>>, u32);
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Chain {
+    genesis: &'static str,
+    endpoint: &'static str,
+    explorer: &'static str,
+    metadata: &'static str,
+    spec: u32,
+}
+const MAIN: Chain = Chain {
+    genesis: network::GENESIS,
+    endpoint: "wss://mf.life/mainnet-ws",
+    explorer: "mainnet-explorer",
+    metadata: METADATA,
+    spec: 125,
+};
+
+struct Rpc(WebSocket<MaybeTlsStream<TcpStream>>, u32, Chain);
 trait Node {
+    fn chain(&self) -> Chain {
+        MAIN
+    }
     fn call(&mut self, method: &str, params: Value) -> Result<Value>;
 }
 impl Rpc {
     fn connect() -> Result<Self> {
+        Self::on(MAIN)
+    }
+    fn on(chain: Chain) -> Result<Self> {
         let stream = ("mf.life", 443)
             .to_socket_addrs()?
             .take(4)
@@ -93,17 +115,24 @@ impl Rpc {
             .context("Mainnet offline")?;
         stream.set_read_timeout(Some(Duration::from_secs(12)))?;
         stream.set_write_timeout(Some(Duration::from_secs(8)))?;
-        let (socket, _) = tungstenite::client_tls("wss://mf.life/mainnet-ws", stream)
-            .map_err(|_| anyhow::anyhow!("Mainnet unavailable"))?;
-        let mut node = Self(socket, 0);
+        let config = tungstenite::protocol::WebSocketConfig::default()
+            .max_message_size(Some(8_000_000))
+            .max_frame_size(Some(8_000_000));
+        let (socket, _) =
+            tungstenite::client_tls_with_config(chain.endpoint, stream, Some(config), None)
+                .map_err(|_| anyhow::anyhow!("Mainnet unavailable"))?;
+        let mut node = Self(socket, 0, chain);
         ensure!(
-            node.call("chain_getBlockHash", json!([0]))? == network::GENESIS,
+            node.call("chain_getBlockHash", json!([0]))? == chain.genesis,
             "Wrong network"
         );
         Ok(node)
     }
 }
 impl Node for Rpc {
+    fn chain(&self) -> Chain {
+        self.2
+    }
     fn call(&mut self, method: &str, params: Value) -> Result<Value> {
         self.1 += 1;
         self.0.send(Message::text(
@@ -160,6 +189,7 @@ struct Transfer {
     value: u128,
 }
 struct Quote {
+    chain: Chain,
     tx: Transfer,
     fee: u128,
     free: u128,
@@ -187,9 +217,9 @@ impl Quote {
     fn payload(&self) -> Result<Vec<u8>> {
         let mut data = self.call()?;
         data.extend(self.extra());
-        data.extend(125u32.encode());
+        data.extend(self.chain.spec.encode());
         data.extend(1u32.encode());
-        data.extend(bytes(network::GENESIS)?);
+        data.extend(bytes(self.chain.genesis)?);
         data.extend(self.head);
         data.push(0);
         ensure!(data.len() <= 256, "Signing payload too large");
@@ -215,6 +245,7 @@ impl Quote {
     }
     fn matches(&self, new: &Quote) -> bool {
         self.created.elapsed() < Duration::from_secs(120)
+            && self.chain == new.chain
             && self.tx == new.tx
             && self.nonce == new.nonce
             && self.fee == new.fee
@@ -230,7 +261,7 @@ fn quote(node: &mut impl Node, tx: Transfer) -> Result<Quote> {
     let version = node.call("state_getRuntimeVersion", json!([h]))?;
     ensure!(
         version["specName"] == "solochain-template-runtime"
-            && version["specVersion"] == 125
+            && version["specVersion"] == node.chain().spec
             && version["transactionVersion"] == 1,
         "Unsupported runtime"
     );
@@ -238,7 +269,7 @@ fn quote(node: &mut impl Node, tx: Transfer) -> Result<Quote> {
     ensure!(
         hex::encode(<sha2::Sha256 as sha2::Digest>::digest(bytes(
             meta.as_str().context("Metadata")?
-        )?)) == METADATA,
+        )?)) == node.chain().metadata,
         "Unexpected metadata"
     );
     let sender = id(&tx.from)?;
@@ -258,6 +289,7 @@ fn quote(node: &mut impl Node, tx: Transfer) -> Result<Quote> {
         .try_fill_bytes(&mut token)
         .map_err(|_| anyhow::anyhow!("Random source unavailable"))?;
     let mut q = Quote {
+        chain: node.chain(),
         tx,
         fee: 0,
         free,
@@ -308,6 +340,7 @@ fn pending(db: &Connection, from: &str) -> Result<bool> {
     )?)
 }
 fn submit(db: &Connection, node: &mut impl Node, q: &Quote, signed: &[u8]) -> Result<Receipt> {
+    ensure!(node.chain() == q.chain, "Wrong chain");
     let mut r = Receipt {
         hash: tx_hash(signed),
         from: q.tx.from.clone(),
@@ -393,7 +426,7 @@ fn reconcile(
             .context("Missing transactions")?;
         for (i, ext) in extrinsics.iter().enumerate() {
             if tx_hash(&bytes(ext.as_str().context("Transaction")?)?) == r.hash {
-                let detail = network::get(http, &format!("mainnet-explorer/blocks/{n}"))?;
+                let detail = network::get(http, &format!("{}/blocks/{n}", node.chain().explorer))?;
                 return confirm_block(r, &detail, n, &h, i);
             }
         }
@@ -457,13 +490,71 @@ pub async fn review_transfer(
     .await
     .map_err(|_| OFFLINE)?
 }
+fn revoke(slot: &mut Option<Quote>, token: &str) {
+    if slot.as_ref().is_some_and(|q| q.token == token) {
+        *slot = None;
+    }
+}
+
+#[tauri::command]
+pub fn cancel_transfer(token: String) {
+    revoke(&mut REVIEW.lock().unwrap(), &token)
+}
+
+fn display_mfc(units: u128) -> String {
+    let whole = units / UNIT;
+    let fraction = units % UNIT;
+    if fraction == 0 {
+        return whole.to_string();
+    }
+    format!("{whole}.{fraction:012}")
+        .trim_end_matches('0')
+        .to_owned()
+}
+fn consent_text(q: &Quote) -> String {
+    format!(
+        "Send {} MFC on Mainnet?\n\nFrom\n{}\n\nTo\n{}\n\nEstimated fee: {} MFC\nEstimated total: {} MFC\n\nOnly approve if both addresses and the amount are correct. This payment cannot be reversed.",
+        display_mfc(q.tx.value),
+        q.tx.from,
+        q.tx.to,
+        display_mfc(q.fee),
+        display_mfc(q.tx.value + q.fee)
+    )
+}
+fn consent(owner: usize, q: &Quote) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
+    };
+    let body = consent_text(q)
+        .encode_utf16()
+        .chain([0])
+        .collect::<Vec<_>>();
+    let title = "MyMFC · Confirm Mainnet payment"
+        .encode_utf16()
+        .chain([0])
+        .collect::<Vec<_>>();
+    // Owned native prompt independent of the WebView. Close, failure or Enter defaults to No.
+    unsafe {
+        MessageBoxW(
+            owner as _,
+            body.as_ptr(),
+            title.as_ptr(),
+            MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
+        ) == IDYES
+    }
+}
 #[tauri::command]
 pub async fn confirm_transfer(
+    window: tauri::WebviewWindow,
     rig: App<'_>,
     token: String,
     password: String,
 ) -> Result<Value, String> {
     let password = Zeroizing::new(password);
+    if window.label() != "main" || !window.is_focused().unwrap_or(false) {
+        return Err(STALE.into());
+    }
+    let owner = window.hwnd().map_err(|_| STALE)?.0 as usize;
     let root = rig.root.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
         let _lock = SEND.try_lock().map_err(|_| "A transfer is in progress.")?;
@@ -473,34 +564,55 @@ pub async fn confirm_transfer(
             .take()
             .filter(|q| q.token == token && q.created.elapsed() < Duration::from_secs(120))
             .ok_or(STALE)?;
+        if q.chain != MAIN || !consent(owner, &q) {
+            return Err("Transfer cancelled. Nothing was signed.".into());
+        }
+        if q.created.elapsed() >= Duration::from_secs(120) {
+            return Err(STALE.into());
+        }
         let db = store(&root).map_err(|_| "Local storage unavailable.")?;
         if pending(&db, &q.tx.from).unwrap_or(true) {
             return Err("Wait for the previous transaction.".into());
         }
         let mut node = Rpc::connect().map_err(|_| OFFLINE)?;
-        let fresh = quote(&mut node, q.tx.clone()).map_err(|_| OFFLINE)?;
-        if !q.matches(&fresh) {
-            return Err(STALE.into());
-        }
-        let signature = vault::sign_transfer(
-            &db,
-            &fresh.tx.from,
-            &password,
-            &fresh.payload().map_err(|_| STALE)?,
-        )
-        .map_err(|_| "Could not unlock the account. Review and check your password.")?;
-        drop(password);
-        if !q.matches(&fresh) {
-            return Err(STALE.into());
-        }
-        let signed = fresh.signed(signature).map_err(|_| STALE)?;
-        let receipt = submit(&db, &mut node, &fresh, &signed)
-            .map_err(|_| "Could not record the transfer. Nothing was submitted.")?;
+        let receipt = execute(&db, &mut node, &q, &password)?;
         Ok(json!(receipt))
     })
     .await
     .map_err(|_| "Check the last transaction before retrying.")?
 }
+fn execute(
+    db: &Connection,
+    node: &mut impl Node,
+    q: &Quote,
+    password: &str,
+) -> Result<Receipt, String> {
+    if node.chain() != q.chain || pending(db, &q.tx.from).unwrap_or(true) {
+        return Err(STALE.into());
+    }
+    let fresh = quote(node, q.tx.clone()).map_err(|_| OFFLINE)?;
+    if !q.matches(&fresh) {
+        return Err(STALE.into());
+    }
+    let signature = vault::sign_transfer(
+        db,
+        &fresh.tx.from,
+        password,
+        &fresh.payload().map_err(|_| STALE)?,
+    )
+    .map_err(|_| "Could not unlock the account. Review and check your password.")?;
+
+    if !q.matches(&fresh) {
+        return Err(STALE.into());
+    }
+    let signed = fresh.signed(signature).map_err(|_| STALE)?;
+    let receipt = submit(db, node, &fresh, &signed)
+        .map_err(|_| "Could not record the transfer. Nothing was submitted.")?;
+    Ok(receipt)
+}
+
+#[cfg(test)]
+mod testnet;
 static SCAN: Mutex<()> = Mutex::new(());
 #[tauri::command]
 pub async fn transfer_status(rig: App<'_>, topic: String) -> Result<Value, String> {
@@ -540,6 +652,7 @@ mod tests {
     }
     fn fixture() -> Quote {
         Quote {
+            chain: MAIN,
             tx: Transfer {
                 from: FROM.into(),
                 to: dest(),
@@ -588,6 +701,22 @@ mod tests {
         assert_eq!(&encoded[..4], &[0x49, 2, 132, 0]);
     }
     #[test]
+    fn native_consent_is_exact_and_cancellation_scoped() {
+        let q = fixture();
+        let text = consent_text(&q);
+        assert!(
+            text.contains(&q.tx.from)
+                && text.contains(&q.tx.to)
+                && text.contains("1.234567890123 MFC")
+        );
+        assert_eq!(display_mfc(1), "0.000000000001");
+        let mut slot = Some(q);
+        revoke(&mut slot, "wrong");
+        assert!(slot.is_some());
+        revoke(&mut slot, "test");
+        assert!(slot.is_none());
+    }
+    #[test]
     fn review_fails_closed() {
         let q = fixture();
         let mut other = fixture();
@@ -599,6 +728,12 @@ mod tests {
         assert!(!q.matches(&other));
         other = fixture();
         other.fee += 1;
+        assert!(!q.matches(&other));
+        other = fixture();
+        other.free += 1;
+        assert!(!q.matches(&other));
+        other = fixture();
+        other.chain = testnet::TEST;
         assert!(!q.matches(&other));
         other = fixture();
         other.nonce += 1;
@@ -614,6 +749,19 @@ mod tests {
             self.0 += 1;
             bail!("Disconnected")
         }
+    }
+    #[test]
+    fn wrong_network_never_reaches_broadcast() {
+        let mut q = fixture();
+        q.chain = testnet::TEST;
+        let db = Connection::open_in_memory().unwrap();
+        let mut node = Lost(0);
+        assert!(submit(&db, &mut node, &q, b"fixture").is_err());
+        assert_eq!(node.0, 0);
+        assert_eq!(
+            execute(&db, &mut node, &q, "test").err().as_deref(),
+            Some(STALE)
+        );
     }
     #[test]
     fn signed_fixture_stays_offline() {

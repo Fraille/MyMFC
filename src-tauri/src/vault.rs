@@ -19,7 +19,7 @@ const FAILED: &str = "Could not verify the password and local account.";
 const STORAGE: &str = "Local account storage unavailable.";
 pub(crate) fn open(root: &Path) -> Result<Connection> {
     let db = Connection::open(root.join("wallet-v1.sqlite"))?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS accounts(address TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, salt BLOB NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL);")?;
+    db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS accounts(address TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, salt BLOB NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL);")?;
     Ok(db)
 }
 fn random<const N: usize>() -> Result<[u8; N]> {
@@ -39,7 +39,7 @@ fn parse(phrase: &str) -> Result<Zeroizing<Vec<u8>>> {
     );
     Ok(Zeroizing::new(words.to_entropy()))
 }
-fn address(entropy: &[u8]) -> Result<String> {
+pub(crate) fn address(entropy: &[u8]) -> Result<String> {
     let mini = substrate_bip39::mini_secret_from_entropy(entropy, "")
         .map_err(|_| anyhow::anyhow!("Invalid entropy"))?;
     let public = mini.expand_to_public(ExpansionMode::Ed25519);

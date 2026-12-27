@@ -446,6 +446,11 @@ fn main() {
                 .write(true)
                 .open(root.join("instance.lock"))?;
             lock.try_lock().map_err(|_| "MyMFC is already running")?;
+            // A debug WebView loads a development server. Keep it away from live data.
+            #[cfg(debug_assertions)]
+            let root = root.join("development");
+            #[cfg(debug_assertions)]
+            fs::create_dir_all(&root)?;
             let store = Store::open(&root.join("history.sqlite"))?;
             let c = store.config()?;
             let rig = Arc::new(Rig {
@@ -567,6 +572,7 @@ fn main() {
             integrity,
             save,
             transfer::review_transfer,
+            transfer::cancel_transfer,
             transfer::confirm_transfer,
             transfer::transfer_status,
             vault::local_accounts,

@@ -147,8 +147,8 @@ export function LocalAccount({ action, address, close, done }: Props) {
               ready before continuing.
             </p>
             <small>
-              Development preview. Test with an empty account. Transfers use real
-              Mainnet funds.
+              Development preview. Test with an empty account. Transfers use
+              real Mainnet funds.
             </small>
           </>
         )}
@@ -183,7 +183,6 @@ export function LocalAccount({ action, address, close, done }: Props) {
               required
               autoComplete="off"
               spellCheck={false}
-              maxLength={512}
               autoCapitalize="none"
             />
           </label>
@@ -211,7 +210,6 @@ export function LocalAccount({ action, address, close, done }: Props) {
                 required
                 ref={password}
                 autoComplete="off"
-                maxLength={256}
               />
             </label>
             {sealing && (
@@ -223,7 +221,6 @@ export function LocalAccount({ action, address, close, done }: Props) {
                     required
                     ref={repeat}
                     autoComplete="off"
-                    maxLength={256}
                   />
                 </label>
                 <small>

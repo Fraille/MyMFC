@@ -10,7 +10,7 @@ The wallet displays total, spendable and reserved balances and native MFC activi
 
 ### Local accounts (experimental)
 
-Use only empty development accounts. Do not import a funded account or send funds to this preview. No independent security audit or live transfer test has been performed.
+Use only empty development accounts. Do not import a funded account or send funds to this preview. A [developer security review and Testnet 2 transfer](docs/WALLET-AUDIT.md) cover the backend. Independent review and live Windows confirmation testing are outstanding.
 
 Create account generates 12 English words locally. Write them down offline, confirm the complete phrase, check the address and choose a unique password. Restore from phrase accepts an English BIP39 phrase for a standard Sr25519 account without a derivation path or extra passphrase. Compare the displayed address with the original before saving. Verify password checks the encrypted copy and leaves the account locked. The local password is separate from the recovery phrase. Keep the phrase safe because the application cannot display it again. The native MFC transfer flow is experimental.
 
@@ -18,7 +18,7 @@ Create account generates 12 English words locally. Write them down offline, conf
 
 Only a local account can open New transfer. Enter a different Mainnet recipient and a positive decimal amount with up to 12 decimal places. Review transfer sends the public addresses and proposed amount to the Mainnet RPC for an estimate. Check the full addresses, fee, total and remaining balance. The account must retain at least 0.001 MFC. Edit, Cancel or leaving the review does not submit a transaction.
 
-Confirm and send requires the local password and can move real funds. The app checks the fee, balance and account nonce again. A change or a two-minute timeout requires a fresh review. Actual fees may vary at execution. Pending or Uncertain means the result is unknown. Reopen the same local account to resume checks. Never resend solely because the network timed out. Finalized indicates successful execution. Failed may still incur a fee. Expired means no match was found in the checked finalized blocks. Verify history before starting a new transfer.
+Confirm and send requires the local password and can move real funds. Verify both full addresses, amount and fee in the separate Windows dialog. No is selected by default. The app checks the fee, balance and account nonce again. A change or a two-minute timeout requires a fresh review. Actual fees may vary at execution. Pending or Uncertain means the result is unknown. Reopen the same local account to resume checks. Never resend solely because the network timed out. Finalized indicates successful execution. Failed may still incur a fee. Expired means no match was found in the checked finalized blocks. Verify history before starting a new transfer.
 
 Changing the selected account leaves mining settings unchanged. While idle, choose Use for mining and confirm to replace the payout address. This does not start mining. Remove only forgets an additional local watch entry.
 

@@ -251,6 +251,9 @@ function fixtures(qr) {
             token: "fixture",
           };
           return window.txPreview;
+        case "cancel_transfer":
+          window.cancelledToken = args.token;
+          return;
         case "confirm_transfer":
           if (args.token !== "fixture" || args.password !== "fixture password")
             throw "Review again.";
@@ -525,6 +528,7 @@ try {
   await check("Transfer narrow");
   await page.setViewportSize({ width: 1216, height: 814 });
   await walletButton("Cancel").click();
+  await page.waitForFunction(() => window.cancelledToken === "fixture");
   assert.equal(
     await page.evaluate(() => window.calls.includes("confirm_transfer")),
     false,
