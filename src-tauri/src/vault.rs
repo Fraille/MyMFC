@@ -73,6 +73,14 @@ pub(crate) fn insert(
     expected: &str,
     password: &str,
 ) -> Result<()> {
+    let (salt, nonce, ciphertext) = seal(entropy, expected, password)?;
+    db.execute(
+        "INSERT INTO accounts VALUES(?1,1,?2,?3,?4)",
+        params![expected, salt.as_slice(), nonce.as_slice(), ciphertext],
+    )?;
+    Ok(())
+}
+fn seal(entropy: &[u8], expected: &str, password: &str) -> Result<([u8; 16], [u8; 24], Vec<u8>)> {
     ensure!(address(entropy)? == expected, "Address mismatch");
     let salt = random::<16>()?;
     let nonce = random::<24>()?;
@@ -84,11 +92,7 @@ pub(crate) fn insert(
             aad: aad(expected).as_bytes(),
         },
     )?;
-    db.execute(
-        "INSERT INTO accounts VALUES(?1,1,?2,?3,?4)",
-        params![expected, salt.as_slice(), nonce.as_slice(), ciphertext],
-    )?;
-    Ok(())
+    Ok((salt, nonce, ciphertext))
 }
 fn unlock(db: &Connection, addr: &str, password: &str) -> Result<Zeroizing<Vec<u8>>> {
     network::account(addr)?;
@@ -212,6 +216,42 @@ pub async fn check_local_account(
     .map_err(|_| FAILED)?
     .map_err(|_| FAILED.into())
 }
+fn rotate(db: &mut Connection, address: &str, current: &str, new: &str) -> Result<()> {
+    ensure!(current != new, "Password unchanged");
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let entropy = unlock(&tx, address, current)?;
+    let (salt, nonce, sealed) = seal(&entropy, address, new)?;
+    ensure!(
+        tx.execute(
+            "UPDATE accounts SET salt=?1,nonce=?2,sealed=?3 WHERE address=?4 AND version=1",
+            params![salt.as_slice(), nonce.as_slice(), sealed, address]
+        )? == 1,
+        "Account not updated"
+    );
+    // Read back the actual row and check its derived address before committing.
+    verify(&tx, address, new)?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn change_local_password(
+    rig: App<'_>,
+    address: String,
+    current: String,
+    new_password: String,
+) -> Result<(), String> {
+    let root = rig.root.clone();
+    let current = Zeroizing::new(current);
+    let new_password = Zeroizing::new(new_password);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = BUSY.try_lock().ok().context("Busy")?;
+        rotate(&mut open(&root)?, &address, &current, &new_password)
+    })
+    .await
+    .map_err(|_| FAILED)?
+    .map_err(|_| FAILED.into())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,6 +263,52 @@ mod tests {
         assert!(parse(&PUBLIC_VECTOR.replace("about", "abandon")).is_err());
         assert!(parse("not a seed").is_err());
         assert!(cipher("short", &[0; 16]).is_err());
+    }
+    #[test]
+    fn password_change_is_atomic() {
+        let root = std::env::temp_dir().join(format!(
+            "mymfc-rotate-{}",
+            hex::encode(random::<12>().unwrap())
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let old = "original fixture password";
+        let new = "replacement fixture password";
+        {
+            let mut db = open(&root).unwrap();
+            insert(&db, &parse(PUBLIC_VECTOR).unwrap(), EXPECTED, old).unwrap();
+            let record = |db: &Connection| {
+                db.query_row(
+                    "SELECT hex(salt),hex(nonce),hex(sealed) FROM accounts",
+                    [],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    },
+                )
+                .unwrap()
+            };
+            let first = record(&db);
+            assert!(rotate(&mut db, EXPECTED, old, old).is_err());
+            assert!(rotate(&mut db, EXPECTED, "incorrect fixture", new).is_err());
+            assert!(rotate(&mut db, EXPECTED, old, "short").is_err());
+            db.execute_batch("CREATE TEMP TRIGGER damage AFTER UPDATE ON accounts BEGIN UPDATE accounts SET sealed=zeroblob(32) WHERE address=NEW.address; END;").unwrap();
+            assert!(rotate(&mut db, EXPECTED, old, new).is_err());
+            assert!(first == record(&db));
+            db.execute_batch("DROP TRIGGER damage").unwrap();
+            rotate(&mut db, EXPECTED, old, new).unwrap();
+            let second = record(&db);
+            assert!(first.0 != second.0 && first.1 != second.1 && first.2 != second.2);
+        }
+        {
+            let db = open(&root).unwrap();
+            assert!(verify(&db, EXPECTED, old).is_err());
+            verify(&db, EXPECTED, new).unwrap();
+        }
+        std::fs::remove_file(root.join("wallet-v1.sqlite")).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
     #[test]
     fn encrypted_roundtrip() {

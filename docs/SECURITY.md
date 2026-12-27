@@ -1,5 +1,9 @@
 # Security and controls
 
+## Local password changes in 0.5.1
+
+The current password must unlock the selected record. An immediate SQLite transaction writes the same account entropy with a fresh salt, nonce and key, then verifies the replacement against the selected address before commit. Failure rolls back the replacement. This does not revoke the recovery phrase, wipe old file copies or change any previous backup. Wallet nicknames are local plaintext WebView preferences keyed by public addresses. Do not store private information in a nickname. Privacy mode hides the display only.
+
 ## Local accounts in 0.5.0
 
 The dedicated local-account form and Rust IPC temporarily handle plaintext phrases and passwords. The WebView, OS and local machine must be trusted. JavaScript strings, IPC buffers, crash dumps, clipboard contents and process memory cannot be guaranteed to be erased. There is no decrypted key export or general signing command. Native transfers require a one-use review and local password. No decrypted session is retained by the application. Do not use funded accounts during development.

@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
 
-export type Action = "Create" | "Restore" | "Verify";
+export type Action = "Create" | "Restore" | "Verify" | "Change";
 type Props = {
   action: Action;
   address: string;
@@ -12,13 +12,20 @@ type Props = {
 
 export function LocalAccount({ action, address, close, done }: Props) {
   const [step, setStep] = useState(
-    action === "Verify" ? "verify" : action === "Restore" ? "restore" : "start",
+    action === "Change"
+      ? "change"
+      : action === "Verify"
+        ? "verify"
+        : action === "Restore"
+          ? "restore"
+          : "start",
   );
   const [words, setWords] = useState("");
   const [expected, setExpected] = useState(address);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const phrase = useRef<HTMLInputElement>(null);
+  const current = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
   const repeat = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
@@ -39,7 +46,7 @@ export function LocalAccount({ action, address, close, done }: Props) {
       window.removeEventListener("blur", dismiss);
     };
   }, [busy, step]);
-  const sealing = step === "confirm" || step === "protect";
+  const sealing = step === "change" || step === "confirm" || step === "protect";
   async function submit() {
     if (busy) return;
     setBusy(true);
@@ -95,6 +102,23 @@ export function LocalAccount({ action, address, close, done }: Props) {
         setError("Use 12 to 256 characters.");
         return;
       }
+      if (step === "change") {
+        const old = current.current!.value;
+        if (old === pass) {
+          setError("Choose a different password.");
+          return;
+        }
+        current.current!.value = "";
+        password.current!.value = "";
+        repeat.current!.value = "";
+        await invoke("change_local_password", {
+          address,
+          current: old,
+          newPassword: pass,
+        });
+        setStep("verified");
+        return;
+      }
       const text =
         step === "confirm"
           ? phrase.current!.value.trim().toLowerCase().replace(/\s+/g, " ")
@@ -112,13 +136,15 @@ export function LocalAccount({ action, address, close, done }: Props) {
         return;
       }
       setError(
-        step === "verify"
-          ? "Password or local account could not be verified."
-          : step === "restore"
-            ? "Check the English phrase, checksum and word order."
-            : step === "start"
-              ? "Could not create a recovery phrase."
-              : "Account not saved. Check your phrase and make sure this account is not already stored.",
+        step === "change"
+          ? "Could not change the password. Check the current password and local storage."
+          : step === "verify"
+            ? "Password or local account could not be verified."
+            : step === "restore"
+              ? "Check the English phrase, checksum and word order."
+              : step === "start"
+                ? "Could not create a recovery phrase."
+                : "Account not saved. Check your phrase and make sure this account is not already stored.",
       );
     } finally {
       setBusy(false);
@@ -127,7 +153,11 @@ export function LocalAccount({ action, address, close, done }: Props) {
   return (
     <Panel
       title={
-        action === "Verify" ? "Check local password" : action + " local account"
+        action === "Change"
+          ? "Change password"
+          : action === "Verify"
+            ? "Check local password"
+            : action + " local account"
       }
       action={<small>Mainnet · Sr25519</small>}
     >
@@ -197,12 +227,27 @@ export function LocalAccount({ action, address, close, done }: Props) {
           <>
             <div>
               <small>
-                {sealing
+                {sealing && step !== "change"
                   ? "Confirm the Mainnet address before saving"
                   : "Local account"}
               </small>
-              <code>{expected}</code>
+              <code>
+                {action === "Verify" || action === "Change"
+                  ? address
+                  : expected}
+              </code>
             </div>
+            {step === "change" && (
+              <label>
+                Current password
+                <input
+                  type="password"
+                  ref={current}
+                  required
+                  autoComplete="off"
+                />
+              </label>
+            )}
             <label>
               {sealing ? "New local password" : "Local password"}
               <input
@@ -224,16 +269,26 @@ export function LocalAccount({ action, address, close, done }: Props) {
                   />
                 </label>
                 <small>
-                  Use at least 12 characters. This password encrypts your local
-                  copy. Keep the recovery phrase offline. Saving looks up this
-                  public address at mf.life and leaves mining unchanged.
+                  {step === "change" ? (
+                    "Use 12 to 256 characters. Only this local copy changes. Your recovery phrase and address stay the same. Older backups still use the previous password."
+                  ) : (
+                    <>
+                      Use at least 12 characters. This password encrypts your
+                      local copy. Keep the recovery phrase offline. Saving looks
+                      up this public address at mf.life and leaves mining
+                      unchanged.
+                    </>
+                  )}
                 </small>
               </>
             )}
           </>
         )}
         {step === "verified" && (
-          <p role="status">Password verified. The account remains locked.</p>
+          <p role="status">
+            {action === "Change" ? "Password changed." : "Password verified."}{" "}
+            The account remains locked.
+          </p>
         )}
         {error && <p role="alert">{error}</p>}
         <div className="walletActions">
@@ -249,7 +304,9 @@ export function LocalAccount({ action, address, close, done }: Props) {
                       ? "Preview address"
                       : step === "verify"
                         ? "Check password"
-                        : "Encrypt and save"}
+                        : step === "change"
+                          ? "Save password"
+                          : "Encrypt and save"}
             </button>
           )}
           <button type="button" disabled={busy} onClick={close}>

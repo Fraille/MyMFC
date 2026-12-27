@@ -580,6 +580,7 @@ fn main() {
             vault::preview_phrase,
             vault::save_local_account,
             vault::check_local_account,
+            vault::change_local_password,
             wallet::watch_accounts,
             wallet::receive_qr,
             wallet::wallet_activity,

@@ -280,6 +280,14 @@ function fixtures(qr) {
           if (args.phrase !== "abandon ".repeat(11) + "about")
             throw Error("Wrong backup");
           return args.expected;
+        case "change_local_password":
+          if (
+            args.current !== "fixture password" ||
+            args.address !== address ||
+            args.newPassword !== "new fixture password"
+          )
+            throw "Wrong input";
+          return;
         case "check_local_account":
           if (args.password !== "fixture password")
             throw Error("Wrong password");
@@ -523,11 +531,24 @@ try {
   await page.getByLabel("Local password").fill("fixture password");
   await walletButton("Check password").click();
   await walletButton("Done").click();
+  await walletButton("Change password").click();
+  await page.getByLabel("Current password").fill("fixture password");
+  await page.getByLabel("New local password").fill("fixture password");
+  await page.getByLabel("Repeat password").fill("fixture password");
+  await walletButton("Save password").click();
+  await page
+    .getByText("Choose a different password.")
+    .waitFor({ timeout: 3000 });
+  await page.getByLabel("New local password").fill("new fixture password");
+  await page.getByLabel("Repeat password").fill("new fixture password");
+  await walletButton("Save password").click();
+  await page.getByText(/Password changed/).waitFor({ timeout: 3000 });
+  await walletButton("Done").click();
   await walletButton("Rename").click();
   await page.getByLabel("Wallet name").fill("Mining wallet");
   await walletButton("Save name").click();
   await check("Manage");
-  await capture("Manage");
+  await capture("WalletManage");
   await go("My wallet");
   assert.match(
     await page
@@ -537,6 +558,11 @@ try {
     /Mining wallet/,
   );
   await capture("WalletHome");
+  await walletButton("Mining controls →").click();
+  await page
+    .getByRole("heading", { name: "Mining control", exact: true })
+    .waitFor({ timeout: 3000 });
+  await walletButton("Wallet details →").click();
   await walletButton("Send").click();
   await page.getByLabel("Recipient address").fill(other);
   await walletButton("Smallest unit").click();

@@ -1,10 +1,12 @@
 # MyMFC for MFCoin 2.0
 
-Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.5.0 in development. The 0.4.0 Windows preview was verified offline. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.5.1 in development. The 0.4.0 Windows preview was verified offline. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
 
-## Wallet (0.5.0 development)
+## Wallet (0.5.1 development)
 
 Open Wallet → My wallet to receive native MFC at an existing Mainnet address. The watch-only view starts with the configured payout address. Use Receive to show the QR code. In Wallet → Manage, choose Watch address to add a public mfcx address. Rename saves an optional local nickname in the app WebView storage. Check the full address before any payment. Wallet details can be switched to mining controls without closing the wallet. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
+
+Wallet → Manage → Change password requires the current password and a different new password of 12 to 256 characters. It re-encrypts only the selected local copy. The address and recovery phrase stay unchanged. Existing backups still require the old password.
 
 The wallet displays total, spendable and reserved balances and native MFC activity from the 30 latest Explorer entries. The selected address is sent to mf.life for public information. Privacy mode hides the wallet view. The QR code contains only the public address and is generated locally. Never enter secrets in the watch-address field.
 
@@ -88,7 +90,7 @@ npm run tauri build
 
 ## Run an existing build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.5.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.5.1_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
 

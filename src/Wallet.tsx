@@ -557,7 +557,14 @@ export function Wallet(props: Props) {
           name={names[address] || ""}
           rename={rename}
           accountActions={
-            <button onClick={() => setAction("Verify")}>Verify password</button>
+            <>
+              <button onClick={() => setAction("Verify")}>
+                Verify password
+              </button>
+              <button onClick={() => setAction("Change")}>
+                Change password
+              </button>
+            </>
           }
         />
       )}

@@ -1,5 +1,9 @@
 # Testing
 
+## Wallet management (0.5.1)
+
+The offline Rust test password_change_is_atomic uses an isolated database and public fixture. It checks rejection of incorrect, repeated and short passwords, forces a corrupted replacement before readback, verifies rollback, and reopens the database after a successful change to check the old and new credentials. Edge tests exercise the Manage and My wallet screens, local nickname, password controls, sidebar switching, watch-only privacy, QR and transfers through mocked IPC. No real account is required.
+
 ## Native transfer checks
 
 The [Testnet 2 check](WALLET-AUDIT.md) is excluded from normal runs. Only with explicit permission for one public faucet claim and one test transaction, run from src-tauri in PowerShell. It generates temporary accounts and cannot sign with an installed profile. Never repeat a claim to work around a faucet limit.

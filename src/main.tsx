@@ -487,7 +487,7 @@ function App() {
           title="View changes"
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.5.0</span> DEV
+          <span>v0.5.1</span> DEV
         </button>
         <dialog ref={changes}>
           <header>
@@ -495,7 +495,12 @@ function App() {
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
           <p>
-            0.5.0 · Watch-only wallet, receive QR codes and recent MFC activity.
+            0.5.1 · My wallet and Manage, wallet names, contextual controls and
+            local password changes.
+          </p>
+          <p>
+            0.5.0 · Local and watch-only wallets, transfers, receive QR codes
+            and recent MFC activity.
           </p>
           <p>
             0.4.0 · Local analytics, CPU package energy and probability
@@ -1100,7 +1105,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.5.0{" "}
+                    MyMFC for MFCoin 2.0 · 0.5.1{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>
