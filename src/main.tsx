@@ -10,7 +10,11 @@ import {
 } from "./Devices";
 import { Analytics } from "./Analytics";
 import { Wallet } from "./Wallet";
-import { ChartNoAxesColumn, WalletCards } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  WalletCards,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -91,6 +95,7 @@ const pages = {
   Analytics: ChartNoAxesColumn,
   History: HistoryIcon,
   Wallet: WalletCards,
+  Manage: SlidersHorizontal,
   Network,
   Miners: Users,
   Blocks,
@@ -165,7 +170,8 @@ const labels: Record<Page, string> = {
   Hardware: "Hardware",
   Analytics: "Analytics",
   History: "History",
-  Wallet: "Wallet",
+  Wallet: "My wallet",
+  Manage: "Manage",
   Network: "Overview",
   Miners: "Miners",
   Blocks: "Blocks",
@@ -184,6 +190,10 @@ function App() {
   });
   const [found, setFound] = useState(false);
   const [page, setPage] = useState<Page>("Overview");
+  const walletPage = page === "Wallet" || page === "Manage";
+  const [walletPanel, setWalletPanel] = useState<HTMLDivElement | null>(null);
+  const [miningPanel, setMiningPanel] = useState(false);
+  const details = walletPage && !miningPanel;
   const [setup, setSetup] = useState<Setup>();
   const [draft, setDraft] = useState<Config>();
   const [verification, setVerification] = useState("Checking…");
@@ -316,6 +326,7 @@ function App() {
   function go(p: Page) {
     followLog.current = true;
     setPage(p);
+    setMiningPanel(false);
     top.current?.scrollTo(0, 0);
     setError("");
   }
@@ -337,7 +348,7 @@ function App() {
       await invoke("save", { config });
       setSetup({ settings: config, root: setup!.root });
       setDraft((previous) =>
-        previous && page === "Wallet" && c?.address !== config.address
+        previous && walletPage && c?.address !== config.address
           ? { ...previous, address: config.address }
           : previous && page === "Settings" && config !== draft
             ? {
@@ -443,7 +454,7 @@ function App() {
             return (
               <Fragment key={p}>
                 {p === "Overview" && <small>Mining</small>}
-                {p === "Wallet" && <small>Accounts</small>}
+                {p === "Wallet" && <small>Wallet</small>}
                 {p === "Network" && <small>Network</small>}
                 {p === "Node" && <small>System</small>}
                 <button
@@ -516,7 +527,13 @@ function App() {
             >
               <PanelLeft size={17} />
             </button>
-            <h1>{page === "Network" ? "Network overview" : labels[page]}</h1>
+            <h1>
+              {page === "Network"
+                ? "Network overview"
+                : page === "Manage"
+                  ? "Manage wallets"
+                  : labels[page]}
+            </h1>
             <div className="grow" />
             {page === "Network" && (
               <button className="link" onClick={open}>
@@ -844,8 +861,11 @@ function App() {
             />
           )}
           {page === "Blocks" && <Latest blocks={latest?.value} open={open} />}
-          {page === "Wallet" && (
+          {walletPage && (
             <Wallet
+              manage={page === "Manage"}
+              navigate={(manage) => go(manage ? "Manage" : "Wallet")}
+              side={walletPanel}
               privacy={privacy}
               payout={c.address}
               active={active ?? true}
@@ -1096,7 +1116,7 @@ function App() {
       </main>
       <aside className="control">
         <header>
-          <h2>Mining control</h2>
+          <h2>{details ? "Wallet details" : "Mining control"}</h2>
           <button
             className="icon"
             title="Toggle mining controls"
@@ -1105,219 +1125,247 @@ function App() {
             <PanelRight size={18} />
           </button>
         </header>
+        {details && <div ref={setWalletPanel} className="walletAside" />}
+        {walletPage && (
+          <button
+            className="link walletToggle"
+            onClick={() => setMiningPanel(!miningPanel)}
+          >
+            {details ? "Mining controls" : "Wallet details"} →
+          </button>
+        )}
         <span className="phase">
           <i className={l.phase === "Error" ? "bad" : active ? "on" : ""} />
           {l.phase}
         </span>
 
-        <div className="primaryAction">
-          {active ? (
-            <button
-              className="normal-stop"
-              disabled={l.phase === "Stopping"}
-              onClick={() => stop()}
-            >
-              <Square size={14} fill="currentColor" />
-              {l.phase === "Recovering" ? "Cancel recovery" : "Stop mining"}
-            </button>
-          ) : (
-            <button
-              className="primary"
-              disabled={!missing && (unsafeTemperature || !!data.error)}
-              title={
-                !missing && unsafeTemperature
-                  ? "Check the GPU temperature and sensor"
-                  : undefined
-              }
-              onClick={() => {
-                if (missing) go("Settings");
-                else {
-                  invoke("start").catch((e) => setError(String(e)));
+        {(!details || active) && (
+          <div className="primaryAction">
+            {active ? (
+              <button
+                className="normal-stop"
+                disabled={l.phase === "Stopping"}
+                onClick={() => stop()}
+              >
+                <Square size={14} fill="currentColor" />
+                {l.phase === "Recovering" ? "Cancel recovery" : "Stop mining"}
+              </button>
+            ) : (
+              <button
+                className="primary"
+                disabled={!missing && (unsafeTemperature || !!data.error)}
+                title={
+                  !missing && unsafeTemperature
+                    ? "Check the GPU temperature and sensor"
+                    : undefined
                 }
-              }}
-            >
-              {missing ? (
-                <Settings size={15} />
-              ) : (
-                <Play size={15} fill="currentColor" />
-              )}
-              {missing || "Start mining"}
-            </button>
-          )}
-        </div>
-        <section>
-          <h2>Device</h2>
-          <fieldset disabled={active}>
-            <Segments
-              options={["GPU", "CPU", "Hybrid"]}
-              current={mode(c)}
-              onChange={(v) => save(switchMode(c, v, snap.capacity))}
-            />
-          </fieldset>
-          <button className="link model" onClick={() => go("Mining")}>
-            <Cpu size={16} />
-            {c.cpu
-              ? "CPU · " + c.threads + " threads"
-              : combined(c)
-                ? [
-                    c.devices.hybrid ? "CPU" : null,
-                    ids(c).length + " GPU" + (ids(c).length === 1 ? "" : "s"),
-                  ]
-                    .filter(Boolean)
-                    .join(" + ")
-                : selected?.name.replace("NVIDIA GeForce ", "") || "Select GPU"}
-          </button>
-          {!c.cpu && (
-            <>
-              <small>
-                {c.smart.enabled ? "Base GPU load" : "GPU workload"}
-              </small>
-              {snap.scheduled ? (
-                <div>{snap.workload}% · Schedule</div>
-              ) : (
+                onClick={() => {
+                  if (missing) go("Settings");
+                  else {
+                    invoke("start").catch((e) => setError(String(e)));
+                  }
+                }}
+              >
+                {missing ? (
+                  <Settings size={15} />
+                ) : (
+                  <Play size={15} fill="currentColor" />
+                )}
+                {missing || "Start mining"}
+              </button>
+            )}
+          </div>
+        )}
+        {!details && (
+          <>
+            <section>
+              <h2>Device</h2>
+              <fieldset disabled={active}>
                 <Segments
-                  options={["25%", "50%", "75%", "100%"]}
-                  current={c.load + "%"}
-                  onChange={(v) => save({ ...c, load: parseInt(v) })}
+                  options={["GPU", "CPU", "Hybrid"]}
+                  current={mode(c)}
+                  onChange={(v) => save(switchMode(c, v, snap.capacity))}
                 />
-              )}
-              {!combined(c) && c.devices.caps[c.gpu] < 100 && (
-                <small>GPU limit · {c.devices.caps[c.gpu]}%</small>
-              )}
-              {c.smart.enabled && !combined(c) && (
-                <button
-                  className="smartState link"
-                  onClick={() => go("Mining")}
-                  title="Smart Mining settings"
-                >
-                  {primary?.reason && primary.load > 0 && !data.error ? (
-                    <>
-                      <span>{primary.reason}</span>
-                      <b>{primary.load}% load</b>
-                    </>
+              </fieldset>
+              <button className="link model" onClick={() => go("Mining")}>
+                <Cpu size={16} />
+                {c.cpu
+                  ? "CPU · " + c.threads + " threads"
+                  : combined(c)
+                    ? [
+                        c.devices.hybrid ? "CPU" : null,
+                        ids(c).length +
+                          " GPU" +
+                          (ids(c).length === 1 ? "" : "s"),
+                      ]
+                        .filter(Boolean)
+                        .join(" + ")
+                    : selected?.name.replace("NVIDIA GeForce ", "") ||
+                      "Select GPU"}
+              </button>
+              {!c.cpu && (
+                <>
+                  <small>
+                    {c.smart.enabled ? "Base GPU load" : "GPU workload"}
+                  </small>
+                  {snap.scheduled ? (
+                    <div>{snap.workload}% · Schedule</div>
                   ) : (
-                    "Smart Mining enabled"
+                    <Segments
+                      options={["25%", "50%", "75%", "100%"]}
+                      current={c.load + "%"}
+                      onChange={(v) => save({ ...c, load: parseInt(v) })}
+                    />
                   )}
-                </button>
+                  {!combined(c) && c.devices.caps[c.gpu] < 100 && (
+                    <small>GPU limit · {c.devices.caps[c.gpu]}%</small>
+                  )}
+                  {c.smart.enabled && !combined(c) && (
+                    <button
+                      className="smartState link"
+                      onClick={() => go("Mining")}
+                      title="Smart Mining settings"
+                    >
+                      {primary?.reason && primary.load > 0 && !data.error ? (
+                        <>
+                          <span>{primary.reason}</span>
+                          <b>{primary.load}% load</b>
+                        </>
+                      ) : (
+                        "Smart Mining enabled"
+                      )}
+                    </button>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </section>
-        <section>
-          <h2>Device status</h2>
-          {combined(c) ? (
-            <DeviceBreakdown c={c} snap={snap} open={() => go("Hardware")} />
-          ) : c.cpu ? (
-            <div className="pair">
-              Threads
-              <b>
-                {c.threads} / {snap.capacity}
-              </b>
-            </div>
-          ) : (
-            <>
+            </section>
+            <section>
+              <h2>Device status</h2>
+              {combined(c) ? (
+                <DeviceBreakdown
+                  c={c}
+                  snap={snap}
+                  open={() => go("Hardware")}
+                />
+              ) : c.cpu ? (
+                <div className="pair">
+                  Threads
+                  <b>
+                    {c.threads} / {snap.capacity}
+                  </b>
+                </div>
+              ) : (
+                <>
+                  <div className="pair">
+                    Temperature
+                    <b className={unsafeTemperature ? "bad" : ""}>
+                      {selected?.temp == null ? "—" : selected.temp + " °C"}
+                    </b>
+                  </div>
+                  <div className="pair">
+                    Power draw
+                    <b>
+                      {selected?.watts == null
+                        ? "—"
+                        : selected.watts.toFixed(1) + " W"}
+                    </b>
+                  </div>
+                  <div className="pair" title="Megahashes per second per watt">
+                    Efficiency
+                    <b>
+                      {l.rate && selected?.watts && !data.error
+                        ? (l.rate / 1e6 / selected.watts).toFixed(2) + " MH/s/W"
+                        : "—"}
+                    </b>
+                  </div>
+                  <div className="pair">
+                    VRAM
+                    <b>
+                      {selected?.used == null || !selected.total
+                        ? "—"
+                        : (selected.used / 1024).toFixed(1) +
+                          " / " +
+                          (selected.total / 1024).toFixed(1) +
+                          " GiB"}
+                    </b>
+                  </div>
+                  <div className="pair">
+                    Schedule
+                    <b>
+                      {c.schedule.enabled
+                        ? c.week.enabled
+                          ? snap.scheduled
+                            ? "Weekly"
+                            : "Manual today"
+                          : "Day / night"
+                        : "Manual"}
+                    </b>
+                  </div>
+                </>
+              )}
+              {combined(c) && (
+                <div className="pair">
+                  Schedule
+                  <b>
+                    {c.schedule.enabled
+                      ? snap.scheduled
+                        ? c.week.enabled
+                          ? "Weekly"
+                          : "Day / night"
+                        : "Manual today"
+                      : "Manual"}
+                  </b>
+                </div>
+              )}
+              {page !== "Overview" && (
+                <div className="pair">
+                  Hashrate<b>{rate(l.rate)}</b>
+                </div>
+              )}
+            </section>
+            <section className="bottomNode">
+              <header>
+                <h2>Local node</h2>
+                <button className="link" onClick={() => go("Node")}>
+                  {l.phase === "Mining"
+                    ? "Synced"
+                    : l.node || l.phase === "Recovering"
+                      ? l.phase
+                      : "Stopped"}
+                </button>
+              </header>
               <div className="pair">
-                Temperature
-                <b className={unsafeTemperature ? "bad" : ""}>
-                  {selected?.temp == null ? "—" : selected.temp + " °C"}
-                </b>
+                Height<b>{fmt(l.height)}</b>
               </div>
               <div className="pair">
-                Power draw
-                <b>
-                  {selected?.watts == null
-                    ? "—"
-                    : selected.watts.toFixed(1) + " W"}
-                </b>
+                Peers<b>{fmt(l.peers)}</b>
               </div>
-              <div className="pair" title="Megahashes per second per watt">
-                Efficiency
+              <div
+                className="pair"
+                title="Time since the last observed local height increase"
+              >
+                Last block
                 <b>
-                  {l.rate && selected?.watts && !data.error
-                    ? (l.rate / 1e6 / selected.watts).toFixed(2) + " MH/s/W"
+                  {l.last_head_change
+                    ? duration(
+                        Math.floor(Date.now() / 1000) - l.last_head_change,
+                      )
                     : "—"}
                 </b>
               </div>
               <div className="pair">
-                VRAM
+                Mainnet
                 <b>
-                  {selected?.used == null || !selected.total
-                    ? "—"
-                    : (selected.used / 1024).toFixed(1) +
-                      " / " +
-                      (selected.total / 1024).toFixed(1) +
-                      " GiB"}
+                  {online
+                    ? "#" + fmt(n.bestBlock)
+                    : net?.error
+                      ? "Offline"
+                      : "…"}
                 </b>
               </div>
-              <div className="pair">
-                Schedule
-                <b>
-                  {c.schedule.enabled
-                    ? c.week.enabled
-                      ? snap.scheduled
-                        ? "Weekly"
-                        : "Manual today"
-                      : "Day / night"
-                    : "Manual"}
-                </b>
-              </div>
-            </>
-          )}
-          {combined(c) && (
-            <div className="pair">
-              Schedule
-              <b>
-                {c.schedule.enabled
-                  ? snap.scheduled
-                    ? c.week.enabled
-                      ? "Weekly"
-                      : "Day / night"
-                    : "Manual today"
-                  : "Manual"}
-              </b>
-            </div>
-          )}
-          {page !== "Overview" && (
-            <div className="pair">
-              Hashrate<b>{rate(l.rate)}</b>
-            </div>
-          )}
-        </section>
-        <section className="bottomNode">
-          <header>
-            <h2>Local node</h2>
-            <button className="link" onClick={() => go("Node")}>
-              {l.phase === "Mining"
-                ? "Synced"
-                : l.node || l.phase === "Recovering"
-                  ? l.phase
-                  : "Stopped"}
-            </button>
-          </header>
-          <div className="pair">
-            Height<b>{fmt(l.height)}</b>
-          </div>
-          <div className="pair">
-            Peers<b>{fmt(l.peers)}</b>
-          </div>
-          <div
-            className="pair"
-            title="Time since the last observed local height increase"
-          >
-            Last block
-            <b>
-              {l.last_head_change
-                ? duration(Math.floor(Date.now() / 1000) - l.last_head_change)
-                : "—"}
-            </b>
-          </div>
-          <div className="pair">
-            Mainnet
-            <b>
-              {online ? "#" + fmt(n.bestBlock) : net?.error ? "Offline" : "…"}
-            </b>
-          </div>
-        </section>
+            </section>
+          </>
+        )}
       </aside>
     </div>
   );

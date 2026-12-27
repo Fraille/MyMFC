@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpRight } from "lucide-react";
 import { coins } from "./data";
-import { Panel } from "./panels";
+import type { ReactNode } from "react";
 type Quote = {
   from: string;
   to: string;
@@ -29,7 +29,13 @@ const pending = (r: Receipt | null) =>
 function revoke(token: string) {
   void invoke("cancel_transfer", { token }).catch(() => {});
 }
-export function Send({ address }: { address: string }) {
+export function Send({
+  address,
+  receive,
+}: {
+  address: string;
+  receive: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
@@ -147,54 +153,15 @@ export function Send({ address }: { address: string }) {
     }
   }
   return (
-    <Panel title="Send MFC" action={<small>Mainnet · Local account</small>}>
-      <div className="sendBody">
-        {offline && (
-          <small role="status">
-            Status unavailable. Retrying… Do not repeat a pending payment.
-          </small>
-        )}
-        {receipt && !open && (
-          <div className="receipt">
-            <div className="pair">
-              <strong>
-                {receipt.status}
-                {receipt.block != null
-                  ? " · #" + receipt.block.toLocaleString("en-US")
-                  : ""}
-              </strong>
-              <b>{coins(receipt.amount)} MFC</b>
-            </div>
-            <small>To</small>
-            <code>{receipt.to}</code>
-            <small>Transaction hash</small>
-            <code>{receipt.hash}</code>
-            <small>
-              {receipt.paid != null ? "Paid fee" : "Estimated fee"} ·{" "}
-              {coins(receipt.paid ?? receipt.fee)} MFC
-            </small>
-            {pending(receipt) && (
-              <p role="status">
-                Waiting for finality. Do not resend. Status checks resume when
-                you reopen this account.
-              </p>
-            )}
-            {receipt.status === "Failed" && (
-              <small>
-                The network finalized the block but the transfer failed. A fee
-                may still apply.
-              </small>
-            )}
-            {receipt.status === "Expired" && (
-              <small>
-                No matching transfer found before expiry. Check your history
-                before retrying.
-              </small>
-            )}
-          </div>
-        )}
-        {!pending(receipt) &&
-          (!open ? (
+    <div className="sendBody">
+      {offline && (
+        <small role="status">
+          Status unavailable. Retrying… Do not repeat a pending payment.
+        </small>
+      )}
+      {!open && (
+        <div className="walletActions">
+          {receive && !pending(receipt) && (
             <button
               className="primary"
               disabled={!ready || offline}
@@ -203,160 +170,198 @@ export function Send({ address }: { address: string }) {
                 setOpen(true);
               }}
             >
-              <ArrowUpRight size={16} />
-              New transfer
+              <ArrowUpRight size={16} /> Send
             </button>
-          ) : (
-            <>
-              <small>From</small>
-              <code>{address}</code>
-              {!review ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void run(false);
+          )}
+          {receive}
+        </div>
+      )}
+      {receipt && !open && (
+        <div className="receipt">
+          <div className="pair">
+            <strong>
+              {receipt.status}
+              {receipt.block != null
+                ? " · #" + receipt.block.toLocaleString("en-US")
+                : ""}
+            </strong>
+            <b>{coins(receipt.amount)} MFC</b>
+          </div>
+          <small>To</small>
+          <code>{receipt.to}</code>
+          <small>Transaction hash</small>
+          <code>{receipt.hash}</code>
+          <small>
+            {receipt.paid != null ? "Paid fee" : "Estimated fee"} ·{" "}
+            {coins(receipt.paid ?? receipt.fee)} MFC
+          </small>
+          {pending(receipt) && (
+            <p role="status">
+              Waiting for finality. Do not resend. Status checks resume when you
+              reopen this account.
+            </p>
+          )}
+          {receipt.status === "Failed" && (
+            <small>
+              The network finalized the block but the transfer failed. A fee may
+              still apply.
+            </small>
+          )}
+          {receipt.status === "Expired" && (
+            <small>
+              No matching transfer found before expiry. Check your history
+              before retrying.
+            </small>
+          )}
+        </div>
+      )}
+      {!pending(receipt) && open && (
+        <>
+          <small>From</small>
+          <code>{address}</code>
+          {!review ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(false);
+              }}
+            >
+              <label>
+                Recipient address
+                <input
+                  required
+                  disabled={busy}
+                  placeholder="mfcx1…"
+                  pattern="mfcx1[a-z0-9]{59}"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={to}
+                  onChange={(e) => setTo(e.target.value.trim())}
+                />
+              </label>
+              <label>
+                Amount in MFC
+                <input
+                  required
+                  disabled={busy}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.trim())}
+                />
+              </label>
+              <div className="walletActions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setAmount("0.000000000001")}
+                >
+                  Smallest unit
+                </button>
+                <small>
+                  0.000000000001 MFC · New addresses need at least 0.001 MFC.
+                </small>
+              </div>
+              <small>
+                Reviewing sends the addresses and amount to the Mainnet node for
+                a fee estimate. Development preview. Use test accounts only.
+              </small>
+              <div className="walletActions">
+                <button
+                  className="primary"
+                  disabled={!ready || offline || busy || !amount || !to}
+                >
+                  {busy ? "Checking…" : "Review transfer"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setOpen(false);
+                    setError("");
                   }}
                 >
-                  <label>
-                    Recipient address
-                    <input
-                      required
-                      disabled={busy}
-                      placeholder="mfcx1…"
-                      pattern="mfcx1[a-z0-9]{59}"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={to}
-                      onChange={(e) => setTo(e.target.value.trim())}
-                    />
-                  </label>
-                  <label>
-                    Amount in MFC
-                    <input
-                      required
-                      disabled={busy}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      placeholder="0.00"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value.trim())}
-                    />
-                  </label>
-                  <div className="walletActions">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setAmount("0.000000000001")}
-                    >
-                      Smallest unit
-                    </button>
-                    <small>
-                      0.000000000001 MFC · New addresses need at least 0.001
-                      MFC.
-                    </small>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <small>To</small>
+              <code>{review.to}</code>
+              <div className="rows">
+                {[
+                  ["Amount", review.amount],
+                  ["Estimated fee", review.fee],
+                  ["Total debit", review.total],
+                  ["Remaining spendable", review.remaining],
+                  ["Minimum reserve", review.reserve],
+                ].map(([k, v]) => (
+                  <div className="pair" key={k}>
+                    <span>{k}</span>
+                    <b>{coins(v)} MFC</b>
                   </div>
-                  <small>
-                    Reviewing sends the addresses and amount to the Mainnet node
-                    for a fee estimate. Development preview. Use test accounts
-                    only.
-                  </small>
-                  <div className="walletActions">
-                    <button
-                      className="primary"
-                      disabled={!ready || offline || busy || !amount || !to}
-                    >
-                      {busy ? "Checking…" : "Review transfer"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setOpen(false);
-                        setError("");
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <>
-                  <small>To</small>
-                  <code>{review.to}</code>
-                  <div className="rows">
-                    {[
-                      ["Amount", review.amount],
-                      ["Estimated fee", review.fee],
-                      ["Total debit", review.total],
-                      ["Remaining spendable", review.remaining],
-                      ["Minimum reserve", review.reserve],
-                    ].map(([k, v]) => (
-                      <div className="pair" key={k}>
-                        <span>{k}</span>
-                        <b>{coins(v)} MFC</b>
-                      </div>
-                    ))}
-                  </div>
-                  {BigInt(review.fee) > BigInt(review.amount) && (
-                    <strong role="alert">
-                      The estimated fee exceeds the amount you are sending.
-                    </strong>
-                  )}
-                  <small>
-                    Check both addresses and the amount in the Windows
-                    confirmation dialog. A confirmed transfer cannot be
-                    reversed. The fee is estimated and checked again before
-                    signing.
-                  </small>
-                  <label>
-                    Local password
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      disabled={busy}
-                      ref={password}
-                    />
-                  </label>
-                  <div className="walletActions">
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => {
-                        if (!password.current?.value) {
-                          setError("Enter your local password.");
-                          return;
-                        }
-                        void run(true);
-                      }}
-                    >
-                      {busy ? "Submitting…" : "Confirm and send"}
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        setReview(undefined);
-                        setError("");
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => {
-                        setReview(undefined);
-                        setOpen(false);
-                        setError("");
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </>
+                ))}
+              </div>
+              {BigInt(review.fee) > BigInt(review.amount) && (
+                <strong role="alert">
+                  The estimated fee exceeds the amount you are sending.
+                </strong>
               )}
+              <small>
+                Check both addresses and the amount in the Windows confirmation
+                dialog. A confirmed transfer cannot be reversed. The fee is
+                estimated and checked again before signing.
+              </small>
+              <label>
+                Local password
+                <input
+                  type="password"
+                  autoComplete="off"
+                  disabled={busy}
+                  ref={password}
+                />
+              </label>
+              <div className="walletActions">
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!password.current?.value) {
+                      setError("Enter your local password.");
+                      return;
+                    }
+                    void run(true);
+                  }}
+                >
+                  {busy ? "Submitting…" : "Confirm and send"}
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setReview(undefined);
+                    setError("");
+                  }}
+                >
+                  Edit
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setReview(undefined);
+                    setOpen(false);
+                    setError("");
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
             </>
-          ))}
-        {error && <p role="alert">{error}</p>}
-      </div>
-    </Panel>
+          )}
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }

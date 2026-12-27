@@ -4,7 +4,7 @@ Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), ve
 
 ## Wallet (0.5.0 development)
 
-Open Accounts → Wallet to receive native MFC at an existing Mainnet address. The watch-only view starts with the configured payout address. Select Watch address to add another public mfcx address. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
+Open Wallet → My wallet to receive native MFC at an existing Mainnet address. The watch-only view starts with the configured payout address. Use Receive to show the QR code. In Wallet → Manage, choose Watch address to add a public mfcx address. Rename saves an optional local nickname in the app WebView storage. Check the full address before any payment. Wallet details can be switched to mining controls without closing the wallet. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
 
 The wallet displays total, spendable and reserved balances and native MFC activity from the 30 latest Explorer entries. The selected address is sent to mf.life for public information. Privacy mode hides the wallet view. The QR code contains only the public address and is generated locally. Never enter secrets in the watch-address field.
 
@@ -16,7 +16,7 @@ Create account generates 12 English words locally. Write them down offline, conf
 
 ### Send MFC
 
-Only a local account can open New transfer. Enter a different Mainnet recipient and a positive decimal amount with up to 12 decimal places. Smallest unit fills 0.000000000001 MFC without submitting. An empty recipient requires at least 0.001 MFC. The app never increases the amount automatically. Review transfer sends the public addresses and proposed amount to the Mainnet RPC for an estimate. Check the full addresses, fee, total and remaining balance. The account must retain at least 0.001 MFC. Edit, Cancel or leaving the review does not submit a transaction.
+Only a local account can open Send. Enter a different Mainnet recipient and a positive decimal amount with up to 12 decimal places. Smallest unit fills 0.000000000001 MFC without submitting. An empty recipient requires at least 0.001 MFC. The app never increases the amount automatically. Review transfer sends the public addresses and proposed amount to the Mainnet RPC for an estimate. Check the full addresses, fee, total and remaining balance. The account must retain at least 0.001 MFC. Edit, Cancel or leaving the review does not submit a transaction.
 
 Confirm and send requires the local password and can move real funds. Verify both full addresses, amount and fee in the separate Windows dialog. No is selected by default. Both the review and the Windows dialog warn when the estimated fee exceeds the payment. The app checks the fee, balance and account nonce again. A change or a two-minute timeout requires a fresh review. Actual fees may vary at execution. Pending or Uncertain means the result is unknown. Reopen the same local account to resume checks. Never resend solely because the network timed out. Finalized indicates successful execution. Failed may still incur a fee. Expired means no match was found in the checked finalized blocks. Verify history before starting a new transfer.
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Copy, Plus, QrCode, Check } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Copy, Plus, ArrowDownLeft, Check } from "lucide-react";
 import { Panel, Empty } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
@@ -22,6 +23,9 @@ type Activity = {
   }[];
 };
 type Props = {
+  manage: boolean;
+  side: HTMLDivElement | null;
+  navigate: (manage: boolean) => void;
   payout: string;
   active: boolean;
   privacy: boolean;
@@ -76,10 +80,28 @@ function Details({
   payout,
   setPayout,
   remove,
-}: { local: boolean; address: string; remove: () => Promise<void> } & Omit<
-  Props,
-  "privacy"
->) {
+  manage,
+  side,
+  name,
+  rename,
+  accountActions,
+}: {
+  name: string;
+  rename: (name: string) => boolean;
+  accountActions: React.ReactNode;
+  local: boolean;
+  address: string;
+  remove: () => Promise<void>;
+} & Omit<Props, "privacy" | "navigate">) {
+  const [receiving, setReceiving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const receive = (
+    <button aria-expanded={receiving} onClick={() => setReceiving(!receiving)}>
+      <ArrowDownLeft size={16} />
+      Receive
+    </button>
+  );
   const [confirmation, setConfirmation] = useState<"payout" | "remove" | null>(
     null,
   );
@@ -114,178 +136,282 @@ function Details({
           {new Date(request.time).toLocaleString()}
         </small>
       )}
-      <section className="walletTotals">
-        {(
-          [
-            ["Total balance", value?.total],
-            ["Spendable", value?.available],
-            ["Reserved", value?.reserved],
-          ] as const
-        ).map(([name, n]) => (
-          <div key={name}>
-            <small>{name}</small>
-            <strong>
-              {coins(n)} <small>MFC</small>
-            </strong>
-          </div>
-        ))}
-      </section>
-      {local && <Send address={address} />}
-      <Panel
-        title="Receive MFC"
-        action={
-          <small>
-            {current
-              ? "Mining payout address"
-              : local
-                ? "Local account"
-                : "Watch only"}
-          </small>
-        }
-      >
-        <div className="walletReceive">
-          <Receive address={address} />
-          <div className="walletInfo">
-            <code>{address}</code>
-            <div className="walletActions">
-              <button onClick={copy}>
-                {message === "Address copied" ? (
-                  <Check size={15} />
-                ) : (
-                  <Copy size={15} />
-                )}
+      {side &&
+        createPortal(
+          <>
+            <small>{local ? "Local · Locked" : "Watch only"}</small>
+            <section>
+              <small>Public address</small>
+              <code>{address}</code>
+              <button className="link" onClick={copy}>
+                <Copy size={14} />
                 Copy address
               </button>
-              {!current && (
-                <>
-                  <button
-                    disabled={active || busy}
-                    onClick={() => setConfirmation("payout")}
-                  >
-                    Use for mining
-                  </button>
-                  {!local && (
-                    <button
-                      className="link"
-                      disabled={busy}
-                      onClick={() => setConfirmation("remove")}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </>
+              <small role="status">{message}</small>
+              <div className="pair">
+                Network <b>Mainnet</b>
+              </div>
+              <div className="pair">
+                Total balance <b>{coins(value?.total)} MFC</b>
+              </div>
+              <div className="pair">
+                Reserved <b>{coins(value?.reserved)} MFC</b>
+              </div>
+              {request?.error && (
+                <small>
+                  {value ? "Cached balances" : "Account unavailable"}
+                </small>
+              )}
+            </section>
+            <section>
+              <small>
+                {current
+                  ? "Current mining payout address"
+                  : "Not used for mining"}
+              </small>
+            </section>
+          </>,
+          side,
+        )}
+      {manage ? (
+        <>
+          <Panel
+            title="Selected wallet"
+            action={<small>{local ? "Local · Locked" : "Watch only"}</small>}
+          >
+            <div className="walletInfo">
+              <code>{address}</code>
+            </div>
+            <div className="walletSetting">
+              <div>
+                Wallet name<small>{name || short(address)}</small>
+              </div>
+              {!editing && (
+                <button onClick={() => setEditing(true)}>Rename</button>
               )}
             </div>
-            {message && <small role="status">{message}</small>}
-            {active && !current && (
-              <small>Stop mining before changing the payout address.</small>
+            {editing && (
+              <form
+                className="walletForm"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (rename(draft.trim())) setEditing(false);
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label="Wallet name"
+                  maxLength={32}
+                  placeholder="Local name"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+                <button className="primary">Save name</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(name);
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+            <div className="walletSetting">
+              <div>
+                Mining payout
+                <small>
+                  {current ? "Current payout address" : "Not used for mining"}
+                </small>
+              </div>
+              <div className="walletActions">
+                {!current && (
+                  <>
+                    <button
+                      disabled={active || busy}
+                      onClick={() => setConfirmation("payout")}
+                    >
+                      Use for mining
+                    </button>
+                    {!local && (
+                      <button
+                        className="link"
+                        disabled={busy}
+                        onClick={() => setConfirmation("remove")}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              {message && <small role="status">{message}</small>}
+              {active && !current && (
+                <small>Stop mining before changing the payout address.</small>
+              )}
+            </div>
+            {confirmation && (
+              <div className="walletConfirm">
+                <span>
+                  {confirmation === "remove"
+                    ? "Remove this public address from the watch list?"
+                    : "Use the address above for future mining payouts? This replaces the saved payout address."}
+                </span>
+                <div className="walletActions">
+                  <button disabled={busy} onClick={() => setConfirmation(null)}>
+                    Cancel
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={busy || (active && confirmation === "payout")}
+                    onClick={confirm}
+                  >
+                    {confirmation === "remove"
+                      ? "Remove address"
+                      : "Confirm payout"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {local && (
+              <div className="walletSetting">
+                <div>
+                  Security<small>Encrypted on this computer</small>
+                </div>
+                <div className="walletActions">{accountActions}</div>
+              </div>
+            )}
+          </Panel>
+        </>
+      ) : (
+        <>
+          <section className="walletBalance">
+            <small>
+              {local ? "Available to send" : "Spendable balance · Watch only"}
+            </small>
+            <div>
+              <strong>{coins(value?.available)}</strong> MFC
+            </div>
+            <div className="walletFallback">
+              <small>
+                Total {coins(value?.total)} MFC · Reserved{" "}
+                {coins(value?.reserved)} MFC
+              </small>
+            </div>
+            {local ? (
+              <Send address={address} receive={receiving ? null : receive} />
+            ) : (
+              !receiving && <div className="walletActions">{receive}</div>
+            )}
+            {receiving && (
+              <div className="walletReceive">
+                <Receive address={address} />
+                <div className="walletInfo">
+                  <small>
+                    Receive native MFC on Mainnet only. Verify the full address.
+                  </small>
+                  <code>{address}</code>
+                  <div className="walletActions">
+                    <button onClick={copy}>
+                      {message === "Address copied" ? (
+                        <Check size={15} />
+                      ) : (
+                        <Copy size={15} />
+                      )}
+                      Copy address
+                    </button>
+                    <button onClick={() => setReceiving(false)}>Close</button>
+                  </div>
+                  <small>{message}</small>
+                </div>
+              </div>
+            )}
+          </section>
+          <Panel
+            title="Recent activity"
+            action={
+              <small>
+                {request?.error
+                  ? value
+                    ? "Cached · update failed"
+                    : "Account unavailable"
+                  : value
+                    ? "Updated " + new Date(request!.time).toLocaleTimeString()
+                    : "Updating…"}
+              </small>
+            }
+          >
+            {!value ? (
+              <Empty>
+                {request?.error
+                  ? "Could not verify Mainnet data. Retrying…"
+                  : "Loading account…"}
+              </Empty>
+            ) : !value.events.length ? (
+              <Empty>No recent native MFC activity.</Empty>
+            ) : (
+              <ul className="walletActivity">
+                {value.events.map((e, i) => (
+                  <li key={i}>
+                    <div>
+                      <span>
+                        {e.kind === "transfer"
+                          ? e.direction === "In"
+                            ? "Received"
+                            : e.direction === "Out"
+                              ? "Sent"
+                              : "Self transfer"
+                          : e.direction + " · " + e.kind}
+                      </span>
+                      <small>
+                        {new Date(e.time).toLocaleString("en-GB", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}{" "}
+                        · #{e.block.toLocaleString("en-US")}
+                      </small>
+                    </div>
+                    <div>
+                      <span>
+                        {e.direction === "In"
+                          ? "+"
+                          : e.direction === "Out"
+                            ? "−"
+                            : ""}
+                        {coins(e.amount)}
+                      </span>{" "}
+                      MFC
+                      <small>{e.status}</small>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
             <small>
-              Receive native MFC on Mainnet only. Verify that you control this
-              address.{" "}
-              {local
-                ? "Your local account is encrypted."
-                : "Keys stay in your external wallet."}
+              Native MFC events from the latest 30 Explorer entries. Deposits
+              may include mining rewards.
             </small>
-          </div>
-        </div>
-        {confirmation && (
-          <div className="walletConfirm">
-            <span>
-              {confirmation === "remove"
-                ? "Remove this public address from the watch list?"
-                : "Use the address above for future mining payouts? This replaces the saved payout address."}
-            </span>
-            <div className="walletActions">
-              <button disabled={busy} onClick={() => setConfirmation(null)}>
-                Cancel
-              </button>
-              <button
-                className="primary"
-                disabled={busy || (active && confirmation === "payout")}
-                onClick={confirm}
-              >
-                {confirmation === "remove"
-                  ? "Remove address"
-                  : "Confirm payout"}
-              </button>
-            </div>
-          </div>
-        )}
-      </Panel>
-      <Panel
-        title="Recent activity"
-        action={
-          <small>
-            {request?.error
-              ? value
-                ? "Cached · update failed"
-                : "Account unavailable"
-              : value
-                ? "Updated " + new Date(request!.time).toLocaleTimeString()
-                : "Updating…"}
-          </small>
-        }
-      >
-        {!value ? (
-          <Empty>
-            {request?.error
-              ? "Could not verify Mainnet data. Retrying…"
-              : "Loading account…"}
-          </Empty>
-        ) : !value.events.length ? (
-          <Empty>No recent native MFC activity.</Empty>
-        ) : (
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Block</th>
-                  <th>Event</th>
-                  <th>Amount · MFC</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {value.events.map((e, i) => (
-                  <tr key={i}>
-                    <td>
-                      {new Date(e.time).toLocaleString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </td>
-                    <td>#{e.block.toLocaleString("en-US")}</td>
-                    <td>
-                      {e.direction} · {e.kind}
-                    </td>
-                    <td>
-                      {e.direction === "In"
-                        ? "+"
-                        : e.direction === "Out"
-                          ? "−"
-                          : ""}
-                      {coins(e.amount)}
-                    </td>
-                    <td>{e.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <small>
-          Native MFC events from the latest 30 Explorer entries. Deposits may
-          include mining rewards.
-        </small>
-      </Panel>
+          </Panel>
+        </>
+      )}
     </>
   );
 }
 export function Wallet(props: Props) {
+  const [names, setNames] = useState<Record<string, string>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("walletNames") || "{}");
+      return Object.fromEntries(
+        Object.entries(raw).filter(([, v]) => typeof v === "string"),
+      ) as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
   const [local, setLocal] = useState<string[]>([]);
   const [action, setAction] = useState<Action>();
   const [stored, setStored] = useState<string[]>([]);
@@ -297,9 +423,25 @@ export function Wallet(props: Props) {
   const all = [...new Set([props.payout, ...local, ...stored].filter(Boolean))];
   const address = all.includes(selected) ? selected : all[0];
   const owned = local.includes(address);
+  function rename(name: string) {
+    if (/[\u202a-\u202e\u2066-\u2069]/u.test(name)) {
+      setError("Use a plain wallet name.");
+      return false;
+    }
+    const next = { ...names, [address]: name };
+    try {
+      localStorage.setItem("walletNames", JSON.stringify(next));
+      setNames(next);
+      setError("");
+      return true;
+    } catch {
+      setError("Could not save the local name.");
+      return false;
+    }
+  }
   useEffect(() => {
-    if (props.privacy) setAction(undefined);
-  }, [props.privacy]);
+    if (props.privacy || !props.manage) setAction(undefined);
+  }, [props.privacy, props.manage]);
   useEffect(() => {
     let current = true;
     invoke<string[]>("local_accounts")
@@ -346,7 +488,7 @@ export function Wallet(props: Props) {
     return (
       <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
     );
-  if (action)
+  if (action && props.manage)
     return (
       <LocalAccount
         action={action}
@@ -355,6 +497,7 @@ export function Wallet(props: Props) {
         done={(a) => {
           setLocal((prev) => [...new Set([...prev, a])]);
           setSelected(a);
+          props.navigate(false);
           setAction(undefined);
           setAdding(false);
           setDraft("");
@@ -366,110 +509,124 @@ export function Wallet(props: Props) {
     <>
       <section className="walletBar">
         <div className="walletActions">
-          <QrCode size={16} />
           <small>
             Mainnet ·{" "}
             {owned ? "Local · Locked" : address ? "Watch only" : "No account"}
           </small>
         </div>
-        <div className="walletActions">
-          {address && (
-            <select
-              aria-label="Wallet address"
-              value={address}
-              disabled={busy}
-              onChange={(e) => {
-                setSelected(e.target.value);
-                setError("");
-              }}
-            >
-              {all.map((a) => (
-                <option key={a} value={a}>
-                  {a === props.payout
+        {address && (
+          <select
+            aria-label="Wallet address"
+            value={address}
+            disabled={busy}
+            onChange={(e) => {
+              setSelected(e.target.value);
+              setError("");
+            }}
+          >
+            {all.map((a) => (
+              <option key={a} value={a}>
+                {names[a]
+                  ? names[a] + " · "
+                  : a === props.payout
                     ? "Payout · "
                     : local.includes(a)
                       ? "Local · "
                       : ""}
-                  {short(a)}
-                </option>
-              ))}
-            </select>
-          )}
-          {address && (
-            <button
-              onClick={() => {
-                setAdding(!adding);
-                setDraft("");
-                setError("");
-              }}
-            >
-              {adding ? (
-                "Cancel"
-              ) : (
-                <>
-                  <Plus size={15} />
-                  Watch address
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </section>
-      <section className="walletActions">
-        <button onClick={() => setAction("Create")}>Create account</button>
-        <button onClick={() => setAction("Restore")}>
-          Restore from phrase
-        </button>
-        {owned && (
-          <button onClick={() => setAction("Verify")}>Verify password</button>
+                {short(a)}
+              </option>
+            ))}
+          </select>
         )}
       </section>
-      {(adding || !address) && (
-        <Panel title="Watch a Mainnet address">
-          <form
-            className="walletForm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!busy) void update("add", draft);
-            }}
-          >
-            <input
-              aria-label="Public wallet address"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="mfcx1…"
-              value={draft}
-              onChange={(e) => {
-                const v = e.target.value.trim();
-                if (/^[a-z0-9]{0,64}$/.test(v)) setDraft(v);
-                else setError("Only a public mfcx address is accepted.");
-              }}
-            />
-            <button
-              className="primary"
-              disabled={busy || !/^mfcx1[a-z0-9]{59}$/.test(draft)}
-            >
-              Add address
-            </button>
-          </form>
-          <small>
-            Only enter a public address. Never enter a seed phrase or private
-            key. Addresses are saved locally. The selected address is queried at
-            mf.life.
-          </small>
-        </Panel>
+      {!address && !props.manage && (
+        <section>
+          <button className="primary" onClick={() => props.navigate(true)}>
+            Add wallet
+          </button>
+        </section>
       )}
       {error && <div role="alert">{error}</div>}
       {address && (
         <Details
+          {...props}
           local={owned}
-          key={address}
+          key={address + props.manage}
           address={address}
-          active={props.active}
-          payout={props.payout}
-          setPayout={props.setPayout}
           remove={() => update("remove", address)}
+          name={names[address] || ""}
+          rename={rename}
+          accountActions={
+            <button onClick={() => setAction("Verify")}>Verify password</button>
+          }
         />
+      )}
+      {props.manage && (
+        <>
+          <Panel title="Add wallet">
+            <div className="walletActions walletAdd">
+              <button onClick={() => setAction("Create")}>
+                Create account
+              </button>
+              <button onClick={() => setAction("Restore")}>
+                Restore from phrase
+              </button>
+              {address && (
+                <button
+                  onClick={() => {
+                    setAdding(!adding);
+                    setDraft("");
+                    setError("");
+                  }}
+                >
+                  {adding ? (
+                    "Cancel"
+                  ) : (
+                    <>
+                      <Plus size={15} />
+                      Watch address
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </Panel>
+          {(adding || !address) && (
+            <Panel title="Watch a Mainnet address">
+              <form
+                className="walletForm"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!busy) void update("add", draft);
+                }}
+              >
+                <input
+                  aria-label="Public wallet address"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="mfcx1…"
+                  value={draft}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    if (/^[a-z0-9]{0,64}$/.test(v)) setDraft(v);
+                    else setError("Only a public mfcx address is accepted.");
+                  }}
+                />
+                <button
+                  className="primary"
+                  disabled={busy || !/^mfcx1[a-z0-9]{59}$/.test(draft)}
+                >
+                  Add address
+                </button>
+              </form>
+              <small>
+                Only enter a public address. Never enter a seed phrase or
+                private key. Addresses are saved locally. The selected address
+                is queried at mf.life.
+              </small>
+            </Panel>
+          )}
+        </>
       )}
     </>
   );

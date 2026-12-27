@@ -469,7 +469,9 @@ try {
     await check(title);
     await page.getByTitle(title).click();
   }
-  await go("Wallet");
+  await go("My wallet");
+  await page.locator(".walletAside code").waitFor({ timeout: 4000 });
+  await page.getByRole("button", { name: "Receive", exact: true }).click();
   await page
     .getByRole("img", { name: "Mainnet receive QR" })
     .waitFor({ timeout: 4000 });
@@ -478,6 +480,7 @@ try {
   assert.equal(await page.locator(".receiveQR").count(), 0);
   assert.equal(await page.locator(".walletInfo code").count(), 0);
   await page.getByTitle("Privacy mode").click();
+  await go("Manage");
   await page.getByRole("button", { name: "Watch address" }).click();
   const field = page.getByLabel("Public wallet address");
   await field.fill("invalid seed phrase");
@@ -500,7 +503,7 @@ try {
     .waitFor({ timeout: 3000 });
   const walletButton = (name) =>
     page.getByRole("button", { name, exact: true });
-  assert.equal(await walletButton("New transfer").count(), 0);
+  assert.equal(await walletButton("Send").count(), 0);
   await walletButton("Create account").click();
   await walletButton("Generate 12 words").click();
   await page.locator(".localAccount li").last().waitFor({ timeout: 4000 });
@@ -515,11 +518,26 @@ try {
   await page.getByText("Passwords do not match.").waitFor({ timeout: 3000 });
   await page.getByLabel("Repeat password").fill("fixture password");
   await walletButton("Encrypt and save").click();
+  await go("Manage");
   await walletButton("Verify password").click();
   await page.getByLabel("Local password").fill("fixture password");
   await walletButton("Check password").click();
   await walletButton("Done").click();
-  await walletButton("New transfer").click();
+  await walletButton("Rename").click();
+  await page.getByLabel("Wallet name").fill("Mining wallet");
+  await walletButton("Save name").click();
+  await check("Manage");
+  await capture("Manage");
+  await go("My wallet");
+  assert.match(
+    await page
+      .getByLabel("Wallet address")
+      .locator("option:checked")
+      .innerText(),
+    /Mining wallet/,
+  );
+  await capture("WalletHome");
+  await walletButton("Send").click();
   await page.getByLabel("Recipient address").fill(other);
   await walletButton("Smallest unit").click();
   assert.equal(
@@ -553,12 +571,12 @@ try {
     await page.evaluate(() => window.calls.includes("confirm_transfer")),
     false,
   );
-  await walletButton("New transfer").click();
+  await walletButton("Send").click();
   await walletButton("Review transfer").click();
   await page.getByLabel("Local password").fill("fixture password");
   await walletButton("Confirm and send").click();
   await page.getByText(/Waiting for finality/).waitFor({ timeout: 3000 });
-  assert.equal(await walletButton("New transfer").count(), 0);
+  assert.equal(await walletButton("Send").count(), 0);
   assert.equal(
     await page.evaluate(
       () => window.calls.filter((x) => x === "confirm_transfer").length,
@@ -572,12 +590,15 @@ try {
       block: 398490,
     }),
   );
+  await go("Manage");
   await walletButton("Verify password").click();
   await walletButton("Cancel").click();
+  await go("My wallet");
   await page
     .getByText("Finalized · #398,490", { exact: true })
     .waitFor({ timeout: 3000 });
   await page.getByText("Paid fee · 0.0015 MFC").waitFor({ timeout: 3000 });
+  await go("Manage");
   await walletButton("Restore from phrase").click();
   await page.getByLabel("English recovery phrase").fill(recovery);
   await walletButton("Preview address").click();
@@ -661,7 +682,8 @@ try {
     "Hardware",
     "Analytics",
     "History",
-    "Wallet",
+    "My wallet",
+    "Manage",
     "Overview",
     "Miners",
     "Blocks",
@@ -753,7 +775,8 @@ try {
     window.logsRequested = 1;
   });
   await page.locator("details[open] pre").waitFor({ timeout: 4500 });
-  await go("Wallet");
+  await go("My wallet");
+  await go("Manage");
   await page.getByRole("button", { name: "Watch address" }).click();
   await field.fill(other);
   await page.getByRole("button", { name: "Add address" }).click();
