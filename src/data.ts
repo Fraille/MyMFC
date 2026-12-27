@@ -2,7 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 export type Config = {
   cpu: boolean;
+  devices: { hybrid: boolean; extra: string[]; caps: Record<string, number> };
+  smart: { enabled: boolean; active: number; minutes: number; margin: number };
   threads: number;
+  week: { enabled: boolean; days: (Config["schedule"] | null)[] };
   schedule: {
     enabled: boolean;
     day: number;
@@ -30,6 +33,13 @@ export type Card = {
   compute: string;
 };
 export type Live = {
+  workers: {
+    id: string;
+    load: number;
+    rate: number | null;
+    pid: number | null;
+    reason: string | null;
+  }[];
   phase:
     | "Idle"
     | "Preparing"
@@ -57,6 +67,7 @@ export type Live = {
 export type Snapshot = {
   capacity: number;
   workload: number;
+  scheduled: boolean;
   consoleRequest: number;
   live: Live;
   devices: Card[];
@@ -121,6 +132,7 @@ export type History = {
     rate: number | null;
     peak: number;
     outcome: string;
+    devices?: { label: string; rate: number | null; peak: number | null }[];
     gpu: string;
     address: string;
   }[];

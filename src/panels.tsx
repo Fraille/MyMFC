@@ -98,10 +98,12 @@ function Meter({ value, label }: { value: number; label: string }) {
 }
 export function Hardware({
   gpu: g,
+  worker,
   error,
   limit,
 }: {
   gpu?: Card;
+  worker?: Live["workers"][number];
   error?: string | null;
   limit: number;
 }) {
@@ -114,6 +116,15 @@ export function Hardware({
       {g ? (
         <>
           <div className="device">{g.name}</div>
+          {worker && (
+            <div className="pair cardRate">
+              <span>
+                {worker.load ? worker.load + "% load" : "Waiting"}
+                {worker.reason ? " · " + worker.reason : ""}
+              </span>
+              <b>{rate(worker.rate)}</b>
+            </div>
+          )}
           <div className="sensors">
             <Metric
               label="Temperature"
@@ -307,7 +318,21 @@ export function Sessions({
                     })}
                   </td>
                   <td>{duration(r.end - r.start)}</td>
-                  <td>{rate(r.rate)}</td>
+                  <td>
+                    {!more && r.devices && r.devices.length > 1 ? (
+                      <details className="deviceHistory">
+                        <summary>{rate(r.rate)}</summary>
+                        {r.devices.map((w, j) => (
+                          <div key={j}>
+                            {w.label} · {rate(w.rate)}
+                            {w.peak ? " · " + w.peak + " °C" : ""}
+                          </div>
+                        ))}
+                      </details>
+                    ) : (
+                      rate(r.rate)
+                    )}
+                  </td>
                   <td>{r.blocks}</td>
                   {!more && (
                     <>

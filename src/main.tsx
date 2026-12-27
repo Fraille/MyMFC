@@ -1,3 +1,13 @@
+import {
+  GpuPicker,
+  DeviceBreakdown,
+  Engine,
+  Monitors,
+  mode,
+  switchMode,
+  ids,
+  combined,
+} from "./Devices";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -30,6 +40,8 @@ import {
   X,
   ChevronRight,
 } from "lucide-react";
+import { Schedule } from "./Schedule";
+import { SmartMining } from "./SmartMining";
 import { Overview } from "./Overview";
 import { useSync } from "./sync";
 import {
@@ -52,7 +64,6 @@ import {
 } from "./data";
 import {
   Empty,
-  Hardware,
   Latest,
   Leaderboard,
   Metric,
@@ -101,20 +112,25 @@ function DeviceMode({
         Mining device
         <select
           disabled={disabled}
-          value={config.cpu ? "cpu" : "gpu"}
+          value={mode(config).toLowerCase()}
           onChange={(e) =>
             save({
               ...config,
               cpu: e.target.value === "cpu",
+              devices: {
+                ...config.devices,
+                hybrid: e.target.value === "hybrid",
+              },
               threads: Math.min(config.threads, capacity),
             })
           }
         >
           <option value="gpu">NVIDIA CUDA</option>
           <option value="cpu">CPU</option>
+          <option value="hybrid">Hybrid · CPU + GPU</option>
         </select>
       </label>
-      {config.cpu && (
+      {(config.cpu || config.devices.hybrid) && (
         <label className="pair">
           CPU threads
           <select
@@ -136,87 +152,6 @@ function DeviceMode({
         </label>
       )}
     </>
-  );
-}
-function Schedule({
-  config,
-  save,
-}: {
-  config: Config;
-  save: (config: Config) => void;
-}) {
-  const [draft, set] = useState(config.schedule);
-  const invalid = draft.day === draft.night || draft.day < 0 || draft.night < 0;
-  return (
-    <Panel
-      title="GPU schedule"
-      action={<span className="muted">Local time</span>}
-    >
-      <div className="rows">
-        <label className="pair">
-          Use schedule
-          <input
-            type="checkbox"
-            checked={draft.enabled}
-            onChange={(e) => set({ ...draft, enabled: e.target.checked })}
-          />
-        </label>
-        {(["day", "night"] as const).map((time) => {
-          const level = time === "day" ? "daylight" : "overnight";
-          const label = time === "day" ? "Day" : "Night";
-          const t = draft[time];
-          return (
-            <div className="pair" key={time}>
-              {label}
-              <input
-                aria-label={label + " start"}
-                type="time"
-                value={
-                  t < 0
-                    ? ""
-                    : String(Math.floor(t / 60)).padStart(2, "0") +
-                      ":" +
-                      String(t % 60).padStart(2, "0")
-                }
-                style={{ width: "9em", padding: "5px" }}
-                onChange={(e) =>
-                  set({
-                    ...draft,
-                    [time]: e.target.value
-                      ? e.target.valueAsNumber / 60000
-                      : -1,
-                  })
-                }
-              />
-              <select
-                aria-label={label + " load"}
-                value={draft[level]}
-                onChange={(e) =>
-                  set({ ...draft, [level]: Number(e.target.value) })
-                }
-              >
-                {[25, 50, 75, 100].map((v) => (
-                  <option key={v} value={v}>
-                    {v}%
-                  </option>
-                ))}
-              </select>
-            </div>
-          );
-        })}
-        <small>
-          {invalid
-            ? "Choose two different start times."
-            : "Only adjusts GPU workload during a session. Never starts mining."}
-        </small>
-        <button
-          disabled={invalid}
-          onClick={() => save({ ...config, schedule: draft })}
-        >
-          Apply schedule
-        </button>
-      </div>
-    </Panel>
   );
 }
 const labels: Record<Page, string> = {
@@ -399,8 +334,16 @@ function App() {
           ? {
               ...previous,
               load: config.load,
-              ...(config.cpu !== c?.cpu
-                ? { cpu: config.cpu, threads: config.threads }
+              ...(config.cpu !== c?.cpu ||
+              config.devices.hybrid !== c?.devices.hybrid
+                ? {
+                    cpu: config.cpu,
+                    threads: config.threads,
+                    devices: {
+                      ...previous.devices,
+                      hybrid: config.devices.hybrid,
+                    },
+                  }
                 : {}),
             }
           : config,
@@ -422,17 +365,24 @@ function App() {
     return (
       <div className="p-8">{error || data?.error || "Opening MyMFC…"}</div>
     );
-  const missing = !c.address
-    ? "Set payout address"
-    : !c.cpu && !c.gpu
-      ? "Select GPU"
-      : !ok
-        ? "Check components"
-        : !c.cpu && (!selected || Number(selected.compute) < 7.5)
-          ? "Select GPU"
-          : "";
-  const unsafeTemperature =
-    !c.cpu && (selected?.temp == null || selected.temp >= c.limit);
+  const cards = ids(c).map((id) => snap.devices.find((g) => g.uuid === id));
+  const invalidCard = cards.some((g) => !g || !(Number(g.compute) >= 7.5));
+  const badThreads = (c.cpu || c.devices.hybrid) && c.threads > snap.capacity;
+  const primary = l.workers.find((w) => w.id === c.gpu);
+  const missing = badThreads
+    ? "Set CPU threads"
+    : !c.address
+      ? "Set payout address"
+      : !c.cpu && !c.gpu
+        ? "Select GPU"
+        : !ok
+          ? "Check components"
+          : invalidCard
+            ? "Select GPU"
+            : "";
+  const unsafeTemperature = cards.some(
+    (g) => g?.temp == null || g.temp >= c.limit,
+  );
   const payout = (
     <>
       <div className="payout">
@@ -457,31 +407,7 @@ function App() {
     </>
   );
   const node = <NodePanel live={l} ok={ok} />;
-  const hardware = c.cpu ? (
-    <Panel title="CPU mining">
-      <div className="rows">
-        <div className="pair">
-          Worker threads
-          <b>
-            {c.threads} / {snap.capacity}
-          </b>
-        </div>
-        <small>
-          The node runs CPU workers after sync. GPU limits and temperature
-          protection apply only to CUDA.
-        </small>
-      </div>
-    </Panel>
-  ) : (
-    <Hardware
-      limit={c.limit}
-      gpu={selected}
-      error={
-        snap.sensorError ||
-        (c.gpu && !selected ? "Selected GPU unavailable" : null)
-      }
-    />
-  );
+  const hardware = <Monitors c={c} snap={snap} />;
   const unavailable = [race, supply, latest, analytics].some((x) => x?.error);
 
   return (
@@ -540,13 +466,18 @@ function App() {
           title="View changes"
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.2.0</span> DEV
+          <span>v0.3.0</span> DEV
         </button>
         <dialog ref={changes}>
           <header>
             <h2>MyMFC · Development build</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
+          <p>
+            0.3.0 · Hybrid, multi-GPU, weekly scheduling and Smart Mining.
+            Choose a GPU profile in Mining setup to adapt load to PC use and
+            temperature.
+          </p>
           <p>
             0.2.0 · Stability &amp; Recovery. Automatic retries apply only to a
             session you start. Stop mining cancels retries.
@@ -638,6 +569,7 @@ function App() {
               live={l}
               config={c}
               gpu={selected}
+              allReady={!missing && !unsafeTemperature}
               verification={verification}
               privacy={privacy}
               payout={payout}
@@ -657,7 +589,11 @@ function App() {
                   title="Solo mining"
                   action={
                     <span className="muted">
-                      {c.cpu ? "CPU" : "NVIDIA CUDA"}
+                      {c.devices.hybrid
+                        ? "CPU + CUDA"
+                        : c.cpu
+                          ? "CPU"
+                          : "NVIDIA CUDA"}
                     </span>
                   }
                 >
@@ -670,27 +606,15 @@ function App() {
                     />
                     {!c.cpu && (
                       <>
+                        <GpuPicker
+                          c={c}
+                          snap={snap}
+                          active={active}
+                          save={save}
+                        />
                         <div className="pair">
-                          GPU
-                          <select
-                            aria-label="GPU"
-                            disabled={active}
-                            value={c.gpu}
-                            onChange={(e) =>
-                              save({ ...c, gpu: e.target.value })
-                            }
-                          >
-                            <option value="">Select device</option>
-                            {snap.devices.map((g) => (
-                              <option key={g.uuid} value={g.uuid}>
-                                {g.index} · {g.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="pair">
-                          GPU load
-                          {c.schedule.enabled ? (
+                          {c.smart.enabled ? "Base GPU load" : "GPU load"}
+                          {snap.scheduled ? (
                             <b>{snap.workload}% · Scheduled</b>
                           ) : (
                             <Segments
@@ -715,6 +639,7 @@ function App() {
                 </Panel>
                 {!c.cpu && <Schedule config={c} save={save} />}
               </div>
+              {!c.cpu && <SmartMining config={c} save={save} />}
               <div className="account-line">
                 {active && page === "Mining" && (
                   <button
@@ -733,33 +658,7 @@ function App() {
           {page === "Hardware" && (
             <>
               {hardware}
-              <Panel title="Mining engine">
-                <div className="rows">
-                  <div className="pair">
-                    mfc-node.exe<b>{l.node ? "PID " + l.node : "Stopped"}</b>
-                  </div>
-                  {c.cpu ? (
-                    <div className="pair">
-                      CPU threads<b>{c.threads}</b>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="pair">
-                        MFCCudaMiner.exe
-                        <b>{l.cuda ? "PID " + l.cuda : "Stopped"}</b>
-                      </div>
-                      <div className="pair">
-                        Driver / Compute capability
-                        <b>
-                          {selected
-                            ? selected.driver + " / " + selected.compute
-                            : "—"}
-                        </b>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </Panel>
+              <Engine c={c} snap={snap} />
             </>
           )}
           {page === "Node" && (
@@ -775,33 +674,7 @@ function App() {
                   the application require a manual start.
                 </p>
               </Panel>
-              <Panel title="Mining engine">
-                <div className="rows">
-                  <div className="pair">
-                    mfc-node.exe<b>{l.node ? "PID " + l.node : "Stopped"}</b>
-                  </div>
-                  {c.cpu ? (
-                    <div className="pair">
-                      CPU threads<b>{c.threads}</b>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="pair">
-                        MFCCudaMiner.exe
-                        <b>{l.cuda ? "PID " + l.cuda : "Stopped"}</b>
-                      </div>
-                      <div className="pair">
-                        Driver / Compute capability
-                        <b>
-                          {selected
-                            ? selected.driver + " / " + selected.compute
-                            : "—"}
-                        </b>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </Panel>
+              <Engine c={c} snap={snap} />
               <button className="link" onClick={() => go("Logs")}>
                 Open logs
               </button>
@@ -1075,22 +948,7 @@ function App() {
                   />
                   {!draft.cpu && (
                     <>
-                      <label className="pair">
-                        NVIDIA device
-                        <select
-                          value={draft.gpu}
-                          onChange={(e) =>
-                            setDraft({ ...draft, gpu: e.target.value })
-                          }
-                        >
-                          <option value="">Select device</option>
-                          {snap.devices.map((g) => (
-                            <option key={g.uuid} value={g.uuid}>
-                              {g.index} · {g.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <GpuPicker c={draft} snap={snap} save={setDraft} />
                       <label className="pair">
                         Stop at temperature
                         <select
@@ -1194,7 +1052,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.2.0{" "}
+                    MyMFC for MFCoin 2.0 · 0.3.0{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>
@@ -1263,27 +1121,30 @@ function App() {
           <h2>Device</h2>
           <fieldset disabled={active}>
             <Segments
-              options={["GPU", "CPU"]}
-              current={c.cpu ? "CPU" : "GPU"}
-              onChange={(v) =>
-                save({
-                  ...c,
-                  cpu: v === "CPU",
-                  threads: Math.min(c.threads, snap.capacity),
-                })
-              }
+              options={["GPU", "CPU", "Hybrid"]}
+              current={mode(c)}
+              onChange={(v) => save(switchMode(c, v, snap.capacity))}
             />
           </fieldset>
           <button className="link model" onClick={() => go("Mining")}>
             <Cpu size={16} />
             {c.cpu
               ? "CPU · " + c.threads + " threads"
-              : selected?.name.replace("NVIDIA GeForce ", "") || "Select GPU"}
+              : combined(c)
+                ? [
+                    c.devices.hybrid ? "CPU" : null,
+                    ids(c).length + " GPU" + (ids(c).length === 1 ? "" : "s"),
+                  ]
+                    .filter(Boolean)
+                    .join(" + ")
+                : selected?.name.replace("NVIDIA GeForce ", "") || "Select GPU"}
           </button>
           {!c.cpu && (
             <>
-              <small>GPU workload</small>
-              {c.schedule.enabled ? (
+              <small>
+                {c.smart.enabled ? "Base GPU load" : "GPU workload"}
+              </small>
+              {snap.scheduled ? (
                 <div>{snap.workload}% · Schedule</div>
               ) : (
                 <Segments
@@ -1292,12 +1153,33 @@ function App() {
                   onChange={(v) => save({ ...c, load: parseInt(v) })}
                 />
               )}
+              {!combined(c) && c.devices.caps[c.gpu] < 100 && (
+                <small>GPU limit · {c.devices.caps[c.gpu]}%</small>
+              )}
+              {c.smart.enabled && !combined(c) && (
+                <button
+                  className="smartState link"
+                  onClick={() => go("Mining")}
+                  title="Smart Mining settings"
+                >
+                  {primary?.reason && primary.load > 0 && !data.error ? (
+                    <>
+                      <span>{primary.reason}</span>
+                      <b>{primary.load}% load</b>
+                    </>
+                  ) : (
+                    "Smart Mining enabled"
+                  )}
+                </button>
+              )}
             </>
           )}
         </section>
         <section>
           <h2>Device status</h2>
-          {c.cpu ? (
+          {combined(c) ? (
+            <DeviceBreakdown c={c} snap={snap} open={() => go("Hardware")} />
+          ) : c.cpu ? (
             <div className="pair">
               Threads
               <b>
@@ -1340,9 +1222,32 @@ function App() {
                 </b>
               </div>
               <div className="pair">
-                Schedule<b>{c.schedule.enabled ? "Day / night" : "Manual"}</b>
+                Schedule
+                <b>
+                  {c.schedule.enabled
+                    ? c.week.enabled
+                      ? snap.scheduled
+                        ? "Weekly"
+                        : "Manual today"
+                      : "Day / night"
+                    : "Manual"}
+                </b>
               </div>
             </>
+          )}
+          {combined(c) && (
+            <div className="pair">
+              Schedule
+              <b>
+                {c.schedule.enabled
+                  ? snap.scheduled
+                    ? c.week.enabled
+                      ? "Weekly"
+                      : "Day / night"
+                    : "Manual today"
+                  : "Manual"}
+              </b>
+            </div>
           )}
           {page !== "Overview" && (
             <div className="pair">

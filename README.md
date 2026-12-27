@@ -1,6 +1,32 @@
 # MyMFC for MFCoin 2.0
 
-Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.2.0. Personal preview. The CUDA self-test passed on one RTX 4060 Ti. End-to-end solo mining has not been tested.
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.3.0. Personal preview. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
+
+## Weekly GPU schedule
+
+In Mining setup → GPU schedule, enable Use schedule. Keep Every day for the original daily settings or select Weekly and choose a day. Each local calendar day has two start times and two loads. A day's rules apply from midnight, including the period before its first transition. Days without overrides follow Every day.
+
+Use Copy to apply the selected day to weekdays, weekends or all seven days. Reset day removes one override. Manual load uses the regular GPU setting for that day. Click Apply schedule to save the whole week. Switching to Every day preserves the overrides. Clearing Use schedule disables both modes. Smart Mining can reduce the resulting base. These controls never start mining.
+
+## Hybrid and multiple NVIDIA GPUs
+
+In Mining setup choose CPU, GPU or Hybrid. CPU uses the selected thread count. GPU runs the primary NVIDIA card plus any checked cards. Hybrid runs the same set of GPUs alongside CPU threads in one node session. Select devices while stopped. Existing CPU and single-card preferences carry over. The engine passed CPU, single GPU and single GPU Hybrid trials. Multi-GPU testing used simulated devices.
+
+GPU limits cap the manual or scheduled base. Smart Mining can reduce each card independently. Temperature protection covers only the GPUs. A missing sensor or an overheated selected card stops the whole group. Stop and emergency stop also affect the entire group. An eligible process failure uses the same bounded session recovery policy.
+
+The control panel lists individual rates. The total requires a fresh positive reading from every selected device. Hardware shows the worker processes, drivers, temperatures and per-card efficiency. History lets you expand the average rate to inspect individual devices. GPU power is the sum across selected cards. Temperature is the hottest selected GPU. Blocks are counted once at the node. See [CPU and CUDA concurrency](docs/CONCURRENCY.md) for hardware acceptance limits.
+
+## Smart Mining preview
+
+Smart Mining is off by default. Under Mining setup, select Adapt GPU workload, choose a profile and click Apply Smart Mining. The base is the manual GPU load or the current scheduled load. The right panel shows the resulting workload setting during mining. The percentages control the CUDA duty cycle. They do not measure GPU utilization.
+
+| Profile | Maximum during PC use | Idle interval | Cooling begins below the safety limit |
+| --- | --- | --- | --- |
+| Silent | 25% | 5 min | 15 °C below |
+| Balanced | 50% | 3 min | 10 °C below |
+| Performance | 75% | 1 min | 5 °C below |
+
+Edit individual values to customize a profile. The active cap can never raise the base. Input inactivity is measured in the current Windows session without recording input events. If idle time is unavailable, the active cap applies. Cooling reduces load in 25 percentage point steps down to 25%. The separate GPU safety stop remains in force. CPU mining ignores these preferences. Smart Mining cannot start a session.
 
 ## Stability & Recovery
 
@@ -28,12 +54,12 @@ npm run tauri build
 
 ## Run an existing build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.2.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.3.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
 
 1. In PowerShell from the project directory, run `.\scripts\install-components.ps1` once if the components are missing. It downloads the pinned MFC Miner Windows archive, verifies SHA-256, extracts only the three required files and never launches them. Already verified files are reused.
-2. In Settings, paste only your public Mainnet mfcx address, choose CPU and thread count or select the intended NVIDIA GPU and save. The address is looked up on mf.life. Confirm it belongs to your external wallet. The checksum cannot establish ownership. No seed, wallet password or private key is needed.
+2. In Settings, paste only your public Mainnet mfcx address, choose CPU, GPU or Hybrid and the desired devices and save. The address is looked up on mf.life. Confirm it belongs to your external wallet. The checksum cannot establish ownership. No seed, wallet password or private key is needed.
 3. For CUDA, choose a manual load (default 50%) or set both local start times and loads under Mining setup → GPU schedule. Check Use schedule and click Apply schedule. To return to the saved manual load, uncheck it and apply. This only changes the duty cycle during an existing session. The temperature limit (default 82 °C) applies only to GPU mining. CPU mode uses the node directly with the saved thread count. Choose Start mining only when you intend to run the selected workers. The first sync needs time, network bandwidth and disk space. Watch the console and local node progress. A public Mainnet reference must be available.
 4. Stop mining ends the session. Emergency stop in the sidebar or tray terminates the managed job. Closing the window exits by default. If you enable tray mode, minimizing or closing hides the window and an active session continues. Left-click the tray icon to return. Hover for status and rate. Right-click to start with saved settings, stop, open the console or quit.
 

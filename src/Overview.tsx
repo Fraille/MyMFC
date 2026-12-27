@@ -20,6 +20,7 @@ type Props = {
   live: Live;
   config: Config;
   gpu?: Snapshot["devices"][number];
+  allReady: boolean;
   verification: string;
   privacy: boolean;
   payout: React.ReactNode;
@@ -54,6 +55,7 @@ export function Overview({
   config: c,
   gpu,
   verification,
+  allReady,
   privacy,
   payout,
   history,
@@ -69,6 +71,7 @@ export function Overview({
   const elapsed = duration(Math.floor(Date.now() / 1000) - l.started);
   const capable = gpu != null && Number(gpu.compute) >= 7.5;
   const ready =
+    allReady &&
     verification === "Verified" &&
     c.address &&
     (c.cpu || (capable && c.gpu && gpu.temp != null && gpu.temp < c.limit));
@@ -138,13 +141,14 @@ export function Overview({
                       : "Review required"
                 }
               />
-              {c.cpu ? (
+              {(c.cpu || c.devices.hybrid) && (
                 <CheckRow
                   label="CPU threads"
                   ok={c.threads > 0}
                   value={String(c.threads)}
                 />
-              ) : (
+              )}
+              {!c.cpu && (
                 <>
                   <CheckRow
                     label="CUDA device"
@@ -176,6 +180,17 @@ export function Overview({
                     }
                   />
                 </>
+              )}
+              {!c.cpu && c.devices.extra.length > 0 && (
+                <CheckRow
+                  label="GPU group"
+                  ok={allReady}
+                  value={
+                    allReady
+                      ? 1 + c.devices.extra.length + " ready"
+                      : "Check setup"
+                  }
+                />
               )}
               <CheckRow
                 label="Payout address"

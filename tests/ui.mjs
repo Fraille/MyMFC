@@ -9,7 +9,10 @@ function fixtures() {
   const address = "mfcx1" + "q".repeat(59);
   const settings = {
     cpu: false,
+    devices: { hybrid: false, extra: [], caps: {} },
     threads: 1,
+    smart: { enabled: false, active: 50, minutes: 3, margin: 10 },
+    week: { enabled: false, days: Array(7).fill(null) },
     schedule: {
       enabled: false,
       day: 480,
@@ -136,10 +139,61 @@ function fixtures() {
           return {
             capacity: 8,
             workload: settings.load,
+            scheduled: settings.schedule.enabled,
             consoleRequest: window.logsRequested || 0,
-            devices: settings.cpu ? [] : [device],
+            devices: settings.cpu
+              ? []
+              : window.two
+                ? [
+                    device,
+                    {
+                      ...device,
+                      name: "NVIDIA GeForce RTX 4070",
+                      index: 1,
+                      uuid: "second",
+                      temp: 61,
+                      watts: 115,
+                    },
+                  ]
+                : [device],
             live: {
               phase,
+              workers: mining
+                ? [
+                    ...(settings.devices.hybrid || settings.cpu
+                      ? [
+                          {
+                            id: "cpu",
+                            load: settings.threads,
+                            pid: 10936,
+                            rate: 12000000,
+                          },
+                        ]
+                      : []),
+                    ...(settings.cpu
+                      ? []
+                      : [
+                          {
+                            id: "test",
+                            pid: 33308,
+                            load: settings.smart.enabled ? 25 : 75,
+                            reason: settings.smart.enabled ? "PC in use" : null,
+                            rate: 1840061234,
+                          },
+                          ...settings.devices.extra.map((id) => ({
+                            id,
+                            pid: 33309,
+                            load: 25,
+                            reason: "PC in use",
+                            rate: 2100000000,
+                          })),
+                        ]),
+                  ]
+                : [],
+              smart:
+                settings.smart.enabled && mining && !settings.cpu
+                  ? { load: 25, reason: "PC in use" }
+                  : null,
               diagnosis:
                 phase === "Recovering"
                   ? "CUDA worker exited unexpectedly"
@@ -152,7 +206,13 @@ function fixtures() {
               retry_in: phase === "Recovering" ? 12 : null,
               started: row.start,
               blocks: mining || phase === "Recovering" ? 2 : 0,
-              rate: mining ? 1840061234 : phase === "Starting" ? 0 : null,
+              rate: mining
+                ? 1840061234 +
+                  (settings.devices.hybrid ? 12000000 : 0) +
+                  settings.devices.extra.length * 2100000000
+                : phase === "Starting"
+                  ? 0
+                  : null,
               height: active
                 ? syncing
                   ? 175184 + Math.round(performance.now() * 0.226)
@@ -386,6 +446,28 @@ try {
   });
   await page.locator("details[open] pre").waitFor({ timeout: 4500 });
   await go("Mining setup");
+  await page.getByLabel("Adapt GPU workload").check();
+  await page.getByRole("button", { name: "Silent", exact: true }).click();
+  await page.getByText("Apply Smart Mining").click();
+  await page.waitForFunction(() => window.saved?.smart?.enabled);
+  assert.deepEqual(await page.evaluate(() => window.saved.smart), {
+    enabled: true,
+    active: 25,
+    minutes: 5,
+    margin: 15,
+  });
+  await page.evaluate(() => (window.phase = "Mining"));
+  await page.getByText("PC in use", { exact: true }).waitFor({ timeout: 4000 });
+  await page.setViewportSize({ width: 1216, height: 814 });
+  await page.locator("main").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await capture("Smart-Mining");
+  await check("smart settings");
+  await page.setViewportSize({ width: 800, height: 580 });
+  await check("smart narrow");
+  await page.evaluate(() => (window.phase = "Idle"));
+  await page.waitForFunction(
+    () => document.querySelector(".phase")?.textContent === "Idle",
+  );
   await page.getByLabel("Use schedule").check();
   await page.getByLabel("Night start").fill("08:00");
   const apply = page.getByText("Apply schedule");
@@ -402,6 +484,41 @@ try {
     overnight: 50,
   });
   await check("schedule");
+  const schedule = page.locator(".weeklyPanel");
+  const pick = async (name) =>
+    schedule.getByRole("button", { name, exact: true }).click();
+  await pick("Weekly");
+  await pick("Mon");
+  await page.getByLabel("Day load").selectOption("50");
+  await pick("Mon–Fri");
+  await pick("Sat");
+  await page.getByLabel("Manual load on Sat").check();
+  await pick("Sat–Sun");
+  await pick("Sun");
+  assert(await page.getByLabel("Manual load on Sun").isChecked());
+  await pick("Reset day");
+  await page.getByLabel("Night start").fill("08:00");
+  await pick("Tue");
+  assert(await apply.isDisabled());
+  await pick("Sun");
+  await pick("Reset day");
+  await pick("Mon");
+  await apply.click();
+  await page.waitForFunction(() => window.saved.week.enabled);
+  const days = await page.evaluate(() => window.saved.week.days);
+  assert(days.slice(0, 5).every((d) => d.daylight === 50));
+  assert.equal(days[5].enabled, false);
+  assert.equal(days[6], null);
+  await check("weekly narrow");
+  await page.setViewportSize({ width: 1366, height: 850 });
+  await schedule.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.locator(".toast").waitFor({ state: "hidden", timeout: 6000 });
+  await capture("Weekly");
+  await check("weekly");
+  await go("Dashboard");
+  await go("Mining setup");
+  await pick("Sat");
+  assert(await page.getByLabel("Manual load on Sat").isChecked());
   await page.getByLabel("Mining device").selectOption("cpu");
   await page.getByLabel("CPU threads").selectOption("3");
   await page.waitForFunction(() => window.saved.threads === 3);
@@ -417,6 +534,7 @@ try {
   await page.getByTitle("Open account").first().click();
   assert.equal(await page.evaluate(() => window.site), "explorer");
   await check("cpu");
+  assert.equal(await page.locator(".smartMining").count(), 0);
   await go("Dashboard");
   await page.getByText("Ready to mine").waitFor();
   await go("Mining setup");
@@ -435,6 +553,72 @@ try {
       .isEnabled(),
   );
   assert.equal(await page.evaluate(() => window.saved.cpu), false);
+  assert(await page.getByLabel("Adapt GPU workload").isChecked());
+  await page.getByLabel("Start cooling at").selectOption("12");
+  await page.getByText("Custom", { exact: true }).waitFor({ timeout: 2000 });
+  await page.getByText("Apply Smart Mining").click();
+  await page.waitForFunction(() => window.saved.smart.margin === 12);
+  assert(await page.evaluate(() => window.saved.schedule.enabled));
+  await page.getByLabel("Mining device").selectOption("hybrid");
+  await page.waitForFunction(() => window.saved.devices.hybrid);
+  assert.equal(await page.getByLabel("CPU threads").inputValue(), "3");
+  await page.evaluate(() => (window.two = true));
+  const second = page.getByLabel("Include GPU 1");
+  await second.check({ timeout: 4500 });
+  await page.getByLabel("GPU 1 limit").selectOption("50");
+  await page.waitForFunction(() => window.saved.devices.caps.second === 50);
+  await page.evaluate(() => (window.two = false));
+  await page
+    .getByText(/Unavailable/)
+    .first()
+    .waitFor({ timeout: 4000 });
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Start mining", exact: true })
+      .count(),
+    0,
+  );
+  await page.evaluate(() => {
+    window.two = true;
+    window.phase = "Mining";
+  });
+  await page
+    .locator(".breakdown")
+    .getByText("2.10 GH/s")
+    .waitFor({ timeout: 4000 });
+  assert(await second.isDisabled());
+  await page
+    .locator(".toast,.foundNotice")
+    .first()
+    .waitFor({ state: "hidden", timeout: 6000 });
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await capture("Hybrid");
+  await check("Hybrid");
+  await go("Hardware");
+  assert.equal(await page.getByText("GPU monitor", { exact: true }).count(), 2);
+  await check("Hybrid hardware");
+  await capture("Hybrid-hardware");
+  await page.setViewportSize({ width: 800, height: 580 });
+  for (const p of [
+    "Dashboard",
+    "Hardware",
+    "Mining setup",
+    "Node",
+    "Settings",
+  ]) {
+    await go(p);
+    await check("multi " + p);
+  }
+  await page.evaluate(() => (window.phase = "Idle"));
+  await go("Mining setup");
+  await page.waitForFunction(
+    () => document.querySelector(".phase")?.textContent === "Idle",
+  );
+  await page.getByLabel("Mining device").selectOption("gpu");
+  await page.waitForFunction(() => !window.saved.devices.hybrid);
+  assert(await second.isChecked());
+  await second.uncheck();
+  await page.waitForFunction(() => window.saved.devices.extra.length === 0);
   assert.equal(
     await page.evaluate(() =>
       window.calls.some((c) => ["start", "stop"].includes(c)),

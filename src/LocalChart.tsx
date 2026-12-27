@@ -141,6 +141,13 @@ export function LocalChart({
           }}
         />
       </header>
+      {metric !== "Hashrate" && (
+        <small>
+          {metric === "Temperature"
+            ? "Highest selected GPU temperature, averaged per minute"
+            : "Combined GPU power, excluding CPU and system power"}
+        </small>
+      )}
       {points.length || blocks.length ? (
         <div
           className="scope"

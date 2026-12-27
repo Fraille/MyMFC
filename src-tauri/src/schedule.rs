@@ -22,6 +22,29 @@ impl Default for Schedule {
         }
     }
 }
+// Index 0 is Monday. Missing overrides inherit the daily times and loads.
+#[derive(Default, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Week {
+    pub enabled: bool,
+    pub days: [Option<Schedule>; 7],
+}
+impl Week {
+    pub fn validate(&self) -> Result<()> {
+        for rule in self.days.iter().flatten() {
+            rule.validate()?
+        }
+        Ok(())
+    }
+    fn rule<'a>(&'a self, daily: &'a Schedule, windows_day: u16) -> &'a Schedule {
+        if daily.enabled && self.enabled {
+            let index = (usize::from(windows_day) + 6) % 7;
+            self.days[index].as_ref().unwrap_or(daily)
+        } else {
+            daily
+        }
+    }
+}
 impl Schedule {
     pub fn validate(&self) -> Result<()> {
         ensure!(
@@ -48,19 +71,74 @@ impl Schedule {
             self.overnight
         }
     }
-    pub fn current(&self, manual: u32) -> u32 {
+    pub fn current(&self, week: &Week, manual: u32) -> (u32, bool) {
         let mut local = SYSTEMTIME::default();
         // Windows supplies current wall time, including any new local offset.
         unsafe { GetLocalTime(&mut local) };
-        self.at(
-            u32::from(local.wHour) * 60 + u32::from(local.wMinute),
-            manual,
+        let rule = week.rule(self, local.wDayOfWeek);
+        (
+            rule.at(
+                u32::from(local.wHour) * 60 + u32::from(local.wMinute),
+                manual,
+            ),
+            rule.enabled,
         )
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weekly_boundaries() {
+        let mut daily = Schedule {
+            enabled: true,
+            ..Schedule::default()
+        };
+        let mut week = Week {
+            enabled: true,
+            ..Week::default()
+        };
+        week.days[0] = Some(Schedule {
+            overnight: 25,
+            daylight: 50,
+            ..daily.clone()
+        });
+        week.days[5] = Some(Schedule {
+            enabled: false,
+            ..daily.clone()
+        });
+        week.days[6] = Some(Schedule {
+            day: 1200,
+            night: 360,
+            daylight: 100,
+            overnight: 50,
+            ..daily.clone()
+        });
+        let tests = [
+            (0, 1439, 100),
+            (1, 0, 25),
+            (1, 480, 50),
+            (1, 1320, 25),
+            (2, 480, 75),
+            (6, 500, 25),
+            (0, 359, 100),
+            (0, 360, 50),
+        ];
+        for (day, minute, expected) in tests {
+            assert_eq!(week.rule(&daily, day).at(minute, 25), expected);
+        }
+        daily.enabled = false;
+        assert_eq!(week.rule(&daily, 1).at(480, 25), 25);
+        daily.enabled = true;
+        week.enabled = false;
+        assert_eq!(week.rule(&daily, 1).at(480, 25), 75);
+        week.days[3] = Some(Schedule {
+            night: 480,
+            ..daily
+        });
+        assert!(week.validate().is_err());
+        assert!(serde_json::from_str::<Week>(r#"{"enabled":true,"days":[]}"#).is_err());
+    }
     #[test]
     fn local_boundaries() {
         let mut s = Schedule::default();

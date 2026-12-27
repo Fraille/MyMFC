@@ -31,9 +31,36 @@ pub enum Phase {
     Stopping,
     Error,
 }
+#[derive(Clone, Serialize, Default)]
+pub struct Reading {
+    pub id: String,
+    pub pid: Option<u32>,
+    pub rate: Option<u64>,
+    pub load: u32,
+    pub reason: Option<&'static str>,
+    #[serde(skip)]
+    sample: Option<(u32, u64, Instant)>,
+}
+impl Reading {
+    fn reset(&mut self) {
+        self.rate = None;
+        self.sample = None;
+        self.load = 0;
+        self.reason = None;
+    }
+    fn refresh(&mut self) {
+        self.rate = self
+            .sample
+            .filter(|(v, _, at)| *v == self.load && at.elapsed().as_secs() < 12)
+            .map(|(_, h, _)| h);
+    }
+}
 #[derive(Serialize, Default)]
 pub struct Live {
     pub phase: Phase,
+    pub workers: Vec<Reading>,
+    #[serde(skip)]
+    generation: u64,
     pub diagnosis: Option<String>,
     pub attempts: usize,
     pub retry_in: Option<u64>,
@@ -48,20 +75,26 @@ pub struct Live {
     pub cuda: Option<u32>,
     pub error: Option<String>,
     pub logs: VecDeque<(i64, String)>,
-    #[serde(skip)]
-    cpu: bool,
-    #[serde(skip)]
-    sample: Option<(u32, u64, Instant)>,
 }
 impl Live {
     pub fn active(&self) -> bool {
         !matches!(self.phase, Phase::Idle | Phase::Error)
     }
-    pub fn begin(&mut self, cpu: bool) -> Result<()> {
+    pub fn begin(&mut self, c: &Config) -> Result<()> {
         ensure!(!self.active(), "A session is already running");
         *self = Self {
             phase: Phase::Preparing,
-            cpu,
+            generation: self.generation.wrapping_add(1),
+            workers: c
+                .uses_cpu()
+                .then_some("cpu")
+                .into_iter()
+                .chain(c.gpu_ids())
+                .map(|id| Reading {
+                    id: id.into(),
+                    ..Default::default()
+                })
+                .collect(),
             started: now(),
             ..Self::default()
         };
@@ -74,11 +107,12 @@ impl Live {
         }
         self.logs.push_back((now(), line));
     }
-    fn output(&mut self, line: &str, gpu: bool) {
-        if gpu != self.cpu
-            && let Some((load, rate)) = parse_rate(line, self.cpu)
+    fn output(&mut self, line: &str, id: &str) {
+        let gpu = id != "cpu";
+        if let Some((load, rate)) = parse_rate(line, !gpu)
+            && let Some(worker) = self.workers.iter_mut().find(|w| w.id == id)
         {
-            self.sample = Some((load, rate, Instant::now()));
+            worker.sample = Some((load, rate, Instant::now()));
         }
         if !gpu && line.contains("Successfully mined block on top of:") {
             self.blocks += 1;
@@ -99,7 +133,11 @@ impl Live {
         }
         self.log(format!(
             "{}  {}",
-            if gpu { "CUDA" } else { "Node" },
+            if gpu {
+                format!("CUDA …{}", &id[id.len().saturating_sub(6)..])
+            } else {
+                "Node".into()
+            },
             line.chars()
                 .filter(|c| !c.is_control())
                 .take(400)
@@ -119,6 +157,7 @@ impl Live {
         self.node = None;
         self.cuda = None;
         self.rate = None;
+        self.workers.clear();
         self.peers = None;
         self.height = None;
         self.last_head_change = None;
@@ -175,9 +214,22 @@ struct Sync {
     syncing: bool,
     verified: bool,
 }
-fn advance(l: &mut Live, gate: &mut impl Control, s: Sync, load: u32) -> Result<()> {
+fn pause_all(gates: &mut [impl Control]) -> Result<()> {
+    let mut result = Ok(());
+    for gate in gates {
+        if let Err(e) = gate.set(0) {
+            result = Err(e)
+        }
+    }
+    result
+}
+fn tick(l: &mut Live, gates: &mut [impl Control], s: Sync) -> Result<()> {
+    ensure!(
+        !l.workers.is_empty() && gates.len() == l.workers.len(),
+        "Worker configuration mismatch"
+    );
     if l.phase == Phase::Stopping {
-        return gate.set(0);
+        return pause_all(gates);
     }
     if s.height > 0 && l.height.is_some_and(|h| h > 0 && s.height > h) {
         l.last_head_change = Some(now());
@@ -208,32 +260,44 @@ fn advance(l: &mut Live, gate: &mut impl Control, s: Sync, load: u32) -> Result<
     }
     .map(str::to_owned);
     if !ready {
-        gate.set(0)?;
+        pause_all(gates)?;
         l.phase = Phase::Synchronizing;
         l.rate = None;
-        l.sample = None;
-    } else {
-        if !matches!(l.phase, Phase::Starting | Phase::Mining) {
-            l.sample = None;
+        for w in &mut l.workers {
+            w.reset()
         }
-        gate.set(load)?;
-        l.rate = l
-            .sample
-            .filter(|(v, _, at)| *v == load && at.elapsed().as_secs() < 12)
-            .map(|(_, r, _)| r);
-        l.phase = if l.rate.is_some_and(|r| r > 0) {
-            Phase::Mining
+    } else {
+        for (gate, w) in gates.iter_mut().zip(&mut l.workers) {
+            if !matches!(l.phase, Phase::Starting | Phase::Mining) {
+                w.sample = None
+            }
+            gate.set(w.load)?;
+            w.refresh();
+        }
+        let waiting = l.workers.iter().find(|w| w.rate.is_none_or(|v| v == 0));
+        l.rate = if waiting.is_some() && l.workers.len() > 1 {
+            None
         } else {
-            l.diagnosis = Some(
-                if l.rate == Some(0) {
-                    "Worker reported zero hashrate"
-                } else {
-                    "Waiting for a fresh hashrate sample"
-                }
-                .into(),
-            );
-            Phase::Starting
+            l.workers
+                .iter()
+                .try_fold(0u64, |sum, w| sum.checked_add(w.rate?))
         };
+        if let Some(w) = waiting {
+            l.phase = Phase::Starting;
+            let name = if w.id == "cpu" {
+                "CPU".to_string()
+            } else {
+                format!("GPU …{}", &w.id[w.id.len().saturating_sub(6)..])
+            };
+            l.diagnosis = Some(if w.rate == Some(0) {
+                format!("{name} reported zero hashrate")
+            } else {
+                format!("Waiting for a fresh hashrate sample from {name}")
+            });
+        } else {
+            ensure!(l.rate.is_some(), "Combined hashrate out of range");
+            l.phase = Phase::Mining;
+        }
     }
     Ok(())
 }
@@ -261,23 +325,28 @@ fn mined_height(line: &str, node: &Node<'_>) -> Option<u64> {
 #[derive(Clone)]
 struct LogSource {
     id: i64,
+    device: String,
+    generation: u64,
     endpoint: Option<String>,
 }
 fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, source: LogSource, pid: u32) {
     thread::spawn(move || {
         for bytes in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
             let mut l = rig.live.lock().unwrap();
-            let active_pid = if source.endpoint.is_none() {
-                l.cuda
-            } else {
+            let active_pid = if source.endpoint.is_some() {
                 l.node
+            } else {
+                l.workers
+                    .iter()
+                    .find(|w| w.id == source.device)
+                    .and_then(|w| w.pid)
             };
-            if active_pid != Some(pid) || !l.active() {
+            if l.generation != source.generation || active_pid != Some(pid) || !l.active() {
                 break;
             }
             let raw = String::from_utf8_lossy(&bytes);
             let before = l.blocks;
-            l.output(raw.trim(), source.endpoint.is_none());
+            l.output(raw.trim(), &source.device);
             if l.blocks != before
                 && let Some(url) = &source.endpoint
             {
@@ -306,9 +375,12 @@ fn launch(job: &Job, cmd: &mut Command, rig: &Arc<Rig>, source: LogSource) -> Re
     let mut child = job.spawn(cmd.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     let mut l = rig.live.lock().unwrap();
     if source.endpoint.is_none() {
-        l.cuda = Some(child.id())
+        l.cuda.get_or_insert(child.id());
     } else {
         l.node = Some(child.id())
+    }
+    if let Some(w) = l.workers.iter_mut().find(|w| w.id == source.device) {
+        w.pid = Some(child.id());
     }
     drain(
         child.stdout.take().unwrap(),
@@ -353,25 +425,34 @@ fn node_key(job: &Job, bin: &Path, spec: &Path, data: &Path, rig: &Rig) -> Resul
     Ok(())
 }
 
-fn sensor(rig: &Rig, c: &Config) -> Result<Option<Gpu>> {
+fn selected(cards: &[Gpu], c: &Config) -> Result<Vec<Gpu>> {
+    c.gpu_ids()
+        .map(|id| {
+            let g = cards
+                .iter()
+                .find(|g| g.uuid == id)
+                .context("Selected GPU unavailable")?;
+            ensure!(
+                g.temp.context("GPU temperature unavailable")? < c.limit,
+                "GPU {} reached the configured temperature limit",
+                g.index
+            );
+            ensure!(
+                g.compute.parse::<f32>()? >= 7.5,
+                "GPU {} requires CUDA compute capability 7.5 or higher",
+                g.index
+            );
+            Ok(g.clone())
+        })
+        .collect()
+}
+fn sensor(rig: &Rig, c: &Config) -> Result<Vec<Gpu>> {
     if c.cpu {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let hw = rig.hardware.lock().unwrap();
     ensure!(hw.0.elapsed().as_secs() < 8, "GPU monitor unresponsive");
-    let g =
-        hw.1.iter()
-            .find(|g| g.uuid == c.gpu)
-            .context("Selected GPU unavailable")?;
-    ensure!(
-        g.temp.context("GPU temperature unavailable")? < c.limit,
-        "GPU reached the configured temperature limit"
-    );
-    ensure!(
-        g.compute.parse::<f32>()? >= 7.5,
-        "CUDA compute capability 7.5 or higher required"
-    );
-    Ok(Some(g.clone()))
+    selected(&hw.1, c)
 }
 struct Node<'a> {
     url: String,
@@ -421,19 +502,19 @@ impl Worker for Child {
         platform::stop(self, immediate)
     }
 }
-fn check_workers<W: Worker>(node: &mut W, cuda: Option<&mut W>) -> Result<()> {
+fn check_workers<W: Worker>(node: &mut W, cuda: &mut [W]) -> Result<()> {
     if !node.alive()? {
         return Err(Fault::NodeExit.into());
     }
-    if let Some(gpu) = cuda
-        && !gpu.alive()?
-    {
-        return Err(Fault::CudaExit.into());
+    for gpu in cuda {
+        if !gpu.alive()? {
+            return Err(Fault::CudaExit.into());
+        }
     }
     Ok(())
 }
-fn stop_workers<W: Worker>(node: &mut W, cuda: Option<&mut W>, emergency: bool) {
-    if let Some(gpu) = cuda {
+fn stop_workers<W: Worker>(node: &mut W, cuda: &mut [W], emergency: bool) {
+    for gpu in cuda {
         gpu.shutdown(true)
     }
     node.shutdown(emergency);
@@ -488,8 +569,24 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
     let exe = dir.join("mfc-node.exe");
     let runtime = rig.root.join("runtime");
     fs::create_dir_all(&runtime)?;
-    let mut gate = Gate(runtime.join(format!("ready-{id}")));
-    gate.set(0)?;
+    let generation = {
+        let mut l = rig.live.lock().unwrap();
+        l.generation = l.generation.wrapping_add(1);
+        l.generation
+    };
+    let cpu_path = runtime.join(format!("cpu-{id}-{generation}"));
+    let mut gates: Vec<Gate> = config
+        .uses_cpu()
+        .then(|| Gate(cpu_path.clone()))
+        .into_iter()
+        .chain(
+            config
+                .gpu_ids()
+                .enumerate()
+                .map(|(n, _)| Gate(runtime.join(format!("cuda-{id}-{generation}-{n}")))),
+        )
+        .collect();
+    pause_all(&mut gates)?;
     if rig.cancelled() {
         return Ok(());
     }
@@ -507,22 +604,29 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
     };
     let mut node = launch(
         &job,
-        &mut node_command(&dir, &data, &port, &gate.0, config)?,
+        &mut node_command(&dir, &data, &port, &cpu_path, config)?,
         rig,
         LogSource {
             id,
+            device: "cpu".into(),
+            generation,
             endpoint: Some(endpoint.url.clone()),
         },
     )?;
-    let mut cuda = None::<Child>;
+    let mut cuda = Vec::<Child>::new();
     let mut remote = None;
     let mut last_check = Instant::now() - Duration::from_secs(60);
     let mut last_good = Instant::now();
     let mut sampled = None::<Instant>;
     let mut watchdog = Watchdog::default();
+    let mut controllers: Vec<_> = config
+        .gpu_ids()
+        .map(|_| crate::smart::Controller::default())
+        .collect();
+    let mut timers: Vec<_> = gates.iter().map(|_| Watchdog::default()).collect();
     let result = (|| -> Result<()> {
         while !rig.cancelled() {
-            check_workers(&mut node, cuda.as_mut())?;
+            check_workers(&mut node, &mut cuda)?;
             sensor(rig, config)?;
             let sync = match endpoint.rpc("chain_getBlockHash", json!([0])) {
                 Ok(hash) => {
@@ -563,47 +667,84 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
                     state.verified = true;
                     if !config.cpu
                         && state.height.saturating_add(6) >= state.target
-                        && cuda.is_none()
+                        && cuda.is_empty()
                         && !rig.cancelled()
                     {
-                        cuda = Some(launch(
-                            &job,
-                            Command::new(dir.join("MFCCudaMiner.exe"))
-                                .current_dir(&runtime)
-                                .env("CUDA_VISIBLE_DEVICES", &config.gpu)
-                                .args(["--device", "0", "--rpc", &endpoint.url, "--gate"])
-                                .arg(gate.0.file_name().unwrap()),
-                            rig,
-                            LogSource { id, endpoint: None },
-                        )?);
+                        for (i, uuid) in config.gpu_ids().enumerate() {
+                            if rig.cancelled() {
+                                break;
+                            }
+                            let gate = &gates[i + usize::from(config.uses_cpu())];
+                            cuda.push(launch(
+                                &job,
+                                Command::new(dir.join("MFCCudaMiner.exe"))
+                                    .current_dir(&runtime)
+                                    .env("CUDA_VISIBLE_DEVICES", uuid)
+                                    .args(["--device", "0", "--rpc", &endpoint.url, "--gate"])
+                                    .arg(gate.0.file_name().unwrap()),
+                                rig,
+                                LogSource {
+                                    id,
+                                    device: uuid.into(),
+                                    generation,
+                                    endpoint: None,
+                                },
+                            )?);
+                        }
                     }
                 }
             }
             if rig.cancelled() {
                 break;
             }
-            let gpu = sensor(rig, config)?;
-            let workload = rig.config.lock().unwrap().workload();
+            let cards = sensor(rig, config)?;
+            let (base, policy, caps) = {
+                let c = rig.config.lock().unwrap();
+                (c.workload(), c.smart.clone(), c.devices.caps.clone())
+            };
+            let idle = (!cards.is_empty() && policy.enabled)
+                .then(platform::idle_seconds)
+                .flatten();
             watchdog.progress(
                 Instant::now(),
                 state.height,
                 state.peers > 0 && state.height.saturating_add(6) < state.target,
             )?;
-            let (rate, blocks, enabled) = {
+            let due = sampled.is_none_or(|at| at.elapsed().as_secs() >= 5);
+            let sample = {
                 let mut l = rig.live.lock().unwrap();
-                advance(&mut l, &mut gate, state, workload)?;
-                (
-                    l.rate,
-                    l.blocks,
-                    matches!(l.phase, Phase::Starting | Phase::Mining),
-                )
+                if config.uses_cpu() {
+                    l.workers[0].load = config.threads;
+                }
+                for ((card, control), w) in cards
+                    .iter()
+                    .zip(&mut controllers)
+                    .zip(l.workers.iter_mut().skip(usize::from(config.uses_cpu())))
+                {
+                    let ceiling = base.min(*caps.get(&card.uuid).unwrap_or(&100));
+                    let d = control.decide(
+                        &policy,
+                        ceiling,
+                        config.limit,
+                        card.temp.context("GPU temperature unavailable")?,
+                        idle,
+                        Instant::now(),
+                    );
+                    w.load = d.load;
+                    w.reason = policy.enabled.then_some(d.reason);
+                }
+                tick(&mut l, &mut gates, state)?;
+                let enabled = matches!(l.phase, Phase::Starting | Phase::Mining);
+                for (w, timer) in l.workers.iter().zip(&mut timers) {
+                    timer.rate(Instant::now(), enabled, w.rate)?
+                }
+                due.then(|| (l.rate, l.blocks, l.workers.clone()))
             };
-            watchdog.rate(Instant::now(), enabled, rate)?;
-            if sampled.is_none_or(|at| at.elapsed().as_secs() >= 5) {
+            if let Some((rate, blocks, workers)) = sample {
                 rig.store
                     .lock()
                     .unwrap()
-                    .sample(id, rate, gpu.as_ref(), blocks)?;
+                    .sample_devices(id, rate, &cards, blocks, &workers)?;
                 sampled = Some(Instant::now());
             }
             for _ in 0..10 {
@@ -615,10 +756,10 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
         }
         Ok(())
     })();
-    let gate_result = gate.set(0);
+    let gate_result = pause_all(&mut gates);
     stop_workers(
         &mut node,
-        cuda.as_mut(),
+        &mut cuda,
         rig.emergency.load(Ordering::Acquire) || gate_result.is_err(),
     );
     gate_result.context("Could not disable the mining gate")?;
@@ -626,8 +767,8 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
 }
 
 pub fn supervise(rig: &Arc<Rig>, config: Config) -> Result<()> {
-    let gpu = sensor(rig, &config)?;
-    let id = rig.store.lock().unwrap().start(&config, gpu.as_ref())?;
+    let cards = sensor(rig, &config)?;
+    let id = rig.store.lock().unwrap().start(&config, &cards)?;
     let cancelled = || {
         rig.cancelled()
             || rig.exiting.load(Ordering::Acquire)
@@ -647,7 +788,10 @@ pub fn supervise(rig: &Arc<Rig>, config: Config) -> Result<()> {
                     return Ok(());
                 }
                 l.phase = Phase::Recovering;
-                l.sample = None;
+                for w in &mut l.workers {
+                    w.reset();
+                    w.pid = None;
+                }
                 l.rate = None;
                 l.height = None;
                 l.peers = None;
@@ -708,7 +852,7 @@ mod tests {
     #[test]
     fn reconnect_requires_verification_and_fresh_positive_rate() {
         let mut l = Live::default();
-        l.begin(false).unwrap();
+        l.begin(&Config::default()).unwrap();
         let mut gate = Fake::default();
         let state = |peers, verified| Sync {
             height: 101,
@@ -718,16 +862,16 @@ mod tests {
             syncing: false,
         };
         advance(&mut l, &mut gate, state(2, true), 50).unwrap();
-        l.output("MFC_CUDA_HASHRATE load=50 hps=0", true);
+        l.output("MFC_CUDA_HASHRATE load=50 hps=0", "");
         advance(&mut l, &mut gate, state(2, true), 50).unwrap();
         assert_eq!(l.phase, Phase::Starting);
         assert!(l.diagnosis.as_ref().unwrap().contains("zero"));
         advance(&mut l, &mut gate, state(0, true), 50).unwrap();
-        l.output("MFC_CUDA_HASHRATE load=50 hps=100", true);
+        l.output("MFC_CUDA_HASHRATE load=50 hps=100", "");
         advance(&mut l, &mut gate, state(2, false), 50).unwrap();
         advance(&mut l, &mut gate, state(2, true), 50).unwrap();
         assert_eq!(l.rate, None);
-        l.output("MFC_CUDA_HASHRATE load=50 hps=200", true);
+        l.output("MFC_CUDA_HASHRATE load=50 hps=200", "");
         advance(&mut l, &mut gate, state(2, true), 50).unwrap();
         assert_eq!(l.rate, Some(200));
         assert!(l.diagnosis.is_none());
@@ -735,6 +879,10 @@ mod tests {
     }
     #[derive(Default)]
     struct Fake(Vec<u32>);
+    fn advance(l: &mut Live, gate: &mut Fake, s: Sync, load: u32) -> Result<()> {
+        l.workers[0].load = load;
+        tick(l, std::slice::from_mut(gate), s)
+    }
     struct FakeChild {
         running: bool,
         forced: bool,
@@ -756,12 +904,12 @@ mod tests {
         };
         let mut node = fake();
         let mut cuda = fake();
-        check_workers(&mut node, Some(&mut cuda)).unwrap();
-        stop_workers(&mut node, Some(&mut cuda), false);
+        check_workers(&mut node, std::slice::from_mut(&mut cuda)).unwrap();
+        stop_workers(&mut node, std::slice::from_mut(&mut cuda), false);
         assert!(!node.running && !node.forced && cuda.forced && !cuda.running);
         node = fake();
-        assert!(check_workers(&mut node, Some(&mut cuda)).is_err());
-        stop_workers(&mut node, None, true);
+        assert!(check_workers(&mut node, std::slice::from_mut(&mut cuda)).is_err());
+        stop_workers(&mut node, &mut [], true);
         assert!(node.forced && !node.running);
     }
     impl Control for Fake {
@@ -774,8 +922,8 @@ mod tests {
     fn lifecycle() {
         let mut l = Live::default();
         let mut f = Fake::default();
-        l.begin(false).unwrap();
-        assert!(l.begin(false).is_err());
+        l.begin(&Config::default()).unwrap();
+        assert!(l.begin(&Config::default()).is_err());
         let state = || Sync {
             height: 100,
             peers: 3,
@@ -796,8 +944,8 @@ mod tests {
         assert_eq!(l.phase, Phase::Synchronizing);
         advance(&mut l, &mut f, state(), 50).unwrap();
         assert_eq!(l.phase, Phase::Starting);
-        l.output("MFC_CUDA_HASHRATE load=50 hps=234567", true);
-        l.output("Successfully mined block on top of: 0x0", false);
+        l.output("MFC_CUDA_HASHRATE load=50 hps=234567", "");
+        l.output("Successfully mined block on top of: 0x0", "cpu");
         advance(&mut l, &mut f, state(), 50).unwrap();
         assert_eq!(l.phase, Phase::Mining);
         assert_eq!(l.rate, Some(234567));
@@ -829,7 +977,7 @@ mod tests {
         assert_eq!(c.node_threads(), 3);
         assert_eq!(Config::default().node_threads(), 0);
         let mut l = Live::default();
-        l.begin(true).unwrap();
+        l.begin(&c).unwrap();
         let mut f = Fake::default();
         let ready = || Sync {
             height: 10,
@@ -840,15 +988,15 @@ mod tests {
         };
         advance(&mut l, &mut f, Sync::default(), c.workload()).unwrap();
         advance(&mut l, &mut f, ready(), c.workload()).unwrap();
-        l.output("Imported #10", false);
-        l.output("MFC_CUDA_HASHRATE load=3 hps=888", true);
-        l.output("MFC_HASHRATE threads=2 hps=12", false);
+        l.output("Imported #10", "cpu");
+        l.output("MFC_CUDA_HASHRATE load=3 hps=888", "");
+        l.output("MFC_HASHRATE threads=2 hps=12", "cpu");
         advance(&mut l, &mut f, ready(), c.workload()).unwrap();
         assert_eq!(l.rate, None);
-        l.output("MFC_HASHRATE threads=3 hps=34", false);
+        l.output("MFC_HASHRATE threads=3 hps=34", "cpu");
         advance(&mut l, &mut f, ready(), c.workload()).unwrap();
         assert_eq!((l.phase, l.rate, l.blocks), (Phase::Mining, Some(34), 0));
-        l.sample.as_mut().unwrap().2 -= Duration::from_secs(13);
+        l.workers[0].sample.as_mut().unwrap().2 -= Duration::from_secs(13);
         advance(&mut l, &mut f, ready(), c.workload()).unwrap();
         assert_eq!(l.rate, None);
         assert_eq!(f.0, [0, 3, 3, 3, 3]);
@@ -910,3 +1058,7 @@ mod tests {
         assert_eq!(parse_rate("MFC_CUDA_HASHRATE hps=-2", false), None)
     }
 }
+
+#[cfg(test)]
+#[path = "worker_tests.rs"]
+mod worker_tests;

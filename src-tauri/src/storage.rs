@@ -29,7 +29,11 @@ impl Store {
         // Keep the original settings JSON readable by the UI preview.
         c.execute_batch("CREATE TABLE IF NOT EXISTS mining_preferences(id INTEGER PRIMARY KEY CHECK(id=1),cpu INTEGER NOT NULL,threads INTEGER NOT NULL,schedule TEXT NOT NULL);")?;
         c.execute_batch(
-            "CREATE TABLE IF NOT EXISTS local_blocks(
+            "CREATE TABLE IF NOT EXISTS device_settings(id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS worker_stats(session INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,device TEXT NOT NULL,label TEXT NOT NULL,total INTEGER NOT NULL,n INTEGER NOT NULL,peak INTEGER,PRIMARY KEY(session,device));
+            CREATE TABLE IF NOT EXISTS weekly_schedule(id INTEGER PRIMARY KEY CHECK(id=1),settings TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS smart_policy(id INTEGER PRIMARY KEY CHECK(id=1),settings TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS local_blocks(
             session INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
             at INTEGER NOT NULL, hps INTEGER, height INTEGER);
             CREATE INDEX IF NOT EXISTS local_blocks_at ON local_blocks(at);
@@ -80,6 +84,33 @@ impl Store {
             c.threads = threads;
             c.schedule = serde_json::from_str(&schedule)?;
         }
+        if let Some(raw) = self
+            .0
+            .query_row("SELECT settings FROM smart_policy WHERE id=1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+        {
+            c.smart = serde_json::from_str(&raw)?;
+        }
+        if let Some(raw) = self
+            .0
+            .query_row("SELECT settings FROM weekly_schedule WHERE id=1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+        {
+            c.week = serde_json::from_str(&raw)?;
+        }
+        if let Some(raw) = self
+            .0
+            .query_row("SELECT settings FROM device_settings WHERE id=1", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+        {
+            c.devices = serde_json::from_str(&raw)?;
+        }
         Config::validate(&c)?;
         Ok(c)
     }
@@ -87,7 +118,7 @@ impl Store {
         c.validate()?;
         let t = self.0.unchecked_transaction()?;
         let mut legacy = serde_json::to_value(c)?;
-        for field in ["cpu", "threads", "schedule"] {
+        for field in ["cpu", "threads", "schedule", "smart", "week", "devices"] {
             legacy.as_object_mut().unwrap().remove(field);
         }
         t.execute(
@@ -98,21 +129,37 @@ impl Store {
             "INSERT OR REPLACE INTO mining_preferences VALUES(1,?1,?2,?3)",
             params![c.cpu, c.threads, serde_json::to_string(&c.schedule)?],
         )?;
+        t.execute(
+            "INSERT OR REPLACE INTO smart_policy VALUES(1,?1)",
+            [serde_json::to_string(&c.smart)?],
+        )?;
+        t.execute(
+            "INSERT OR REPLACE INTO weekly_schedule VALUES(1,?1)",
+            [serde_json::to_string(&c.week)?],
+        )?;
+        t.execute(
+            "INSERT OR REPLACE INTO device_settings VALUES(1,?1)",
+            [serde_json::to_string(&c.devices)?],
+        )?;
         t.commit()?;
         Ok(())
     }
-    pub fn start(&self, c: &Config, g: Option<&Gpu>) -> Result<i64> {
+    pub fn start(&self, c: &Config, cards: &[Gpu]) -> Result<i64> {
         self.prune()?;
+        let label = c
+            .uses_cpu()
+            .then(|| format!("CPU · {} threads", c.threads))
+            .into_iter()
+            .chain(
+                cards
+                    .iter()
+                    .map(|g| format!("GPU {} · {}", g.index, g.name)),
+            )
+            .collect::<Vec<_>>()
+            .join(" + ");
         self.0.execute(
             "INSERT INTO sessions(started,updated,address,gpu) VALUES(?1,?1,?2,?3)",
-            params![
-                now(),
-                c.address,
-                g.map_or_else(
-                    || format!("CPU · {} threads", c.threads),
-                    |g| g.name.clone()
-                )
-            ],
+            params![now(), c.address, label],
         )?;
         Ok(self.0.last_insert_rowid())
     }
@@ -123,19 +170,41 @@ impl Store {
         g: Option<&Gpu>,
         blocks: u32,
     ) -> Result<()> {
+        self.sample_devices(
+            id,
+            hps,
+            g.map_or(&[][..], std::slice::from_ref),
+            blocks,
+            &[],
+        )
+    }
+    pub fn sample_devices(
+        &mut self,
+        id: i64,
+        hps: Option<u64>,
+        cards: &[Gpu],
+        blocks: u32,
+        workers: &[crate::mining::Reading],
+    ) -> Result<()> {
+        let temp = cards.iter().filter_map(|g| g.temp).max();
+        let watts = if cards.is_empty() {
+            None
+        } else {
+            cards.iter().map(|g| g.watts).sum::<Option<f64>>()
+        };
         let hps = hps.map(i64::try_from).transpose()?;
         let t = self.0.transaction()?;
+        for w in workers {
+            let card = cards.iter().find(|g| g.uuid == w.id);
+            let label =
+                card.map_or_else(|| "CPU".into(), |g| format!("GPU {} · {}", g.index, g.name));
+            t.execute("INSERT INTO worker_stats VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(session,device) DO UPDATE SET total=total+excluded.total,n=n+excluded.n,peak=max(ifnull(peak,0),ifnull(excluded.peak,0))",params![id,w.id,label,i64::try_from(w.rate.unwrap_or_default())?,w.rate.is_some(),card.and_then(|g|g.temp)])?;
+        }
         t.execute(
             "INSERT INTO samples VALUES(?1,?2,?3,?4,?5)",
-            params![
-                id,
-                now(),
-                hps,
-                g.and_then(|g| g.temp),
-                g.and_then(|g| g.watts)
-            ],
+            params![id, now(), hps, temp, watts],
         )?;
-        t.execute("UPDATE sessions SET updated=max(updated,?2),blocks=max(blocks,?3),total=total+?4,n=n+?5,peak=max(peak,?6) WHERE id=?1",params![id,now(),blocks,hps.unwrap_or_default(),hps.is_some(),g.and_then(|g|g.temp).unwrap_or_default()])?;
+        t.execute("UPDATE sessions SET updated=max(updated,?2),blocks=max(blocks,?3),total=total+?4,n=n+?5,peak=max(peak,?6) WHERE id=?1",params![id,now(),blocks,hps.unwrap_or_default(),hps.is_some(),temp.unwrap_or_default()])?;
         t.commit()?;
         Ok(())
     }
@@ -192,8 +261,11 @@ impl Store {
         Ok(())
     }
     pub fn history(&self) -> Result<Value> {
-        let mut sessions=self.0.prepare("SELECT started,updated,blocks,total/nullif(n,0),peak,outcome,gpu,address FROM sessions ORDER BY id DESC LIMIT 200")?;
-        let rows=sessions.query_map([],|r|Ok(json!({"start":r.get::<_,i64>(0)?,"end":r.get::<_,i64>(1)?,"blocks":r.get::<_,u32>(2)?,"rate":r.get::<_,Option<i64>>(3)?,"peak":r.get::<_,u32>(4)?,"outcome":r.get::<_,String>(5)?,"gpu":r.get::<_,String>(6)?,"address":r.get::<_,String>(7)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut sessions=self.0.prepare("SELECT started,updated,blocks,total/nullif(n,0),peak,outcome,gpu,address,id FROM sessions ORDER BY id DESC LIMIT 200")?;
+        let mut stats = self.0.prepare(
+            "SELECT label,total/nullif(n,0),peak FROM worker_stats WHERE session=?1 ORDER BY label",
+        )?;
+        let rows=sessions.query_map([],|r|{let devices=stats.query_map([r.get::<_,i64>(8)?],|d|Ok(json!({"label":d.get::<_,String>(0)?,"rate":d.get::<_,Option<i64>>(1)?,"peak":d.get::<_,Option<u32>>(2)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;Ok(json!({"devices":devices,"start":r.get::<_,i64>(0)?,"end":r.get::<_,i64>(1)?,"blocks":r.get::<_,u32>(2)?,"rate":r.get::<_,Option<i64>>(3)?,"peak":r.get::<_,u32>(4)?,"outcome":r.get::<_,String>(5)?,"gpu":r.get::<_,String>(6)?,"address":r.get::<_,String>(7)?}))})?.collect::<rusqlite::Result<Vec<_>>>()?;
         let mut samples=self.0.prepare("SELECT at/60*60,CAST(avg(hps) AS INTEGER) FROM samples WHERE at>=?1 AND hps IS NOT NULL GROUP BY at/60 ORDER BY at/60")?;
         let points = samples
             .query_map([now() - 86400], |r| {
@@ -231,6 +303,10 @@ mod tests {
         let mut c = s.config().unwrap();
         assert!(!c.cpu && !c.schedule.enabled && c.workload() == 25);
         c.cpu = true;
+        assert!(!c.week.enabled);
+        c.week.enabled = true;
+        c.week.days[6] = Some(c.schedule.clone());
+        c.smart.enabled = true;
         c.threads = 2;
         c.schedule.enabled = true;
         s.save(&c).unwrap();
@@ -242,7 +318,7 @@ mod tests {
         assert!(old.get("cpu").is_none());
         assert!(s.config().unwrap() == c);
         assert_eq!(c.workload(), 2);
-        let id = s.start(&c, None).unwrap();
+        let id = s.start(&c, &[]).unwrap();
         s.sample(id, Some(55), None, 0).unwrap();
         assert_eq!(s.history().unwrap()["rows"][0]["gpu"], "CPU · 2 threads");
     }
@@ -255,7 +331,7 @@ mod tests {
             watts: Some(103.5),
             ..Default::default()
         };
-        let id = s.start(&c, Some(&g)).unwrap();
+        let id = s.start(&c, std::slice::from_ref(&g)).unwrap();
         s.sample(id, Some(123), Some(&g), 1).unwrap();
         s.found(id, now(), Some(123), Some(50)).unwrap();
         s.record("other", 60, "100", "date").unwrap();
@@ -274,7 +350,7 @@ mod tests {
         ));
         {
             let s = Store::open(&path).unwrap();
-            let id = s.start(&Config::default(), None).unwrap();
+            let id = s.start(&Config::default(), &[]).unwrap();
             s.found(id, now(), Some(42), None).unwrap();
         }
         let history = Store::open(&path).unwrap().history().unwrap();
@@ -289,7 +365,7 @@ mod tests {
         s.save(&c).unwrap();
         assert_eq!(s.config().unwrap().load, c.load);
         let g = Gpu::default();
-        let id = s.start(&c, Some(&g)).unwrap();
+        let id = s.start(&c, std::slice::from_ref(&g)).unwrap();
         for h in [Some(10), None, Some(20)] {
             s.sample(id, h, Some(&g), 1).unwrap();
         }

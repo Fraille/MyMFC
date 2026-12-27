@@ -4,6 +4,7 @@ mod network;
 mod platform;
 mod recovery;
 mod schedule;
+mod smart;
 mod storage;
 use anyhow::{Result, ensure};
 use mining::{Live, Phase};
@@ -27,9 +28,15 @@ use tauri::{Manager, State, menu::MenuBuilder, tray::TrayIconBuilder};
 #[serde(deny_unknown_fields)]
 struct Config {
     #[serde(default)]
+    devices: Selection,
+    #[serde(default)]
     cpu: bool,
     #[serde(default)]
+    smart: smart::Policy,
+    #[serde(default)]
     schedule: schedule::Schedule,
+    #[serde(default)]
+    week: schedule::Week,
     #[serde(default = "one_thread")]
     threads: u32,
     address: String,
@@ -48,8 +55,11 @@ fn capacity() -> u32 {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            devices: Default::default(),
             cpu: false,
+            smart: Default::default(),
             schedule: Default::default(),
+            week: Default::default(),
             threads: one_thread(),
             address: String::new(),
             gpu: String::new(),
@@ -60,15 +70,45 @@ impl Default for Config {
         }
     }
 }
+#[derive(Default, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    hybrid: bool,
+    extra: Vec<String>,
+    caps: std::collections::BTreeMap<String, u32>,
+}
+fn gpu_id(s: &str) -> bool {
+    s.len() == 40
+        && s.starts_with("GPU-")
+        && s.bytes().enumerate().skip(4).all(|(i, b)| {
+            if matches!(i, 12 | 17 | 22 | 27) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+}
 impl Config {
+    fn gpu_ids(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.gpu.as_str())
+            .chain(self.devices.extra.iter().map(String::as_str))
+            .filter(|_| !self.cpu)
+    }
+    fn uses_cpu(&self) -> bool {
+        self.cpu || self.devices.hybrid
+    }
+
     fn node_threads(&self) -> u32 {
-        if self.cpu { self.threads } else { 0 }
+        if self.uses_cpu() { self.threads } else { 0 }
     }
     fn workload(&self) -> u32 {
+        self.base_load().0
+    }
+    fn base_load(&self) -> (u32, bool) {
         if self.cpu {
-            self.threads
+            (self.threads, false)
         } else {
-            self.schedule.current(self.load)
+            self.schedule.current(&self.week, self.load)
         }
     }
     fn validate(&self) -> Result<()> {
@@ -77,17 +117,33 @@ impl Config {
             "Invalid CPU thread count"
         );
         self.schedule.validate()?;
+        self.week.validate()?;
+        self.smart.validate()?;
         if !self.address.is_empty() {
             network::account(&self.address)?;
         }
+        ensure!(!(self.cpu && self.devices.hybrid), "Choose one device mode");
         ensure!(
-            self.gpu.is_empty()
-                || (self.gpu.starts_with("GPU-")
-                    && self.gpu.len() == 40
-                    && self.gpu[4..]
-                        .chars()
-                        .all(|c| c.is_ascii_hexdigit() || c == '-')),
+            self.gpu.is_empty() || gpu_id(&self.gpu),
             "Invalid GPU identifier"
+        );
+        ensure!(
+            !self.gpu.is_empty() || self.devices.extra.is_empty(),
+            "Select a primary GPU"
+        );
+        let mut ids = std::collections::HashSet::from([self.gpu.to_ascii_lowercase()]);
+        for id in &self.devices.extra {
+            ensure!(
+                gpu_id(id) && ids.insert(id.to_ascii_lowercase()),
+                "Invalid or duplicate GPU"
+            );
+        }
+        ensure!(
+            self.devices
+                .caps
+                .iter()
+                .all(|(id, n)| gpu_id(id) && matches!(n, 25 | 50 | 75 | 100)),
+            "Invalid GPU load cap"
         );
         ensure!(
             matches!(self.load, 25 | 50 | 75 | 100)
@@ -149,11 +205,12 @@ impl Rig {
             Err(e) => (Instant::now(), vec![], Some(e.to_string())),
         };
         let c = self.config.lock().unwrap().clone();
-        let unsafe_temp =
+        let unsafe_temp = c.gpu_ids().any(|id| {
             hw.1.iter()
-                .find(|d| d.uuid == c.gpu)
-                .and_then(|d| d.temp)
-                .is_none_or(|t| t >= c.limit);
+                .find(|g| g.uuid == id)
+                .and_then(|g| g.temp)
+                .is_none_or(|t| t >= c.limit)
+        });
         drop(hw);
         if !c.cpu && unsafe_temp && self.live.lock().unwrap().active() {
             self.thermal.store(true, Ordering::Release);
@@ -165,9 +222,9 @@ type App<'a> = State<'a, Arc<Rig>>;
 #[tauri::command]
 fn snapshot(rig: App) -> Value {
     let hw = rig.hardware.lock().unwrap();
-    let workload = rig.config.lock().unwrap().workload();
+    let (workload, scheduled) = rig.config.lock().unwrap().base_load();
     let l = rig.live.lock().unwrap();
-    json!({"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"capacity":capacity(),"live":&*l,"devices":hw.1,"sensorError":hw.2})
+    json!({"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":hw.1,"sensorError":hw.2})
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
@@ -187,14 +244,17 @@ async fn integrity(rig: App<'_>) -> Result<(), String> {
 #[tauri::command]
 fn save(rig: App, config: Config) -> Result<(), String> {
     let mut current = rig.config.lock().unwrap();
-    if config.cpu && config.threads > capacity() {
+    if config.uses_cpu() && config.threads > capacity() {
         return Err(format!("Choose between 1 and {} CPU threads.", capacity()));
     }
     let mut allowed = current.clone();
     allowed.load = config.load;
+    allowed.devices.caps = config.devices.caps.clone();
+    allowed.smart = config.smart.clone();
     allowed.schedule = config.schedule.clone();
+    allowed.week = config.week.clone();
     if rig.live.lock().unwrap().active() && allowed != config {
-        return Err("Only GPU load and schedule can change during a session.".into());
+        return Err("Only GPU load, Smart Mining and schedule can change during a session.".into());
     }
     rig.store
         .lock()
@@ -237,8 +297,9 @@ fn clear_logs(rig: App) {
 fn start(rig: App) -> Result<(), String> {
     let rig = rig.inner().clone();
     let config = rig.config.lock().unwrap();
+    config.validate().map_err(|e| e.to_string())?;
     network::account(&config.address).map_err(|e| e.to_string())?;
-    if config.cpu && config.threads > capacity() {
+    if config.uses_cpu() && config.threads > capacity() {
         return Err(format!("Choose between 1 and {} CPU threads.", capacity()));
     }
     if !config.cpu && config.gpu.is_empty() {
@@ -248,7 +309,7 @@ fn start(rig: App) -> Result<(), String> {
     if rig.exiting.load(Ordering::Acquire) {
         return Err("MyMFC is closing.".into());
     }
-    l.begin(config.cpu).map_err(|e| e.to_string())?;
+    l.begin(&config).map_err(|e| e.to_string())?;
     rig.stop.store(false, Ordering::Release);
     rig.restart.store(false, Ordering::Release);
     rig.emergency.store(false, Ordering::Release);
@@ -280,7 +341,7 @@ fn start(rig: App) -> Result<(), String> {
             }
             c = config.clone();
             rig.stop.store(false, Ordering::Release);
-            live.begin(c.cpu).expect("Restart follows successful stop");
+            live.begin(&c).expect("Restart follows successful stop");
         }
     });
     Ok(())
@@ -492,7 +553,11 @@ mod tests {
     fn tray_controls() {
         let mut l = Live::default();
         assert_eq!(tray_state(&l), ("MyMFC · Idle".to_string(), true, false));
-        l.begin(true).unwrap();
+        l.begin(&Config {
+            cpu: true,
+            ..Default::default()
+        })
+        .unwrap();
         assert_eq!(
             tray_state(&l),
             ("MyMFC · Preparing".to_string(), false, true)
@@ -508,6 +573,28 @@ mod tests {
             tray_state(&l),
             ("MyMFC · Stopping".to_string(), false, false)
         );
+    }
+    #[test]
+    fn hybrid_devices() {
+        let mut c = Config {
+            gpu: "GPU-01234567-89ab-cdef-0123-0123456789ab".into(),
+            threads: 3,
+            ..Default::default()
+        };
+        c.devices.hybrid = true;
+        c.devices
+            .extra
+            .push("GPU-11111111-2222-3333-4444-555555555555".into());
+        c.validate().unwrap();
+        assert_eq!(
+            (c.node_threads(), c.gpu_ids().count(), c.workload()),
+            (3, 2, 50)
+        );
+        c.devices.extra.push(c.gpu.to_uppercase());
+        assert!(c.validate().is_err());
+        c.devices.extra.clear();
+        c.devices.caps.insert(c.gpu.clone(), 31);
+        assert!(c.validate().is_err());
     }
     #[test]
     fn rejects_bad_options() {

@@ -53,3 +53,19 @@ Offline Rust tests exercise the retry cap, cancellation during countdown, fatal 
 ## Future live acceptance
 
 Only after separate explicit permission for a real session, have the owner supply their public payout address through Settings. Verify node identity creation, loopback RPC, Mainnet height, worker PIDs, measured rate, load transitions, emergency stop, restart cancellation, persistence, network loss and recovery. Verify termination after killing the UI in a disposable test profile. Test thermal decisions with simulated sensors. Never intentionally overheat a GPU. Confirm any reward against independent finalized data before calling the MVP complete.
+
+## 0.3.0 Smart Mining preview
+
+Offline tests cover inactive defaults, active and idle boundaries, unavailable idle readings, schedule ceilings, thermal hysteresis, manual CPU/GPU switching and SQLite compatibility. The mocked UI checks a preset, changes its cooling threshold and verifies that schedule settings survive. Live GPU duty-cycle response and Windows input timing under load remain unverified.
+
+## Weekly schedule
+
+The offline suite checks local Sunday/Monday rollover, inherited defaults, overnight boundaries, manual days, invalid rules and SQLite round trips. Mocked UI coverage includes copying groups, clearing overrides, errors on unselected days, returning from another page and preserving Smart Mining. Actual GPU transitions at midnight have not been tested on hardware.
+
+## Hybrid and multi-GPU preview
+
+Run the offline Rust suite and npm run test:ui. The worker tests simulate separate CPU and GPU loads, missing and overheated secondary devices, stale samples, single block attribution, interruption of work on loss of sync, history aggregation and group shutdown. Mocked IPC checks selection of Hybrid and a second GPU, changing its ceiling, missing-device readiness, lockout during mining and switching back to GPU mode. Hybrid.png and Hybrid-hardware.png are generated under src-tauri/target/parity/screens with synthetic data. Multi-card CUDA assignment, independent workload response and recovery under load are pending [hardware acceptance](CONCURRENCY.md).
+
+## 0.3.0 live engine check
+
+The Windows supervisor completed three 600-second measured runs on an i5-13400F and one RTX 4060 Ti. CPU (one thread), GPU (75%) and Hybrid averaged 14.90, 2929.13 and 3040.36 MH/s respectively. All stopped normally without retries. No blocks were observed. These single trials do not establish a repeatable speedup or verify payouts. Physical multi-GPU operation remains untested.

@@ -225,6 +225,22 @@ pub fn stop(child: &mut Child, immediate: bool) {
     let _ = child.kill();
     let _ = child.wait();
 }
+pub fn idle_seconds() -> Option<u32> {
+    use windows_sys::Win32::{
+        System::SystemInformation::GetTickCount,
+        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+    };
+    let mut info = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    // Only read elapsed time in this Windows session. No input events are collected.
+    if unsafe { GetLastInputInfo(&mut info) } == 0 {
+        return None;
+    }
+    let elapsed = unsafe { GetTickCount() }.wrapping_sub(info.dwTime);
+    (elapsed <= i32::MAX as u32).then_some(elapsed / 1000)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
