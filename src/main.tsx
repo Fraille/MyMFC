@@ -9,7 +9,8 @@ import {
   combined,
 } from "./Devices";
 import { Analytics } from "./Analytics";
-import { ChartNoAxesColumn } from "lucide-react";
+import { Wallet } from "./Wallet";
+import { ChartNoAxesColumn, WalletCards } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -89,6 +90,7 @@ const pages = {
   Hardware: Cpu,
   Analytics: ChartNoAxesColumn,
   History: HistoryIcon,
+  Wallet: WalletCards,
   Network,
   Miners: Users,
   Blocks,
@@ -163,6 +165,7 @@ const labels: Record<Page, string> = {
   Hardware: "Hardware",
   Analytics: "Analytics",
   History: "History",
+  Wallet: "Wallet",
   Network: "Overview",
   Miners: "Miners",
   Blocks: "Blocks",
@@ -334,23 +337,25 @@ function App() {
       await invoke("save", { config });
       setSetup({ settings: config, root: setup!.root });
       setDraft((previous) =>
-        previous && page === "Settings" && config !== draft
-          ? {
-              ...previous,
-              load: config.load,
-              ...(config.cpu !== c?.cpu ||
-              config.devices.hybrid !== c?.devices.hybrid
-                ? {
-                    cpu: config.cpu,
-                    threads: config.threads,
-                    devices: {
-                      ...previous.devices,
-                      hybrid: config.devices.hybrid,
-                    },
-                  }
-                : {}),
-            }
-          : config,
+        previous && page === "Wallet" && c?.address !== config.address
+          ? { ...previous, address: config.address }
+          : previous && page === "Settings" && config !== draft
+            ? {
+                ...previous,
+                load: config.load,
+                ...(config.cpu !== c?.cpu ||
+                config.devices.hybrid !== c?.devices.hybrid
+                  ? {
+                      cpu: config.cpu,
+                      threads: config.threads,
+                      devices: {
+                        ...previous.devices,
+                        hybrid: config.devices.hybrid,
+                      },
+                    }
+                  : {}),
+              }
+            : config,
       );
       setError("");
       setMessage("Settings saved");
@@ -438,6 +443,7 @@ function App() {
             return (
               <Fragment key={p}>
                 {p === "Overview" && <small>Mining</small>}
+                {p === "Wallet" && <small>Accounts</small>}
                 {p === "Network" && <small>Network</small>}
                 {p === "Node" && <small>System</small>}
                 <button
@@ -470,13 +476,16 @@ function App() {
           title="View changes"
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.4.0</span> DEV
+          <span>v0.5.0</span> DEV
         </button>
         <dialog ref={changes}>
           <header>
             <h2>MyMFC · Development build</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
+          <p>
+            0.5.0 · Watch-only wallet, receive QR codes and recent MFC activity.
+          </p>
           <p>
             0.4.0 · Local analytics, CPU package energy and probability
             estimates.
@@ -835,6 +844,14 @@ function App() {
             />
           )}
           {page === "Blocks" && <Latest blocks={latest?.value} open={open} />}
+          {page === "Wallet" && (
+            <Wallet
+              privacy={privacy}
+              payout={c.address}
+              active={active ?? true}
+              setPayout={(address) => save({ ...c, address })}
+            />
+          )}
           {page === "Analytics" && (
             <Analytics race={race?.error ? undefined : r} />
           )}
@@ -1063,7 +1080,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.4.0{" "}
+                    MyMFC for MFCoin 2.0 · 0.5.0{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>

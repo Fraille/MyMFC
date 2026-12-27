@@ -1,5 +1,9 @@
 # Roadmap
 
+## 0.5.0 · Wallet
+
+In progress. The watch-only milestone covers existing public Mainnet accounts, local receive QR codes, balances, recent native balance events and explicit payout selection. The next milestone is local account creation and recovery compatible with the [official wallet](https://mf.life/wallet/). Secret storage, backup verification, transaction review, signing and broadcast remain unimplemented. No real keys or funds are used in tests.
+
 ## 0.4.0 · Advanced Analytics
 
 Development closed after [offline acceptance](DEV-040.md) at 58df399. The Windows build and NSIS package passed offline checks. Hardware metering, installation and live Mainnet validation remain unverified. No release was published.

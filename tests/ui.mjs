@@ -1,12 +1,14 @@
 // Headless rendering only. The tests have no Tauri process or access to the mining profile.
 import { chromium } from "playwright-core";
 import { preview } from "vite";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
-function fixtures() {
+function fixtures(qr) {
   const now = Math.floor(Date.now() / 1000);
-  const address = "mfcx1" + "q".repeat(59);
+  const address =
+    "mfcx1qr0q6mcy33zau35pvz8qnt87z02mzmrp04ehd7n0d4m67rg8c4axwm22jed";
+  let watched = [];
   const settings = {
     cpu: false,
     devices: { hybrid: false, extra: [], caps: {} },
@@ -233,6 +235,27 @@ function fixtures() {
             },
           };
         }
+        case "watch_accounts":
+          if (args.action === "add") watched = [args.address];
+          if (args.action === "remove") watched = [];
+          return watched;
+        case "receive_qr":
+          return args.address === address ? qr : [];
+        case "wallet_activity":
+          return {
+            address: args.topic,
+            total: "12329402381456025000",
+            reserved: "2000000000000",
+            available: "12327402381456025000",
+            events: ["In", "Out", "In"].map((direction, i) => ({
+              direction,
+              kind: i === 2 ? "deposit" : "transfer",
+              amount: ["12500000000000", "2000000000000", "1000000000000"][i],
+              status: i === 0 ? "pending" : "finalized",
+              block: 398454 - 50 * i,
+              time: new Date((now - 6000 * i) * 1000).toISOString(),
+            })),
+          };
         case "export_analytics":
           window.csvArgs = args;
           return "MyMFC-test.csv";
@@ -334,7 +357,10 @@ try {
       ? route.continue()
       : route.abort(),
   );
-  await page.addInitScript(fixtures);
+  await page.addInitScript(
+    fixtures,
+    (await readFile("tests/wallet-qr.txt", "utf8")).trim().split(/\r?\n/),
+  );
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForSelector(".trace", { timeout: 6000 });
   await page.evaluate(() => document.fonts.ready);
@@ -394,6 +420,35 @@ try {
     await check(title);
     await page.getByTitle(title).click();
   }
+  await go("Wallet");
+  await page
+    .getByRole("img", { name: "Mainnet receive QR" })
+    .waitFor({ timeout: 4000 });
+  await page.getByText("−2", { exact: true }).waitFor({ timeout: 4000 });
+  await page.getByTitle("Privacy mode").click();
+  assert.equal(await page.locator(".receiveQR").count(), 0);
+  assert.equal(await page.locator(".walletInfo code").count(), 0);
+  await page.getByTitle("Privacy mode").click();
+  await page.getByRole("button", { name: "Watch address" }).click();
+  const field = page.getByLabel("Public wallet address");
+  await field.fill("invalid seed phrase");
+  assert(await page.getByRole("button", { name: "Add address" }).isDisabled());
+  const other =
+    "mfcx1qrvp8mw58j3xeaupaxueed74uzqdpa90qnqzjfanl3ht0ltq2dfx2hf4vcr";
+  await field.fill(other);
+  await page.getByRole("button", { name: "Add address" }).click();
+  await page
+    .getByRole("button", { name: "Use for mining" })
+    .waitFor({ timeout: 3000 });
+  assert(
+    await page.getByRole("button", { name: "Use for mining" }).isDisabled(),
+  );
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Remove address" }).click();
+  await page
+    .locator(".walletInfo code")
+    .filter({ hasText: /mfcx1qr0/ })
+    .waitFor({ timeout: 3000 });
   await go("Analytics");
   await page.getByText("Average by mode").waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Energy", exact: true }).click();
@@ -469,6 +524,7 @@ try {
     "Hardware",
     "Analytics",
     "History",
+    "Wallet",
     "Overview",
     "Miners",
     "Blocks",
@@ -560,6 +616,15 @@ try {
     window.logsRequested = 1;
   });
   await page.locator("details[open] pre").waitFor({ timeout: 4500 });
+  await go("Wallet");
+  await page.getByRole("button", { name: "Watch address" }).click();
+  await field.fill(other);
+  await page.getByRole("button", { name: "Add address" }).click();
+  await page.getByRole("button", { name: "Use for mining" }).click();
+  await page.getByRole("button", { name: "Confirm payout" }).click();
+  await page.waitForFunction((a) => window.saved?.address === a, other, {
+    timeout: 4000,
+  });
   await go("Mining setup");
   await page.getByLabel("Adapt GPU workload").check();
   await page.getByRole("button", { name: "Silent", exact: true }).click();

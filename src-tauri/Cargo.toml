@@ -1,6 +1,6 @@
 [package]
 name = "mymfc"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 authors = ["Fraille"]
 
@@ -8,6 +8,7 @@ authors = ["Fraille"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+qrcode = { version = "=0.14.1", default-features = false }
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -1787,12 +1787,13 @@ dependencies = [
 
 [[package]]
 name = "mymfc"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "bech32",
  "hex",
  "open",
+ "qrcode",
  "reqwest",
  "rusqlite",
  "serde",
@@ -2332,6 +2333,12 @@ checksum = "1963008aae6e8f70ab88410a96388f7c8b11b0e49e6bc8f346fbb2fb4f25985c"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quick-xml"

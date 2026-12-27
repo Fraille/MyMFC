@@ -8,6 +8,7 @@ mod recovery;
 mod schedule;
 mod smart;
 mod storage;
+mod wallet;
 use anyhow::{Result, ensure};
 use mining::{Live, Phase};
 use platform::{Gpu, Job};
@@ -563,6 +564,9 @@ fn main() {
             configuration,
             integrity,
             save,
+            wallet::watch_accounts,
+            wallet::receive_qr,
+            wallet::wallet_activity,
             local_analytics,
             export_analytics,
             public_data,

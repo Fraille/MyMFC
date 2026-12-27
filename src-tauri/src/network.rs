@@ -38,7 +38,7 @@ pub fn read(response: reqwest::blocking::Response) -> Result<Value> {
     ensure!(bytes.len() <= 4_000_000, "Oversize response");
     Ok(serde_json::from_slice(&bytes)?)
 }
-fn get(http: &Client, path: &str) -> Result<Value> {
+pub(crate) fn get(http: &Client, path: &str) -> Result<Value> {
     let timeout = if path.contains("analytics") { 30 } else { 8 };
     read(
         http.get(format!("https://mf.life/api/{path}"))
@@ -46,7 +46,7 @@ fn get(http: &Client, path: &str) -> Result<Value> {
             .send()?,
     )
 }
-fn amount(v: &Value) -> Result<u128> {
+pub(crate) fn amount(v: &Value) -> Result<u128> {
     let s = v.as_str().context("Missing MFC amount")?;
     ensure!(s.bytes().all(|b| b.is_ascii_digit()), "Invalid base units");
     Ok(s.parse()?)
