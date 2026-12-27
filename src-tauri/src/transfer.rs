@@ -513,12 +513,17 @@ fn display_mfc(units: u128) -> String {
 }
 fn consent_text(q: &Quote) -> String {
     format!(
-        "Send {} MFC on Mainnet?\n\nFrom\n{}\n\nTo\n{}\n\nEstimated fee: {} MFC\nEstimated total: {} MFC\n\nOnly approve if both addresses and the amount are correct. This payment cannot be reversed.",
+        "Send {} MFC on Mainnet?\n\nFrom\n{}\n\nTo\n{}\n\nEstimated fee: {} MFC\nEstimated total: {} MFC{}\n\nOnly approve if both addresses and the amount are correct. This payment cannot be reversed.",
         display_mfc(q.tx.value),
         q.tx.from,
         q.tx.to,
         display_mfc(q.fee),
-        display_mfc(q.tx.value + q.fee)
+        display_mfc(q.tx.value + q.fee),
+        if q.fee > q.tx.value {
+            "\nWarning: The fee exceeds the payment amount."
+        } else {
+            ""
+        }
     )
 }
 fn consent(owner: usize, q: &Quote) -> bool {
@@ -710,6 +715,11 @@ mod tests {
                 && text.contains("1.234567890123 MFC")
         );
         assert_eq!(display_mfc(1), "0.000000000001");
+        let mut small = fixture();
+        small.tx.value = 1;
+        assert!(consent_text(&small).contains("Send 0.000000000001 MFC"));
+        assert!(consent_text(&small).contains("fee exceeds"));
+        assert!(!text.contains("fee exceeds"));
         let mut slot = Some(q);
         revoke(&mut slot, "wrong");
         assert!(slot.is_some());

@@ -240,13 +240,18 @@ function fixtures(qr) {
         case "review_transfer":
           if (args.from !== address || args.to === address)
             throw "Choose a different recipient.";
+          if (!["0.000000000001", "1.2"].includes(args.amountText))
+            throw "Unexpected amount.";
           window.txPreview = {
             from: args.from,
             to: args.to,
-            amount: "1200000000000",
+            amount: args.amountText === "1.2" ? "1200000000000" : "1",
             fee: "1500000000",
-            total: "1201500000000",
-            remaining: (12327402381456025000n - 1201500000000n).toString(),
+            total: args.amountText === "1.2" ? "1201500000000" : "1500000001",
+            remaining: (
+              12327402381456025000n -
+              (args.amountText === "1.2" ? 1201500000000n : 1500000001n)
+            ).toString(),
             reserve: "1000000000",
             token: "fixture",
           };
@@ -516,6 +521,21 @@ try {
   await walletButton("Done").click();
   await walletButton("New transfer").click();
   await page.getByLabel("Recipient address").fill(other);
+  await walletButton("Smallest unit").click();
+  assert.equal(
+    await page.getByLabel("Amount in MFC").inputValue(),
+    "0.000000000001",
+  );
+  await walletButton("Review transfer").click();
+  await page
+    .getByText("0.001500000001 MFC", { exact: true })
+    .waitFor({ timeout: 4000 });
+  await page.getByText(/estimated fee exceeds/).waitFor({ timeout: 4000 });
+  await walletButton("Edit").click();
+  await page.waitForFunction(() => window.cancelledToken === "fixture");
+  await page.evaluate(() => {
+    window.cancelledToken = "";
+  });
   await page.getByLabel("Amount in MFC").fill("1.2");
   await walletButton("Review transfer").click();
   await page

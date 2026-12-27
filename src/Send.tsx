@@ -136,6 +136,7 @@ export function Send({ address }: { address: string }) {
           : "Unable to verify this transfer. Check the latest status.",
       );
       if (confirm) {
+        setOpen(false);
         setReview(undefined);
         setReady(false);
         setRefresh((x) => x + 1);
@@ -235,13 +236,25 @@ export function Send({ address }: { address: string }) {
                       required
                       disabled={busy}
                       inputMode="decimal"
-                      maxLength={40}
                       autoComplete="off"
                       placeholder="0.00"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value.trim())}
                     />
                   </label>
+                  <div className="walletActions">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setAmount("0.000000000001")}
+                    >
+                      Smallest unit
+                    </button>
+                    <small>
+                      0.000000000001 MFC · New addresses need at least 0.001
+                      MFC.
+                    </small>
+                  </div>
                   <small>
                     Reviewing sends the addresses and amount to the Mainnet node
                     for a fee estimate. Development preview. Use test accounts
@@ -250,7 +263,7 @@ export function Send({ address }: { address: string }) {
                   <div className="walletActions">
                     <button
                       className="primary"
-                      disabled={busy || !amount || !to}
+                      disabled={!ready || offline || busy || !amount || !to}
                     >
                       {busy ? "Checking…" : "Review transfer"}
                     </button>
@@ -284,6 +297,11 @@ export function Send({ address }: { address: string }) {
                       </div>
                     ))}
                   </div>
+                  {BigInt(review.fee) > BigInt(review.amount) && (
+                    <strong role="alert">
+                      The estimated fee exceeds the amount you are sending.
+                    </strong>
+                  )}
                   <small>
                     Check both addresses and the amount in the Windows
                     confirmation dialog. A confirmed transfer cannot be

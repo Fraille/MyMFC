@@ -13,7 +13,7 @@ try {
 }
 ```
 
-The offline suite checks decimal precision, reserve boundaries, changed reviews, SCALE signing payload compatibility with Polkadot.js 16.4.4, an encrypted public test vector with a fictional checkpoint, and a fake submission adapter that loses its response. It checks restart handling, duplicate suppression, execution status, UI cancellation and confirmation. No live transaction is submitted.
+The offline suite checks decimal precision, reserve boundaries, changed reviews, SCALE signing payload compatibility with Polkadot.js 16.4.4, an encrypted public test vector with a fictional checkpoint, and a fake submission adapter that loses its response. It checks restart handling, duplicate suppression, execution status, UI cancellation and confirmation. The smallest-unit case checks the exact 12-decimal input, total debit, fee warning, edit and token revocation. The Rust tests also check the Windows confirmation text for a one-unit payment. No live transaction is submitted.
 
 An optional read-only check from src-tauri is `cargo test --locked transfer::tests::public_fee -- --ignored`. It uses a public test vector and a dummy signature. Review the [reference wallet](https://github.com/PavelMuntyan/mfcoin-wallet/blob/aff52624c058b253e8c34e99dd812a8e51903e27/src/background/chain.ts) and runtime layout before changing any network pin.
 
