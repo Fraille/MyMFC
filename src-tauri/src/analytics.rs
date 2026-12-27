@@ -235,6 +235,74 @@ mod tests {
     }
 
     #[test]
+    fn upgrade_030_preserves_history_and_preferences() {
+        use rusqlite::{Connection, OpenFlags};
+        let dir =
+            std::env::temp_dir().join(format!("mymfc-upgrade-{}-{}", std::process::id(), now()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("fixture.sqlite");
+        let mut config = Config {
+            cpu: true,
+            threads: 2,
+            ..Default::default()
+        };
+        config.smart.enabled = true;
+        config.week.enabled = true;
+        config.week.days[1] = Some(config.schedule.clone());
+        {
+            let mut db = Store::open(&path).unwrap();
+            db.save(&config).unwrap();
+            let id = db.start(&config, &[]).unwrap();
+            db.sample(id, Some(321), None, 0).unwrap();
+            db.found(id, now(), Some(321), Some(42)).unwrap();
+            db.end(id, 1, "Stopped").unwrap();
+            db.record("fixture", 52, "12345678901234567890", "2026")
+                .unwrap();
+            // Recreate the schema at 2490091 before reopening with 0.4.0.
+            db.0.execute_batch("DROP TABLE energy; DROP INDEX blocks_session_time;")
+                .unwrap();
+        }
+        for _ in 0..2 {
+            let writer = Store::open(&path).unwrap();
+            assert!(writer.config().unwrap() == config);
+            assert_eq!(
+                writer.rewards("fixture").unwrap()["total"],
+                "12345678901234567890"
+            );
+            let reader = Store(
+                Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap(),
+            );
+            let view = reader.dashboard("30d").unwrap();
+            assert_eq!(view["sessions"].as_array().unwrap().len(), 1);
+            assert_eq!(view["sessions"][0]["avg"], 321.);
+            assert_eq!(view["sessions"][0]["blocks"], 1);
+            assert!(view["sessions"][0]["seconds"].is_null());
+            assert_eq!(view["energy"], json!([]));
+        }
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn prunes_old_samples_and_power_together() {
+        let mut db = Store::open(Path::new(":memory:")).unwrap();
+        let id = db.start(&Config::default(), &[]).unwrap();
+        for rate in [100, 200, 300] {
+            db.sample_devices(id, Some(rate), &[], 0, &[], Some((30., 5.)))
+                .unwrap();
+        }
+        for table in ["samples", "energy"] {
+            db.0.execute(&format!("UPDATE {table} SET at=at-86400*(CASE hps WHEN 100 THEN 31 WHEN 200 THEN 29 ELSE 0 END)"),[]).unwrap();
+        }
+        db.prune().unwrap();
+        let rows = db.sessions_since(0).unwrap();
+        assert_eq!(rows[0]["count"], 2);
+        assert_eq!(rows[0]["avg"], 250.);
+        assert_eq!(rows[0]["seconds"], 10.);
+        assert_eq!(db.analytics("7d").unwrap()[0]["count"], 1);
+    }
+
+    #[test]
     fn writes_separate_csv_files_from_read_only_history() {
         use std::fs;
         let dir =

@@ -4,6 +4,10 @@
 
 Use the offline checks below. The synthetic EMI test covers package channel selection, truncated metadata, counter resets and long intervals. The SQLite test checks window boundaries, missing energy and component totals. The UI fixture uses 30 W CPU and 110 W GPU over 600 seconds. Expect 140 W and a rounded cost of 0.006 at 0.25 per kWh. Check missing readings in CPU mode and the probability view. Check the CPU fixture for 0.003 expected blocks and a 30-day CPU export request. SQLite fixtures check interrupted samples, boundary finds, filtering, missing values and repeated CSV creation in a temporary folder. The energy series tests check unequal durations, filters, missing intervals and unit conversion. Network fixtures exercise duplicate UTC timestamps, out-of-order readings, missing data and 7/30/90-day selectors. The UI suite checks chart switching, hover details and narrow layouts. These fixtures do not validate physical meters or live Explorer data.
 
+## Development checkpoints
+
+See [the 0.4.0 plan](DEV-040.md). Run `./scripts/verify-dev.ps1` on dev for the offline suite or add `-Package` to also build the isolated Windows binaries. The compatibility fixture removes the 0.4.0 schema additions from a temporary database before reopening it twice. It never opens the installed history.
+
 ## Commands
 
 From an x64 PowerShell session with Cargo on PATH, run the following.
