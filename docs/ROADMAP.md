@@ -1,5 +1,11 @@
 # Roadmap
 
+## 0.4.0 · Advanced Analytics
+
+Development closed after [offline acceptance](DEV-040.md) at 58df399. The Windows build and NSIS package passed offline checks. Hardware metering, installation and live Mainnet validation remain unverified. No release was published.
+
+## Original milestones
+
 | Phase | Current status | Remaining acceptance work |
 | --- | --- | --- |
 | 0. Environment and research | Windows tools and upstream manifests verified | Reproduce upstream binaries independently before wider distribution |

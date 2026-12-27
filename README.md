@@ -1,8 +1,8 @@
 # MyMFC for MFCoin 2.0
 
-Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.4.0 in development. The current local preview is 0.3.0. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.4.0. Windows preview build verified offline. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
 
-## Advanced Analytics (0.4.0 development)
+## Advanced Analytics (0.4.0)
 
 Open Mining → Analytics to compare CPU, GPU and Hybrid sessions over 1h, 6h, 24h, 7d or 30d. Performance weights averages by sample count. Energy estimates consumption and efficiency only during measured intervals. Enter a price per kWh in your currency to estimate costs. The price stays on this computer. A dash indicates missing data.
 
@@ -68,7 +68,7 @@ npm run tauri build
 
 ## Run an existing build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.3.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.4.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
 
