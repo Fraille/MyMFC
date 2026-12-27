@@ -1,4 +1,5 @@
 //! Local Mainnet seed custody. Only reviewed native transfers can request a signature.
+pub mod backup;
 use crate::{App, network};
 use anyhow::{Context, Result, ensure};
 use argon2::{Algorithm, Argon2, Params, Version};

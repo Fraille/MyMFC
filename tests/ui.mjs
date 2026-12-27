@@ -288,6 +288,34 @@ function fixtures(qr) {
           )
             throw "Wrong input";
           return;
+        case "export_backup":
+          if (
+            args.account !== address ||
+            args.password !== "new fixture password" ||
+            args.backupPassword !== "portable fixture password"
+          )
+            throw "Invalid export.";
+          return true;
+        case "choose_backup":
+          return "fake-file";
+        case "forget_backup":
+          return;
+        case "inspect_backup":
+          if (
+            args.token !== "fake-file" ||
+            args.password !== "portable fixture password"
+          )
+            throw "Wrong backup password or damaged file.";
+          return window.restoreAddress ?? address;
+        case "restore_backup":
+          if (
+            args.token !== "fake-file" ||
+            args.expected !== window.restoreAddress ||
+            args.password !== "portable fixture password" ||
+            args.localPassword !== "restored fixture password"
+          )
+            throw "Invalid import.";
+          return;
         case "check_local_account":
           if (args.password !== "fixture password")
             throw Error("Wrong password");
@@ -544,6 +572,51 @@ try {
   await walletButton("Save password").click();
   await page.getByText(/Password changed/).waitFor({ timeout: 3000 });
   await walletButton("Done").click();
+  await walletButton("Back up wallet").click();
+  await page
+    .getByLabel("Local password", { exact: true })
+    .fill("new fixture password");
+  await page
+    .getByLabel("New backup password")
+    .fill("portable fixture password");
+  await page.getByLabel("Repeat password").fill("wrong");
+  await walletButton("Save backup").click();
+  await page.getByText("Passwords do not match.").waitFor({ timeout: 3000 });
+  await page.getByLabel("Repeat password").fill("portable fixture password");
+  await walletButton("Save backup").click();
+  await page.getByText(/Backup saved and verified/).waitFor({ timeout: 3000 });
+  await walletButton("Done").click();
+  await walletButton("Restore from backup").click();
+  await walletButton("Choose file").click();
+  await page.getByLabel("Backup password").fill("incorrect fixture");
+  await walletButton("Verify backup").click();
+  await page.getByText(/Wrong backup password/).waitFor({ timeout: 3000 });
+  await walletButton("Choose file").click();
+  await page.getByLabel("Backup password").fill("portable fixture password");
+  await walletButton("Verify backup").click();
+  await page
+    .getByText(/Already stored on this computer/)
+    .waitFor({ timeout: 3000 });
+  assert.equal(await walletButton("Restore account").count(), 0);
+  await walletButton("Done").click();
+  await page.evaluate((a) => {
+    window.restoreAddress = a;
+  }, other);
+  await walletButton("Restore from backup").click();
+  await walletButton("Choose file").click();
+  await page.getByLabel("Backup password").fill("portable fixture password");
+  await walletButton("Verify backup").click();
+  await page.getByLabel("New local password").fill("restored fixture password");
+  await page.getByLabel("Repeat password").fill("restored fixture password");
+  await check("Restore backup");
+  await capture("RestoreBackup");
+  await walletButton("Restore account").click();
+  await page
+    .getByRole("heading", { name: "My wallet", exact: true })
+    .waitFor({ timeout: 4000 });
+  assert.equal(await page.getByLabel("Wallet address").inputValue(), other);
+  await page.getByLabel("Wallet address").selectOption({ index: 0 });
+  await go("Manage");
   await walletButton("Rename").click();
   await page.getByLabel("Wallet name").fill("Mining wallet");
   await walletButton("Save name").click();

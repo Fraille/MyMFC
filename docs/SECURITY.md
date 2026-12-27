@@ -1,5 +1,13 @@
 # Security and controls
 
+## Encrypted backup format v1
+
+The Rust backend opens the native Windows picker on a blocking thread. The WebView does not choose arbitrary paths or receive file contents. Export checks the selected account password, then encrypts the wallet entropy with a separate password. It creates a new file exclusively, flushes, reads back and verifies the derived address. A failed write may leave an incomplete file. Never rely on a copy that failed verification.
+
+The binary layout is the ASCII header `MyMFC:backup:mainnet:sr25519:v1` followed by one LF byte, a fresh 16-byte salt, a fresh 24-byte nonce and XChaCha20-Poly1305 ciphertext including the 16-byte tag. The complete header with LF is the associated data. Password bytes are UTF-8 without normalization. Key derivation uses the same fixed Argon2id parameters as the local vault. Entropy is 16, 20, 24, 28 or 32 bytes. File size reveals entropy length. The address is derived after authentication. File selection and filenames may be visible to Windows.
+
+The selection token references a bounded encrypted snapshot in memory for up to five minutes of use. The password field remains populated during preview for the final check. Cancel or leave the form to clear it. Restore consumes the token, authenticates again and checks the exact previewed address. The database transaction inserts a fresh local record and verifies it before commit. Duplicate accounts are rejected. Existing copies remain usable with their own backup passwords.
+
 ## Local password changes in 0.5.1
 
 The current password must unlock the selected record. An immediate SQLite transaction writes the same account entropy with a fresh salt, nonce and key, then verifies the replacement against the selected address before commit. Failure rolls back the replacement. This does not revoke the recovery phrase, wipe old file copies or change any previous backup. Wallet nicknames are local plaintext WebView preferences keyed by public addresses. Do not store private information in a nickname. Privacy mode hides the display only.

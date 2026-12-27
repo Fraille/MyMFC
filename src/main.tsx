@@ -495,8 +495,8 @@ function App() {
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
           <p>
-            0.5.1 · My wallet and Manage, wallet names, contextual controls and
-            local password changes.
+            0.5.1 · Encrypted backups, My wallet and Manage, wallet names,
+            contextual controls and local password changes.
           </p>
           <p>
             0.5.0 · Local and watch-only wallets, transfers, receive QR codes

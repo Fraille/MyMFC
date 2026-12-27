@@ -2,7 +2,7 @@
 
 ## 0.5.1 · Wallet Security & Trust
 
-In development. My wallet groups send, receive and activity. Manage groups address selection, local names, account creation, recovery and security. The side panel keeps mining controls within reach. Local password changes check the replacement before commit. Encrypted backup export, process isolation and independent review remain open.
+In development. My wallet groups send, receive and activity. Manage groups address selection, local names, account creation, recovery and security. The side panel keeps mining controls within reach. Local password changes check the replacement before commit. Encrypted single-account backup, address preview and restore are available. Process isolation and independent review remain open.
 
 ## 0.5.0 · Wallet
 

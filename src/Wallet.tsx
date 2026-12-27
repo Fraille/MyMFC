@@ -5,6 +5,7 @@ import { Copy, Plus, ArrowDownLeft, Check } from "lucide-react";
 import { Panel, Empty } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
+import { Backup } from "./Backup";
 import { Send } from "./Send";
 import { LocalAccount, type Action } from "./LocalAccount";
 
@@ -413,7 +414,7 @@ export function Wallet(props: Props) {
     }
   });
   const [local, setLocal] = useState<string[]>([]);
-  const [action, setAction] = useState<Action>();
+  const [action, setAction] = useState<Action | "Backup" | "Import">();
   const [stored, setStored] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const [draft, setDraft] = useState("");
@@ -488,23 +489,30 @@ export function Wallet(props: Props) {
     return (
       <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
     );
-  if (action && props.manage)
-    return (
-      <LocalAccount
-        action={action}
-        address={address ?? ""}
-        close={() => setAction(undefined)}
-        done={(a) => {
-          setLocal((prev) => [...new Set([...prev, a])]);
-          setSelected(a);
-          props.navigate(false);
-          setAction(undefined);
-          setAdding(false);
-          setDraft("");
-          setError("");
-        }}
+  if (action && props.manage) {
+    const handlers = {
+      close: () => setAction(undefined),
+      done: (a: string) => {
+        setLocal((prev) => [...new Set([...prev, a])]);
+        setSelected(a);
+        props.navigate(false);
+        setAction(undefined);
+        setAdding(false);
+        setDraft("");
+        setError("");
+      },
+    };
+    return action === "Backup" || action === "Import" ? (
+      <Backup
+        account={address ?? ""}
+        accounts={local}
+        restoring={action === "Import"}
+        {...handlers}
       />
+    ) : (
+      <LocalAccount action={action} address={address ?? ""} {...handlers} />
     );
+  }
   return (
     <>
       <section className="walletBar">
@@ -564,6 +572,9 @@ export function Wallet(props: Props) {
               <button onClick={() => setAction("Change")}>
                 Change password
               </button>
+              <button onClick={() => setAction("Backup")}>
+                Back up wallet
+              </button>
             </>
           }
         />
@@ -577,6 +588,9 @@ export function Wallet(props: Props) {
               </button>
               <button onClick={() => setAction("Restore")}>
                 Restore from phrase
+              </button>
+              <button onClick={() => setAction("Import")}>
+                Restore from backup
               </button>
               {address && (
                 <button

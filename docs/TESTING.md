@@ -1,5 +1,11 @@
 # Testing
 
+## Encrypted backup checks (0.5.1)
+
+The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It checks source authentication, distinct passwords, fresh encryption, exclusive file creation, readback, tamper rejection, token isolation and expiry, address mismatch, rollback on an invalid inserted record, duplicate protection and unlock after reopening. The source database is removed before restore. Edge fixtures cover export, mismatch, wrong backup password, duplicate preview and restore through mocked IPC.
+
+For manual Windows acceptance use an isolated empty test profile. Cancel both dialogs, save to a new path, try the same filename, check the backup against its original address and import on a separate empty profile. Confirm that mining payout is unchanged. Never delete a live account to test recovery.
+
 ## Wallet management (0.5.1)
 
 The offline Rust test password_change_is_atomic uses an isolated database and public fixture. It checks rejection of incorrect, repeated and short passwords, forces a corrupted replacement before readback, verifies rollback, and reopens the database after a successful change to check the old and new credentials. Edge tests exercise the Manage and My wallet screens, local nickname, password controls, sidebar switching, watch-only privacy, QR and transfers through mocked IPC. No real account is required.

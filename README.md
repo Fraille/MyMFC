@@ -6,7 +6,7 @@ Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), ve
 
 Open Wallet → My wallet to receive native MFC at an existing Mainnet address. The watch-only view starts with the configured payout address. Use Receive to show the QR code. In Wallet → Manage, choose Watch address to add a public mfcx address. Rename saves an optional local nickname in the app WebView storage. Check the full address before any payment. Wallet details can be switched to mining controls without closing the wallet. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
 
-Wallet → Manage → Change password requires the current password and a different new password of 12 to 256 characters. It re-encrypts only the selected local copy. The address and recovery phrase stay unchanged. Existing backups still require the old password.
+Wallet → Manage → Change password requires the current password and a different new password of 12 to 256 characters. It re-encrypts only the selected local copy. The address and recovery phrase stay unchanged. Each .mymfc backup keeps its own password.
 
 The wallet displays total, spendable and reserved balances and native MFC activity from the 30 latest Explorer entries. The selected address is sent to mf.life for public information. Privacy mode hides the wallet view. The QR code contains only the public address and is generated locally. Never enter secrets in the watch-address field.
 
@@ -15,6 +15,15 @@ The wallet displays total, spendable and reserved balances and native MFC activi
 Use only empty development accounts. Do not import a funded account or send funds to this preview. A [developer security review and Testnet 2 transfer](docs/WALLET-AUDIT.md) cover the backend. A user-confirmed desktop Mainnet transfer was also verified against a finalized block. Independent security review remains outstanding.
 
 Create account generates 12 English words locally. Write them down offline, confirm the complete phrase, check the address and choose a unique password. Restore from phrase accepts an English BIP39 phrase for a standard Sr25519 account without a derivation path or extra passphrase. Compare the displayed address with the original before saving. Verify password checks the encrypted copy and leaves the account locked. The local password is separate from the recovery phrase. Keep the phrase safe because the application cannot display it again. The native MFC transfer flow is experimental.
+
+### Encrypted backups
+
+1. In Wallet → Manage, select a local account and check the full address. Choose Back up wallet. Enter the current local password and a separate strong backup password twice. Select Save backup and use a new .mymfc filename in the Windows dialog.
+2. Wait for confirmation that the saved file was read back and verified. If saving fails, keep your previous copy and retry with a different filename. Store the file and password separately. Keep the recovery phrase offline as an independent fallback.
+3. To check the copy, choose Restore from backup → Choose file, enter its backup password and select Verify backup. Compare the full address with your records. You can cancel here. A duplicate account will not be replaced.
+4. To import on a new installation, choose a new local password different from the backup password and confirm Restore account. The address is looked up at mf.life after import. Mining payout settings are unchanged.
+
+Each file backs up one local Mainnet account. Names, watch lists, receipts, pending payment tracking and mining settings are excluded. Check Mainnet history before retrying any previous payment on another installation. Anyone with the file and backup password can spend the funds. Changing a local password cannot revoke a backup.
 
 ### Send MFC
 
