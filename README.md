@@ -6,7 +6,13 @@ Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), ve
 
 Open Accounts → Wallet to receive native MFC at an existing Mainnet address. The watch-only view starts with the configured payout address. Select Watch address to add another public mfcx address. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
 
-The wallet displays total, spendable and reserved balances and native MFC activity from the 30 latest Explorer entries. The selected address is sent to mf.life for public information. Privacy mode hides the wallet view. The QR code contains only the public address and is generated locally. Never enter private keys, passwords or recovery phrases. Key creation, secret import and outgoing transfers are not implemented in this milestone.
+The wallet displays total, spendable and reserved balances and native MFC activity from the 30 latest Explorer entries. The selected address is sent to mf.life for public information. Privacy mode hides the wallet view. The QR code contains only the public address and is generated locally. Never enter secrets in the watch-address field.
+
+### Local accounts (experimental)
+
+Use only empty development accounts. Do not import a funded account or send funds to this preview. No independent security audit or live transfer test has been performed.
+
+Create account generates 12 English words locally. Write them down offline, confirm the complete phrase, check the address and choose a unique password. Restore from phrase accepts an English BIP39 phrase for a standard Sr25519 account without a derivation path or extra passphrase. Compare the displayed address with the original before saving. Verify password checks the encrypted copy and leaves the account locked. The local password is separate from the recovery phrase. Keep the phrase safe because the application cannot display it again. There is no outgoing transfer or signing interface.
 
 Changing the selected account leaves mining settings unchanged. While idle, choose Use for mining and confirm to replace the payout address. This does not start mining. Remove only forgets an additional local watch entry.
 

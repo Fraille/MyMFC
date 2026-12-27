@@ -108,3 +108,44 @@
     grid-template-columns: 1fr;
   }
 }
+
+.localAccount {
+  display: grid;
+  gap: 18px;
+  max-width: 660px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.localAccount input,
+.localAccount code {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.localAccount ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+.localAccount li {
+  padding: 12px 8px;
+  background: #101112;
+  font:
+    14px "JetBrains Mono",
+    monospace;
+}
+.localAccount li small {
+  display: inline-block;
+  width: 26px;
+}
+.localAccount [role="alert"] {
+  color: #ff9696;
+}
+@container (max-width:480px) {
+  .localAccount ol {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

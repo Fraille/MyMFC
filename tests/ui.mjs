@@ -235,6 +235,20 @@ function fixtures(qr) {
             },
           };
         }
+        case "local_accounts":
+          return [];
+        case "new_phrase":
+          return "abandon ".repeat(11) + "about";
+        case "preview_phrase":
+          return address;
+        case "save_local_account":
+          if (args.phrase !== "abandon ".repeat(11) + "about")
+            throw Error("Wrong backup");
+          return args.expected;
+        case "check_local_account":
+          if (args.password !== "fixture password")
+            throw Error("Wrong password");
+          return;
         case "watch_accounts":
           if (args.action === "add") watched = [args.address];
           if (args.action === "remove") watched = [];
@@ -449,6 +463,34 @@ try {
     .locator(".walletInfo code")
     .filter({ hasText: /mfcx1qr0/ })
     .waitFor({ timeout: 3000 });
+  const walletButton = (name) =>
+    page.getByRole("button", { name, exact: true });
+  await walletButton("Create account").click();
+  await walletButton("Generate 12 words").click();
+  await page.locator(".localAccount li").last().waitFor({ timeout: 4000 });
+  assert.equal(await page.locator(".localAccount li").count(), 12);
+  await walletButton("I wrote them down").click();
+  assert.equal(await page.locator(".localAccount li").count(), 0);
+  const recovery = "abandon ".repeat(11) + "about";
+  await page.getByLabel("Re-enter all 12 words").fill(recovery);
+  await page.getByLabel("New local password").fill("fixture password");
+  await page.getByLabel("Repeat password").fill("wrong");
+  await walletButton("Encrypt and save").click();
+  await page.getByText("Passwords do not match.").waitFor({ timeout: 3000 });
+  await page.getByLabel("Repeat password").fill("fixture password");
+  await walletButton("Encrypt and save").click();
+  await walletButton("Verify password").click();
+  await page.getByLabel("Local password").fill("fixture password");
+  await walletButton("Check password").click();
+  await walletButton("Done").click();
+  await walletButton("Restore from phrase").click();
+  await page.getByLabel("English recovery phrase").fill(recovery);
+  await walletButton("Preview address").click();
+  await page.getByLabel("New local password").waitFor({ timeout: 3000 });
+  await walletButton("Cancel").click();
+  await walletButton("Create account").click();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await walletButton("Create account").waitFor({ timeout: 3000 });
   await go("Analytics");
   await page.getByText("Average by mode").waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Energy", exact: true }).click();

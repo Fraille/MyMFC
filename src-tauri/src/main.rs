@@ -8,6 +8,7 @@ mod recovery;
 mod schedule;
 mod smart;
 mod storage;
+mod vault;
 mod wallet;
 use anyhow::{Result, ensure};
 use mining::{Live, Phase};
@@ -564,6 +565,11 @@ fn main() {
             configuration,
             integrity,
             save,
+            vault::local_accounts,
+            vault::new_phrase,
+            vault::preview_phrase,
+            vault::save_local_account,
+            vault::check_local_account,
             wallet::watch_accounts,
             wallet::receive_qr,
             wallet::wallet_activity,

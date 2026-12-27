@@ -1,5 +1,13 @@
 # Security and controls
 
+## Local accounts in 0.5.0
+
+The dedicated local-account form and Rust IPC temporarily handle plaintext phrases and passwords. The WebView, OS and local machine must be trusted. JavaScript strings, IPC buffers, crash dumps, clipboard contents and process memory cannot be guaranteed to be erased. No export, signing or transfer command is exposed. No decrypted session is retained by the application. Do not use funded accounts during development.
+
+The separate wallet-v1.sqlite file stores the public address, format version, 16-byte random salt, 24-byte random nonce and authenticated ciphertext of the BIP39 entropy. Argon2id v19 uses 64 MiB, three iterations and one lane to derive a 32-byte encryption key. XChaCha20-Poly1305 authenticates the wallet format, network, account type and address. The password check decrypts locally and re-derives the address. Duplicate addresses cannot replace existing records. The password does not protect an exposed recovery phrase. Keep the offline recovery phrase independent of the PC.
+
+## Mining and watch list
+
 Mining is opt-in for each session. No automatic restart after app relaunch. Only an explicit Restart request queues another session. One instance owns the SQLite file. Closing normally exits unless the user explicitly selects tray mode.
 
 The setup script verifies the upstream ZIP and three pinned files. The supervisor rechecks SHA-256 before execution and retains read locks on the files. The upstream binaries and local build are unsigned. Checksums prove equality with the pinned files and cannot establish that upstream code or the release account is trustworthy. Do not run in a directory writable by other users. Local administrators and malware acting as the current user are outside this protection model.
@@ -8,7 +16,7 @@ Worker command arguments are built as arrays in Rust. No arbitrary execution plu
 
 A Windows job attaches suspended workers before execution. Emergency stop uses job termination. Closing the final handle kills remaining workers, including on app crashes. Normal Stop closes all load gates, stops all CUDA helpers and attempts a console interrupt for the node, with forced termination as a fallback. Abrupt shutdown can require node database recovery. Restart never runs concurrently with the previous session.
 
-The watch-only wallet stores public addresses in SQLite. Adding one does not establish ownership. Never supply seeds or private keys. The Wallet tab queries the selected address through the fixed Explorer route. Removing it from the list does not erase previous payout records or clear process memory. Privacy mode hides the view and cannot revoke prior network requests. The node generates its own libp2p network identity on first use. Its private file remains in node-data. Key generation output is discarded. Console lines are truncated and screened, but may include public peer IDs, paths and network details. Do not share logs indiscriminately.
+The watch-only wallet stores public addresses in SQLite. Adding one does not establish ownership. Never supply a seed to the watch list. The experimental local account flow is for empty test accounts only. The Wallet tab queries the selected address through the fixed Explorer route. Removing it from the list does not erase previous payout records or clear process memory. Privacy mode hides the view and cannot revoke prior network requests. The node generates its own libp2p network identity on first use. Its private file remains in node-data. Key generation output is discarded. Console lines are truncated and screened, but may include public peer IDs, paths and network details. Do not share logs indiscriminately.
 
 Only a GPU with an available temperature reading may run. A missing reading or a reading at or above the configured threshold requests emergency stop. A stale monitor or lost CUDA output also fails the session. The 82 °C default is a conservative application choice, not a vendor rating. Polling cannot guarantee prevention of hardware damage. No clock, fan, voltage, driver or power-limit changes are made.
 

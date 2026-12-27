@@ -1,5 +1,9 @@
 # Testing
 
+## Local account checks
+
+Use public test vectors only. The Sr25519 address vector uses the public BIP39 all-zero 128-bit entropy example. Its reference address was produced with @polkadot/keyring and @polkadot/util-crypto 13.5.5 and the official [MFCoin address encoder](https://github.com/PavelMuntyan/mfcoin-wallet/blob/aff52624c058b253e8c34e99dd812a8e51903e27/src/lib/mfc-address.js). The Rust suite checks invalid phrases, duplicate insertion, database reopen, wrong password and modified ciphertext. The browser fixture exercises creation, full phrase confirmation, password mismatch, password verification, restore preview and focus loss. Never save a screenshot of real recovery words.
+
 ## Watch-only wallet checks
 
 Run the dev script with synthetic data. The Rust suite checks invalid addresses, duplicate watch entries, removal, payout isolation, account identity, balance overflow and event direction. tests/wallet-qr.txt is the QR matrix for the public address vector in network.rs. Never send funds to a fixture address. The UI suite checks privacy, a disabled payout change during mining and an explicit confirmation while idle. No hardware, live account or transaction is required.

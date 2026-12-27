@@ -4,6 +4,7 @@ import { Copy, Plus, QrCode, Check } from "lucide-react";
 import { Panel, Empty } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
+import { LocalAccount, type Action } from "./LocalAccount";
 
 type Activity = {
   address: string;
@@ -68,12 +69,16 @@ function Receive({ address }: { address: string }) {
 }
 
 function Details({
+  local,
   address,
   active,
   payout,
   setPayout,
   remove,
-}: { address: string; remove: () => Promise<void> } & Omit<Props, "privacy">) {
+}: { local: boolean; address: string; remove: () => Promise<void> } & Omit<
+  Props,
+  "privacy"
+>) {
   const [confirmation, setConfirmation] = useState<"payout" | "remove" | null>(
     null,
   );
@@ -127,7 +132,13 @@ function Details({
       <Panel
         title="Receive MFC"
         action={
-          <small>{current ? "Mining payout address" : "Watch only"}</small>
+          <small>
+            {current
+              ? "Mining payout address"
+              : local
+                ? "Local account"
+                : "Watch only"}
+          </small>
         }
       >
         <div className="walletReceive">
@@ -151,13 +162,15 @@ function Details({
                   >
                     Use for mining
                   </button>
-                  <button
-                    className="link"
-                    disabled={busy}
-                    onClick={() => setConfirmation("remove")}
-                  >
-                    Remove
-                  </button>
+                  {!local && (
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={() => setConfirmation("remove")}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -167,7 +180,10 @@ function Details({
             )}
             <small>
               Receive native MFC on Mainnet only. Verify that you control this
-              address. Keys stay in your external wallet.
+              address.{" "}
+              {local
+                ? "Your local account is encrypted."
+                : "Keys stay in your external wallet."}
             </small>
           </div>
         </div>
@@ -268,16 +284,29 @@ function Details({
   );
 }
 export function Wallet(props: Props) {
+  const [local, setLocal] = useState<string[]>([]);
+  const [action, setAction] = useState<Action>();
   const [stored, setStored] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const [draft, setDraft] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const all = [...new Set([props.payout, ...stored].filter(Boolean))];
+  const all = [...new Set([props.payout, ...local, ...stored].filter(Boolean))];
   const address = all.includes(selected) ? selected : all[0];
+  const owned = local.includes(address);
+  useEffect(() => {
+    if (props.privacy) setAction(undefined);
+  }, [props.privacy]);
   useEffect(() => {
     let current = true;
+    invoke<string[]>("local_accounts")
+      .then((a) => {
+        if (current) setLocal(a);
+      })
+      .catch(() => {
+        if (current) setError("Local accounts unavailable.");
+      });
     invoke<string[]>("watch_accounts", { action: "list", address: "" })
       .then((a) => {
         if (current) setStored(a);
@@ -315,12 +344,31 @@ export function Wallet(props: Props) {
     return (
       <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
     );
+  if (action)
+    return (
+      <LocalAccount
+        action={action}
+        address={address ?? ""}
+        close={() => setAction(undefined)}
+        done={(a) => {
+          setLocal((prev) => [...new Set([...prev, a])]);
+          setSelected(a);
+          setAction(undefined);
+          setAdding(false);
+          setDraft("");
+          setError("");
+        }}
+      />
+    );
   return (
     <>
       <section className="walletBar">
         <div className="walletActions">
           <QrCode size={16} />
-          <small>Mainnet · Watch only</small>
+          <small>
+            Mainnet ·{" "}
+            {owned ? "Local · Locked" : address ? "Watch only" : "No account"}
+          </small>
         </div>
         <div className="walletActions">
           {address && (
@@ -335,7 +383,11 @@ export function Wallet(props: Props) {
             >
               {all.map((a) => (
                 <option key={a} value={a}>
-                  {a === props.payout ? "Payout · " : ""}
+                  {a === props.payout
+                    ? "Payout · "
+                    : local.includes(a)
+                      ? "Local · "
+                      : ""}
                   {short(a)}
                 </option>
               ))}
@@ -360,6 +412,15 @@ export function Wallet(props: Props) {
             </button>
           )}
         </div>
+      </section>
+      <section className="walletActions">
+        <button onClick={() => setAction("Create")}>Create account</button>
+        <button onClick={() => setAction("Restore")}>
+          Restore from phrase
+        </button>
+        {owned && (
+          <button onClick={() => setAction("Verify")}>Verify password</button>
+        )}
       </section>
       {(adding || !address) && (
         <Panel title="Watch a Mainnet address">
@@ -399,6 +460,7 @@ export function Wallet(props: Props) {
       {error && <div role="alert">{error}</div>}
       {address && (
         <Details
+          local={owned}
           key={address}
           address={address}
           active={props.active}

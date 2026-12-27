@@ -1,0 +1,229 @@
+//! Local Mainnet seed custody. No signing, broadcast or decrypted export.
+use crate::{App, network};
+use anyhow::{Context, Result, ensure};
+use argon2::{Algorithm, Argon2, Params, Version};
+use bip39::{Language, Mnemonic};
+use chacha20poly1305::{
+    KeyInit, XChaCha20Poly1305, XNonce,
+    aead::{Aead, Payload},
+};
+use rand_core::{OsRng, RngCore};
+use rusqlite::{Connection, params};
+use schnorrkel::ExpansionMode;
+use std::{path::Path, sync::Mutex};
+use zeroize::Zeroizing;
+
+static BUSY: Mutex<()> = Mutex::new(());
+const INVALID: &str = "Check the English recovery phrase and its word order.";
+const FAILED: &str = "Could not verify the password and local account.";
+const STORAGE: &str = "Local account storage unavailable.";
+fn open(root: &Path) -> Result<Connection> {
+    let db = Connection::open(root.join("wallet-v1.sqlite"))?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS accounts(address TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, salt BLOB NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL);")?;
+    Ok(db)
+}
+fn random<const N: usize>() -> Result<[u8; N]> {
+    let mut bytes = [0u8; N];
+    OsRng
+        .try_fill_bytes(&mut bytes)
+        .map_err(|_| anyhow::anyhow!("Random source unavailable"))?;
+    Ok(bytes)
+}
+fn parse(phrase: &str) -> Result<Zeroizing<Vec<u8>>> {
+    ensure!(phrase.len() <= 512 && phrase.is_ascii(), "Invalid phrase");
+    let lower = Zeroizing::new(phrase.to_ascii_lowercase());
+    let words = Mnemonic::parse_in_normalized(Language::English, lower.trim())?;
+    ensure!(
+        matches!(words.word_count(), 12 | 15 | 18 | 21 | 24),
+        "Unsupported word count"
+    );
+    Ok(Zeroizing::new(words.to_entropy()))
+}
+fn address(entropy: &[u8]) -> Result<String> {
+    let mini = substrate_bip39::mini_secret_from_entropy(entropy, "")
+        .map_err(|_| anyhow::anyhow!("Invalid entropy"))?;
+    let public = mini.expand_to_public(ExpansionMode::Ed25519);
+    let mut data = [0u8; 33];
+    data[1..].copy_from_slice(&public.to_bytes());
+    let addr = bech32::encode::<bech32::Bech32m>(bech32::Hrp::parse("mfcx")?, &data)?;
+    network::account(&addr)?;
+    Ok(addr)
+}
+fn cipher(password: &str, salt: &[u8]) -> Result<XChaCha20Poly1305> {
+    ensure!(
+        (12..=256).contains(&password.chars().count())
+            && !password.trim().is_empty()
+            && salt.len() == 16,
+        "Invalid password or salt"
+    );
+    let params =
+        Params::new(65536, 3, 1, Some(32)).map_err(|_| anyhow::anyhow!("Invalid parameters"))?;
+    let mut key = Zeroizing::new([0u8; 32]);
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password.as_bytes(), salt, &mut *key)
+        .map_err(|_| anyhow::anyhow!("Key derivation failed"))?;
+    Ok(XChaCha20Poly1305::new((&*key).into()))
+}
+fn aad(addr: &str) -> String {
+    format!("MyMFC:mainnet:sr25519:v1:{addr}")
+}
+fn insert(db: &Connection, entropy: &[u8], expected: &str, password: &str) -> Result<()> {
+    ensure!(address(entropy)? == expected, "Address mismatch");
+    let salt = random::<16>()?;
+    let nonce = random::<24>()?;
+    let enc = cipher(password, &salt)?;
+    let ciphertext = enc.encrypt(
+        XNonce::from_slice(&nonce),
+        Payload {
+            msg: entropy,
+            aad: aad(expected).as_bytes(),
+        },
+    )?;
+    db.execute(
+        "INSERT INTO accounts VALUES(?1,1,?2,?3,?4)",
+        params![expected, salt.as_slice(), nonce.as_slice(), ciphertext],
+    )?;
+    Ok(())
+}
+fn verify(db: &Connection, addr: &str, password: &str) -> Result<()> {
+    network::account(addr)?;
+    let (salt, nonce, sealed): (Vec<u8>, Vec<u8>, Vec<u8>) = db.query_row(
+        "SELECT salt,nonce,sealed FROM accounts WHERE address=?1 AND version=1",
+        [addr],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    ensure!(
+        nonce.len() == 24 && (32..=48).contains(&sealed.len()),
+        "Invalid record"
+    );
+    let enc = cipher(password, &salt)?;
+    let secret = Zeroizing::new(enc.decrypt(
+        XNonce::from_slice(&nonce),
+        Payload {
+            msg: &sealed,
+            aad: aad(addr).as_bytes(),
+        },
+    )?);
+    ensure!(address(&secret)? == addr, "Invalid address");
+    Ok(())
+}
+fn list(db: &Connection) -> Result<Vec<String>> {
+    let mut q = db.prepare("SELECT address FROM accounts ORDER BY rowid")?;
+    let rows = q
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for addr in &rows {
+        network::account(addr)?;
+    }
+    Ok(rows)
+}
+#[tauri::command]
+pub fn local_accounts(rig: App) -> Result<Vec<String>, String> {
+    open(&rig.root)
+        .and_then(|db| list(&db))
+        .map_err(|_| STORAGE.into())
+}
+#[tauri::command]
+pub fn new_phrase() -> Result<String, String> {
+    let entropy = Zeroizing::new(random::<16>().map_err(|_| "Random source unavailable")?);
+    Mnemonic::from_entropy(&*entropy)
+        .map(|m| m.to_string())
+        .map_err(|_| "Could not create phrase".into())
+}
+#[tauri::command]
+pub async fn preview_phrase(phrase: String) -> Result<String, String> {
+    let phrase = Zeroizing::new(phrase);
+    tauri::async_runtime::spawn_blocking(move || {
+        let entropy = parse(&phrase)?;
+        address(&entropy)
+    })
+    .await
+    .map_err(|_| INVALID)?
+    .map_err(|_| INVALID.into())
+}
+#[tauri::command]
+pub async fn save_local_account(
+    rig: App<'_>,
+    phrase: String,
+    password: String,
+    expected: String,
+) -> Result<String, String> {
+    let root = rig.root.clone();
+    let phrase = Zeroizing::new(phrase);
+    let password = Zeroizing::new(password);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = BUSY
+            .try_lock()
+            .map_err(|_| "Another wallet operation is in progress.")?;
+        let entropy = parse(&phrase).map_err(|_| INVALID)?;
+        if address(&entropy).map_err(|_| INVALID)? != expected {
+            return Err("Recovery phrase does not match the preview.");
+        }
+        let db = open(&root).map_err(|_| STORAGE)?;
+        if list(&db).map_err(|_| STORAGE)?.contains(&expected) {
+            return Err("This local account already exists. Its password was not changed.");
+        }
+        insert(&db, &entropy, &expected, &password)
+            .map_err(|_| "Could not encrypt or store the account.")?;
+        Ok(expected)
+    })
+    .await
+    .map_err(|_| STORAGE)?
+    .map_err(String::from)
+}
+#[tauri::command]
+pub async fn check_local_account(
+    rig: App<'_>,
+    address: String,
+    password: String,
+) -> Result<(), String> {
+    let root = rig.root.clone();
+    let password = Zeroizing::new(password);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = BUSY.try_lock().ok().context("Busy")?;
+        verify(&open(&root)?, &address, &password)
+    })
+    .await
+    .map_err(|_| FAILED)?
+    .map_err(|_| FAILED.into())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const PUBLIC_VECTOR: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    const EXPECTED: &str = "mfcx1qpnfxw737dc8pmu8h5ge3tea4n8tp9fr07qr70fjk9e7ddp9a4uhy7av9w2";
+    #[test]
+    fn official_client_vector() {
+        assert_eq!(address(&parse(PUBLIC_VECTOR).unwrap()).unwrap(), EXPECTED);
+        assert!(parse(&PUBLIC_VECTOR.replace("about", "abandon")).is_err());
+        assert!(parse("not a seed").is_err());
+        assert!(cipher("short", &[0; 16]).is_err());
+    }
+    #[test]
+    fn encrypted_roundtrip() {
+        let root = std::env::temp_dir().join(format!(
+            "mymfc-vault-test-{}",
+            hex::encode(random::<12>().unwrap())
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let password = "temporary test only";
+        let entropy = parse(PUBLIC_VECTOR).unwrap();
+        {
+            let db = open(&root).unwrap();
+            assert!(insert(&db, &entropy, "invalid", password).is_err());
+            insert(&db, &entropy, EXPECTED, password).unwrap();
+            assert!(insert(&db, &entropy, EXPECTED, "a different password").is_err());
+        }
+        {
+            let db = open(&root).unwrap();
+            assert_eq!(list(&db).unwrap(), [EXPECTED]);
+            verify(&db, EXPECTED, password).unwrap();
+            assert!(verify(&db, EXPECTED, "incorrect test password").is_err());
+            db.execute("UPDATE accounts SET sealed=zeroblob(length(sealed))", [])
+                .unwrap();
+            assert!(verify(&db, EXPECTED, password).is_err());
+        }
+        std::fs::remove_file(root.join("wallet-v1.sqlite")).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+}
