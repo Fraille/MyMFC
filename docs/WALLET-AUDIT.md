@@ -33,4 +33,10 @@ The Explorer initially returned HTTP 404. Status reconciliation retried the look
 - npm audit reported zero known vulnerabilities. Updated bundled SQLite through rusqlite 0.41.0 and libsqlite3-sys 0.39.1 for [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459.html).
 - cargo-audit 0.23.0 still reports [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) on curve25519-dalek 4.1.4 through schnorrkel 0.11.5. The locked crate gates the AVX-512 path on nightly in src/backend/mod.rs. The checked compiler was stable rustc 1.101.0. Keep stable builds and review again when updating the signing stack. No advisory was suppressed.
 - A compromised OS or WebView can expose entered secrets. IPC strings and clipboard data cannot be reliably wiped. Public receipts and addresses are readable locally. A malicious local writer can disrupt status tracking. Network results rely on the RPC and Explorer operated by the same provider. A fee estimate is not a hard cap.
-- Edge tests use mocked IPC. Exercise the real Windows approval prompt with an isolated test build before considering production use. No Mainnet transfer, third-party audit, installer verification or host compromise testing was performed.
+- Edge tests use mocked IPC. The initial review did not include a Mainnet transfer, third-party audit, installer verification or host compromise testing.
+
+## Follow-up Windows desktop check
+
+The owner reported completing a Mainnet transfer in the Windows 0.5.0 preview built from the code in 25c92da. Read-only verification matched the hash of the encoded extrinsic in a finalized RPC block to the Explorer block hash, index, execution result and transfer event. The recipient and amount matched the receipt. The quoted and paid fees matched the withdrawal event. The local receipt was finalized with no pending flag. No second submission was needed.
+
+This check verifies a successful payment. The native dialog interaction was performed privately by the owner. Its visual layout and default rejection behavior were not independently observed. Recheck cancellation and expiry with isolated fixtures. Keep personal transaction identifiers out of the repository.

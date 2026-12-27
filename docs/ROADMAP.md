@@ -2,7 +2,7 @@
 
 ## 0.5.0 · Wallet
 
-In progress. The watch-only milestone covers existing public Mainnet accounts, local receive QR codes, balances, recent native balance events and explicit payout selection. The local preview supports Sr25519 creation, full recovery phrase confirmation, encrypted storage and recovery. One public test vector matches the [official wallet](https://mf.life/wallet/) implementation. The native transfer preview includes runtime fee estimates, explicit confirmation, local signing, one submission attempt and persisted finality tracking. A [Testnet 2 backend transfer](WALLET-AUDIT.md) finalized using temporary accounts. Independent review and integrated desktop confirmation testing remain outstanding. No owner keys or real funds are used in tests.
+In progress. The watch-only milestone covers existing public Mainnet accounts, local receive QR codes, balances, recent native balance events and explicit payout selection. The local preview supports Sr25519 creation, full recovery phrase confirmation, encrypted storage and recovery. One public test vector matches the [official wallet](https://mf.life/wallet/) implementation. The native transfer preview includes runtime fee estimates, explicit confirmation, local signing, one submission attempt and persisted finality tracking. A [Testnet 2 backend transfer](WALLET-AUDIT.md) finalized using temporary accounts. A user-confirmed Windows desktop Mainnet transfer was verified against the chain and the local receipt. Automated tests do not use owner keys or real funds. Independent review remains outstanding.
 
 ## 0.4.0 · Advanced Analytics
 
