@@ -1,6 +1,20 @@
 # MyMFC for MFCoin 2.0
 
-Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.3.0. Personal preview. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.4.0 in development. The current local preview is 0.3.0. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
+
+## Advanced Analytics (0.4.0 development)
+
+Open Mining → Analytics to compare CPU, GPU and Hybrid sessions over 1h, 6h, 24h, 7d or 30d. Performance weights averages by sample count. Energy estimates consumption and efficiency only during measured intervals. Enter a price per kWh in your currency to estimate costs. The price stays on this computer. A dash indicates missing data.
+
+Energy covers the Intel CPU package via Windows EMI and selected GPUs. Other components and power supply losses are excluded. Older sessions lack paired readings. Probability uses the selected average rate and current network conditions to estimate the chance of at least one block during continuous mining. It cannot predict payouts.
+
+In Energy, switch the chart between average power (W), measured energy per interval (Wh) and mining efficiency (MH/J). Hover to see the interval start in local time, the result and the number of measured seconds. A partial interval may have fewer Wh simply because it was measured for less time. Empty intervals break the line. These charts require 0.4.0 energy readings.
+
+Difficulty shows Mainnet history for 7, 30 or 90 days using the same Explorer data as Network. It works without local sessions. The chart shows eight-hour readings and the table compares recent intervals. The change at the top compares the first and last available readings. Local mode filters do not apply to network history.
+
+Mining luck compares observed local finds with estimated blocks at today's network rate and block interval. It uses consecutive positive readings up to 15 seconds apart. Gaps and finds outside measured intervals are excluded. The ratio can fluctuate sharply in short runs. The estimate does not reconstruct historical network difficulty.
+
+Choose Export CSV beside Session comparison to save a fresh snapshot of the selected mode and period in Downloads. Each session has one row. Start times are Unix seconds, work is measured in estimated hashes and component energy in joules. Empty fields mean unavailable measurements. Files exclude addresses, device names and the local tariff.
 
 ## Weekly GPU schedule
 

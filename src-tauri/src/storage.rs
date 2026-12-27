@@ -29,7 +29,9 @@ impl Store {
         // Keep the original settings JSON readable by the UI preview.
         c.execute_batch("CREATE TABLE IF NOT EXISTS mining_preferences(id INTEGER PRIMARY KEY CHECK(id=1),cpu INTEGER NOT NULL,threads INTEGER NOT NULL,schedule TEXT NOT NULL);")?;
         c.execute_batch(
-            "CREATE TABLE IF NOT EXISTS device_settings(id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);
+            "CREATE TABLE IF NOT EXISTS energy(session INTEGER REFERENCES sessions(id) ON DELETE CASCADE,at INTEGER NOT NULL,seconds REAL NOT NULL,cpu REAL NOT NULL,gpu REAL NOT NULL,hps INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS energy_at ON energy(at);
+ CREATE TABLE IF NOT EXISTS device_settings(id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS worker_stats(session INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,device TEXT NOT NULL,label TEXT NOT NULL,total INTEGER NOT NULL,n INTEGER NOT NULL,peak INTEGER,PRIMARY KEY(session,device));
             CREATE TABLE IF NOT EXISTS weekly_schedule(id INTEGER PRIMARY KEY CHECK(id=1),settings TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS smart_policy(id INTEGER PRIMARY KEY CHECK(id=1),settings TEXT NOT NULL);
@@ -38,6 +40,7 @@ impl Store {
             at INTEGER NOT NULL, hps INTEGER, height INTEGER);
             CREATE INDEX IF NOT EXISTS local_blocks_at ON local_blocks(at);
             CREATE INDEX IF NOT EXISTS blocks_session ON local_blocks(session);
+            CREATE INDEX IF NOT EXISTS blocks_session_time ON local_blocks(session,at);
             CREATE TRIGGER IF NOT EXISTS checkpoint_block AFTER INSERT ON local_blocks
             BEGIN
               UPDATE sessions SET updated=max(updated,NEW.at),
@@ -55,7 +58,9 @@ impl Store {
             [now() - 365 * 86400],
         )?;
         self.0
-            .execute("DELETE FROM samples WHERE at < ?1", [now() - 7 * 86400])?;
+            .execute("DELETE FROM samples WHERE at < ?1", [now() - 30 * 86400])?;
+        self.0
+            .execute("DELETE FROM energy WHERE at<?1", [now() - 30 * 86400])?;
         self.0.execute(
             "DELETE FROM sessions WHERE started < ?1 AND outcome!='Active'",
             [now() - 365 * 86400],
@@ -176,6 +181,7 @@ impl Store {
             g.map_or(&[][..], std::slice::from_ref),
             blocks,
             &[],
+            None,
         )
     }
     pub fn sample_devices(
@@ -185,6 +191,7 @@ impl Store {
         cards: &[Gpu],
         blocks: u32,
         workers: &[crate::mining::Reading],
+        energy: Option<(f64, f64)>,
     ) -> Result<()> {
         let temp = cards.iter().filter_map(|g| g.temp).max();
         let watts = if cards.is_empty() {
@@ -194,6 +201,14 @@ impl Store {
         };
         let hps = hps.map(i64::try_from).transpose()?;
         let t = self.0.transaction()?;
+        if let (Some((cpu, seconds)), Some(rate), Some(gpu)) =
+            (energy, hps, if cards.is_empty() { Some(0.) } else { watts })
+        {
+            t.execute(
+                "INSERT INTO energy VALUES(?1,?2,?3,?4,?5,?6)",
+                params![id, now(), seconds, cpu, gpu, rate],
+            )?;
+        }
         for w in workers {
             let card = cards.iter().find(|g| g.uuid == w.id);
             let label =

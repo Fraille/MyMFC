@@ -617,7 +617,9 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
     let mut remote = None;
     let mut last_check = Instant::now() - Duration::from_secs(60);
     let mut last_good = Instant::now();
+    let mut meter = crate::energy::Meter::new();
     let mut sampled = None::<Instant>;
+    let mut was_mining = false;
     let mut watchdog = Watchdog::default();
     let mut controllers: Vec<_> = config
         .gpu_ids()
@@ -741,10 +743,16 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
                 due.then(|| (l.rate, l.blocks, l.workers.clone()))
             };
             if let Some((rate, blocks, workers)) = sample {
-                rig.store
-                    .lock()
-                    .unwrap()
-                    .sample_devices(id, rate, &cards, blocks, &workers)?;
+                let energy = meter.sample().filter(|_| was_mining);
+                was_mining = rate.is_some_and(|v| v > 0);
+                rig.store.lock().unwrap().sample_devices(
+                    id,
+                    rate,
+                    &cards,
+                    blocks,
+                    &workers,
+                    energy.filter(|_| was_mining),
+                )?;
                 sampled = Some(Instant::now());
             }
             for _ in 0..10 {

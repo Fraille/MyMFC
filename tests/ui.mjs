@@ -233,6 +233,43 @@ function fixtures() {
             },
           };
         }
+        case "export_analytics":
+          window.csvArgs = args;
+          return "MyMFC-test.csv";
+        case "local_analytics":
+          return {
+            step: 600,
+            energy: Array.from({ length: 24 }, (_, i) => ({
+              at: now - (24 - i) * 600,
+              mode: "Hybrid",
+              seconds: 25,
+              cpu: 750,
+              gpu: 2750 + 250 * Math.sin((i * Math.PI) / 4),
+              hashes: 76000000000,
+            })),
+            sessions: [
+              "CPU · 1 threads + GPU 0",
+              "GPU 0",
+              "CPU · 1 threads",
+            ].map((device, i) => ({
+              device,
+              start: now - 3600 * (i + 1),
+              count: 100,
+              min: [2900, 2800, 13][i] * 1e6,
+              avg: [3040, 2929, 15][i] * 1e6,
+              max: [3200, 3150, 17][i] * 1e6,
+              peak: i === 2 ? null : 58,
+              gpu: i === 2 ? null : 110,
+              active: 600,
+              work: [3040, 2929, 15][i] * 1e6 * 600,
+              covered: 0,
+              seconds: i === 0 ? 600 : null,
+              package: i === 0 ? 18000 : null,
+              graphics: i === 0 ? 66000 : null,
+              hashes: i === 0 ? 1824000000000 : null,
+              blocks: 0,
+            })),
+          };
         case "history":
           return ["Idle", "Error"].includes(window.phase)
             ? { ...history, rows: history.rows.slice(1) }
@@ -251,13 +288,21 @@ function fixtures() {
         case "public_data":
           return (
             network[args.topic] ??
-            points.slice(-21).map((p, i) => ({
-              ...p,
-              hashrate: Math.round(p.hashrate * 250),
-              at: new Date((now - (20 - i) * 8 * 3600) * 1000)
+            Array.from({ length: Number(args.topic) * 3 }, (_, i) => ({
+              hashrate: Math.round(points[i % points.length].hashrate * 250),
+              at: new Date(
+                (now - (Number(args.topic) * 3 - 1 - i) * 8 * 3600) * 1000,
+              )
                 .toISOString()
                 .slice(0, 16),
-              difficulty: String(3026889907993 + i * 220000000),
+              difficulty: String(
+                Math.round(
+                  3026889907993 +
+                    i * 220000000 +
+                    Math.sin(i * 0.13) * 3e10 +
+                    Math.sin(i * 0.71) * 7e9,
+                ),
+              ),
             }))
           );
         default:
@@ -349,10 +394,80 @@ try {
     await check(title);
     await page.getByTitle(title).click();
   }
+  await go("Analytics");
+  await page.getByText("Average by mode").waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Energy", exact: true }).click();
+  await page.getByText("140.0 W", { exact: true }).waitFor({ timeout: 3000 });
+  await page.getByLabel("Price per kWh in your currency").fill("0.25");
+  await page.getByText("0.006", { exact: true }).waitFor({ timeout: 3000 });
+  await page.getByLabel("Energy chart metric").waitFor({ timeout: 5000 });
+  await capture("Energy");
+  await page.getByLabel("Energy chart metric").selectOption("Energy");
+  await page.getByText("Energy per interval").waitFor({ timeout: 3000 });
+  await page.getByLabel("Energy chart metric").selectOption("Efficiency");
+  await page.getByText("Mining efficiency").waitFor({ timeout: 3000 });
+  await capture("Efficiency");
+  await check("Efficiency");
+  await page.locator(".trend .plot").hover();
+  await page
+    .locator(".recharts-tooltip-wrapper")
+    .getByText(/s measured/)
+    .first()
+    .waitFor({ timeout: 4000 });
+  await page.setViewportSize({ width: 800, height: 580 });
+  await page.waitForFunction(
+    () => {
+      const plot = document.querySelector(".trend .plot");
+      const svg = plot?.querySelector("svg");
+      return svg && svg.getBoundingClientRect().width <= plot.clientWidth + 1;
+    },
+    undefined,
+    { timeout: 4000 },
+  );
+  await page.locator(".trend .plot").hover();
+  await capture("Efficiency-narrow");
+  await check("Efficiency narrow");
+  await page.setViewportSize({ width: 1216, height: 814 });
+  await page.getByRole("button", { name: "Difficulty", exact: true }).click();
+  await page
+    .getByText("Network difficulty", { exact: true })
+    .waitFor({ timeout: 5000 });
+  await page.getByLabel("Difficulty period").selectOption("90");
+  await page.getByText("Recent intervals").waitFor({ timeout: 5000 });
+  await capture("Difficulty");
+  await check("Difficulty");
+  await page.setViewportSize({ width: 800, height: 580 });
+  await page.getByLabel("Difficulty period").selectOption("30");
+  await page.getByText("Recent intervals").waitFor({ timeout: 5000 });
+  await check("Difficulty narrow");
+  await page.setViewportSize({ width: 1216, height: 814 });
+  await page.getByRole("button", { name: "Energy", exact: true }).click();
+  await page.getByLabel("Mining mode filter").selectOption("CPU");
+  await page.getByText(/No paired energy/).waitFor({ timeout: 3000 });
+  await page.getByRole("button", { name: "Probability", exact: true }).click();
+  await page
+    .getByText("Chance of at least one block")
+    .waitFor({ timeout: 4000 });
+  await page.getByLabel("Time window").selectOption("30d");
+  await page.getByText("Mining luck").waitFor({ timeout: 3000 });
+  await page.getByText("0.003", { exact: true }).waitFor({ timeout: 3000 });
+  await check("probability");
+  await capture("Probability");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  await page.getByText(/Saved to Downloads/).waitFor({ timeout: 3000 });
+  assert.deepEqual(await page.evaluate(() => window.csvArgs), {
+    period: "30d",
+    filter: "CPU",
+  });
+  await check("export");
+  await page.getByLabel("Mining mode filter").selectOption("Hybrid");
+  assert.equal(await page.getByText(/Saved to Downloads/).count(), 0);
+  await go("Dashboard");
   const pages = [
     "Dashboard",
     "Mining setup",
     "Hardware",
+    "Analytics",
     "History",
     "Overview",
     "Miners",

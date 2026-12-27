@@ -8,6 +8,8 @@ import {
   ids,
   combined,
 } from "./Devices";
+import { Analytics } from "./Analytics";
+import { ChartNoAxesColumn } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
@@ -85,6 +87,7 @@ const pages = {
   Overview: LayoutDashboard,
   Mining: Pickaxe,
   Hardware: Cpu,
+  Analytics: ChartNoAxesColumn,
   History: HistoryIcon,
   Network,
   Miners: Users,
@@ -158,6 +161,7 @@ const labels: Record<Page, string> = {
   Overview: "Dashboard",
   Mining: "Mining setup",
   Hardware: "Hardware",
+  Analytics: "Analytics",
   History: "History",
   Network: "Overview",
   Miners: "Miners",
@@ -219,7 +223,7 @@ function App() {
     refresh,
     "race",
     "",
-    ["Network", "Miners", "Blocks"].includes(page),
+    ["Network", "Miners", "Blocks", "Analytics"].includes(page),
   );
   const supply = usePoll<Supply>(
     "public_data",
@@ -466,13 +470,17 @@ function App() {
           title="View changes"
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.3.0</span> DEV
+          <span>v0.4.0</span> DEV
         </button>
         <dialog ref={changes}>
           <header>
             <h2>MyMFC · Development build</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
+          <p>
+            0.4.0 · Local analytics, CPU package energy and probability
+            estimates.
+          </p>
           <p>
             0.3.0 · Hybrid, multi-GPU, weekly scheduling and Smart Mining.
             Choose a GPU profile in Mining setup to adapt load to PC use and
@@ -827,6 +835,9 @@ function App() {
             />
           )}
           {page === "Blocks" && <Latest blocks={latest?.value} open={open} />}
+          {page === "Analytics" && (
+            <Analytics race={race?.error ? undefined : r} />
+          )}
           {page === "History" && (
             <>
               <Sessions
@@ -1052,7 +1063,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.3.0{" "}
+                    MyMFC for MFCoin 2.0 · 0.4.0{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>

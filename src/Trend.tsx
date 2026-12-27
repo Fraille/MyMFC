@@ -12,6 +12,13 @@ import {
 } from "recharts";
 
 type Props = {
+  history?: {
+    title: string;
+    unit: string;
+    decimals: number;
+    hint: string;
+    data: { t: number; value: number | null; seconds?: number }[];
+  };
   local?: boolean;
   points?: Point[];
   difficulty?: boolean;
@@ -30,6 +37,7 @@ const number = Intl.NumberFormat("en-US", {
 });
 export default memo(function Trend({
   local,
+  history,
   points,
   difficulty = false,
   action,
@@ -37,10 +45,18 @@ export default memo(function Trend({
   current,
   hours = 24,
 }: Props) {
-  const label = (n: number) => (difficulty ? number.format(n) : rate(n));
-  const data: { t: number; value: number | null }[] = [];
+  const label = (n: number) =>
+    history
+      ? difficulty
+        ? n.toLocaleString("en-US")
+        : n.toFixed(precision) + " " + history.unit
+      : difficulty
+        ? number.format(n)
+        : rate(n);
+  const data: { t: number; value: number | null; seconds?: number }[] =
+    history?.data ?? [];
   const since = Date.now() - hours * 3600000;
-  for (const p of points ?? []) {
+  for (const p of history ? [] : (points ?? [])) {
     const t = typeof p.at === "number" ? p.at * 1000 : Date.parse(p.at + "Z");
     if (local && t < since) continue;
     const prev = data.at(-1);
@@ -62,33 +78,50 @@ export default memo(function Trend({
       Math.ceil(-Math.log10((high - low || high || 1) / divisor / 5)),
     ),
   );
+  const precision = Math.max(
+    history?.decimals ?? 0,
+    Math.min(5, Math.ceil(-Math.log10((high - low || 1) / 5))),
+  );
   const axis = (n: number) =>
-    difficulty ? number.format(n) : (n / divisor).toFixed(digits) + " " + unit;
+    history
+      ? difficulty
+        ? Intl.NumberFormat("en-US", {
+            notation: "compact",
+            maximumSignificantDigits: 6,
+          }).format(n)
+        : n.toFixed(precision) + " " + history.unit
+      : difficulty
+        ? number.format(n)
+        : (n / divisor).toFixed(digits) + " " + unit;
   const isolated = data.some(
     (p, i) =>
       p.value != null &&
       data[i - 1]?.value == null &&
       data[i + 1]?.value == null,
   );
-  const reading = local
-    ? current != null
-      ? rate(current)
-      : undefined
-    : data.length
-      ? label(data.at(-1)!.value!)
-      : undefined;
+  const reading = history
+    ? undefined
+    : local
+      ? current != null
+        ? rate(current)
+        : undefined
+      : data.length
+        ? label(data.at(-1)!.value!)
+        : undefined;
   const [value, displayUnit] = reading?.split(" ") ?? [];
   return (
     <Panel
       cls="trend"
       title={
-        local
-          ? current == null
-            ? "Hashrate history"
-            : "Local hashrate"
-          : difficulty
-            ? "Difficulty"
-            : "Network hashrate"
+        history
+          ? history.title
+          : local
+            ? current == null
+              ? "Hashrate history"
+              : "Local hashrate"
+            : difficulty
+              ? "Difficulty"
+              : "Network hashrate"
       }
       action={action}
     >
@@ -124,7 +157,12 @@ export default memo(function Trend({
                 dataKey="t"
                 domain={["dataMin", "dataMax"]}
                 tickFormatter={(n) =>
-                  local ? clock(n / 1000).slice(0, 5) : date(n)
+                  local ||
+                  (history &&
+                    data.length &&
+                    data.at(-1)!.t - data[0].t < 86400000)
+                    ? clock(n / 1000).slice(0, 5)
+                    : date(n)
                 }
                 tickLine={false}
                 axisLine={false}
@@ -133,10 +171,14 @@ export default memo(function Trend({
                 dy={6}
               />
               <YAxis
-                domain={["auto", "auto"]}
+                domain={
+                  history && high === low && high > 0
+                    ? [low * 0.95, high * 1.05]
+                    : ["auto", "auto"]
+                }
                 tickCount={5}
                 tickFormatter={axis}
-                width={digits > 2 ? 102 : 88}
+                width={history ? 98 : digits > 2 ? 102 : 88}
                 axisLine={false}
                 tickLine={false}
                 tickMargin={10}
@@ -151,13 +193,17 @@ export default memo(function Trend({
                   borderRadius: 3,
                 }}
                 labelFormatter={(v) => new Date(Number(v)).toLocaleString()}
-                formatter={(n) => [
+                formatter={(n, _, item) => [
                   label(Number(n)),
-                  difficulty
-                    ? "Difficulty"
-                    : local
-                      ? "Minute average"
-                      : "Est. hashrate",
+                  history
+                    ? item.payload.seconds
+                      ? Math.round(item.payload.seconds) + " s measured"
+                      : "Difficulty"
+                    : difficulty
+                      ? "Difficulty"
+                      : local
+                        ? "Minute average"
+                        : "Est. hashrate",
                 ]}
               />
               <Line
@@ -197,6 +243,7 @@ export default memo(function Trend({
             (local ? "Collecting minute averages…" : "Loading analytics…")}
         </Empty>
       )}
+      {history && <small>{history.hint}</small>}
     </Panel>
   );
 });

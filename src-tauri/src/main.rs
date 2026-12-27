@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod analytics;
+mod energy;
 mod mining;
 mod network;
 mod platform;
@@ -282,6 +284,31 @@ async fn public_data(rig: App<'_>, topic: String) -> Result<Value, String> {
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
+async fn export_analytics(
+    app: tauri::AppHandle,
+    rig: App<'_>,
+    period: String,
+    filter: String,
+) -> Result<String, String> {
+    let path = rig.root.join("history.sqlite");
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || analytics::export(&path, &dir, &period, &filter))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn local_analytics(rig: App<'_>, topic: String) -> Result<Value, String> {
+    let path = rig.root.join("history.sqlite");
+    tauri::async_runtime::spawn_blocking(move || {
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| e.to_string())
+            .and_then(|conn| Store(conn).dashboard(&topic).map_err(|e| e.to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
 fn history(rig: App) -> Result<Value, String> {
     rig.store
         .lock()
@@ -536,6 +563,8 @@ fn main() {
             configuration,
             integrity,
             save,
+            local_analytics,
+            export_analytics,
             public_data,
             history,
             clear_logs,

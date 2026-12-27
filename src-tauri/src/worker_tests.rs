@@ -86,7 +86,7 @@ fn hybrid_rates_history_and_sync() {
     let devices = cards();
     let id = db.start(&c, &devices).unwrap();
     for _ in 0..2 {
-        db.sample_devices(id, live.rate, &devices, live.blocks, &live.workers)
+        db.sample_devices(id, live.rate, &devices, live.blocks, &live.workers, None)
             .unwrap();
     }
     let history = db.history().unwrap();
