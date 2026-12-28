@@ -44,14 +44,16 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPre
 !insertmacro MUI_PAGE_DIRECTORY
-!define MUI_COMPONENTSPAGE_TEXT_TOP "Choose what to install. You can add mining components later by running setup again."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Mining components are selected by default. Clear this option for a wallet-only installation."
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch MyMFC"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_FINISHPAGE_TEXT "MyMFC is ready. Open it from the Start menu. Review your wallet and mining settings before starting a session."
+!define MUI_FORCECLASSICCONTROLS
 !insertmacro MUI_PAGE_FINISH
+!undef MUI_FORCECLASSICCONTROLS
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "Remove MyMFC and its shortcuts? Your wallet, contacts, settings, mining components and node data will stay in $LOCALAPPDATA\${BUNDLEID}."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -156,7 +158,7 @@ FunctionEnd
   !insertmacro SetLnkAppUserModelId "${Link}"
 !macroend
 
-Section "MyMFC  ${VERSION}  and Start menu shortcut" Core
+Section "MyMFC" Core
   SectionIn RO
   ${If} $Existing == ""
     IfFileExists "$INSTDIR\${EXE}" conflict
@@ -232,11 +234,8 @@ Section "MyMFC  ${VERSION}  and Start menu shortcut" Core
   done:
 SectionEnd
 
-Section /o "Desktop shortcut" Desktop
-  !insertmacro Shortcut "$DESKTOP\${APP}.lnk"
-SectionEnd
-
-Section /o "Mining components  /  download" Mining
+Section "Mining components" Mining
+  IfSilent done
   InitPluginsDir
   File "/oname=$PLUGINSDIR\install-components.ps1" "{{tauri_dir}}\..\scripts\install-components.ps1"
   retry:
@@ -246,6 +245,10 @@ Section /o "Mining components  /  download" Mining
   MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Mining components could not be verified. Check your connection and PowerShell policy. Retry or cancel this download to keep MyMFC without mining." /SD IDCANCEL IDRETRY retry
   done:
 SectionEnd
+Section /o "Desktop shortcut" Desktop
+  !insertmacro Shortcut "$DESKTOP\${APP}.lnk"
+SectionEnd
+
 Section -Finish
   ${If} $LockHandle != ""
     System::Call 'kernel32::CloseHandle(p $LockHandle)'
@@ -256,7 +259,7 @@ Section -Finish
   ${EndIf}
 SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${Core} "Wallet, analytics and mining controls. WebView2 is installed if missing."
+  !insertmacro MUI_DESCRIPTION_TEXT ${Core} "Wallet, analytics, mining controls and Start menu shortcut."
   !insertmacro MUI_DESCRIPTION_TEXT ${Desktop} "Add a MyMFC shortcut to this desktop."
   !insertmacro MUI_DESCRIPTION_TEXT ${Mining} "Download and verify the unsigned MFC node, CUDA miner and chain specification. Requires internet. No mining starts."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END

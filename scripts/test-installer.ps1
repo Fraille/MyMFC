@@ -25,6 +25,9 @@ $source = $source.Replace('Section /o "Desktop shortcut"', 'Section "Desktop sho
 $restart = 'Exec ''"$INSTDIR\${EXE}"'''
 if (!$source.Contains($restart)) { throw 'Unexpected restart command' }
 $source = $source.Replace($restart, 'WriteINIStr "$INSTDIR\restart.ini" "Test" "Requested" "yes"')
+$mining = $source.IndexOf('Section "Mining components')
+if ($mining -lt 0 -or $mining -gt $source.IndexOf('Section "Desktop shortcut"')) { throw 'Component defaults or order changed' }
+$source = $source.Replace('Section "Mining components','Section /o "Mining components')
 if (!$source.Contains('Section /o "Mining components') -or $source.Contains('com.fraille.mymfc')) { throw 'Unsafe fixture' }
 New-Item -ItemType Directory -Path $root,$profileDir,"$root\desktop","$root\menu" | Out-Null
 Copy-Item -LiteralPath "$nsis\shell.nsh" -Destination $root

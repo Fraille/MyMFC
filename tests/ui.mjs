@@ -138,7 +138,7 @@ function fixtures(qr) {
           window.protectedView = args.enabled;
           return;
         case "check_updates":
-          return args.preview ? "v0.7.0-dev.3" : null;
+          return args.preview ? "v0.7.0-dev.4" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -943,7 +943,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.7.0-dev.3").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.7.0-dev.4").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page

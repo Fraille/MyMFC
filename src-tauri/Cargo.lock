@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "mymfc"
-version = "0.7.0-dev.2"
+version = "0.7.0-dev.3"
 dependencies = [
  "anyhow",
  "argon2",
