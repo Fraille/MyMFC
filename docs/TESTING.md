@@ -6,6 +6,10 @@ The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It 
 
 For manual Windows acceptance use an isolated empty test profile. Cancel both dialogs, save to a new path, try the same filename, check the backup against its original address and import on a separate empty profile. Confirm that mining payout is unchanged. Never delete a live account to test recovery.
 
+## Windows notifications (0.6.0)
+
+Offline Rust tests cover independent settings, SQLite persistence, masking, integer formatting, first observation, repeated polls, finality and loss of connectivity. Edge mocks cover all seven controls, persistence across navigation, privacy mode and Send test. To request a single native test toast with no account data, run `cargo test --locked notifications::tests::desktop_smoke -- --ignored --exact` from src-tauri. This registers the per-user MyMFC identity and checks Windows API acceptance. Check Notification Center separately for visibility.
+
 ## Contacts and MAX (0.6.0)
 
 Rust fixtures exercise contact validation, duplicate refusal, rename and removal, insufficient funds, fee changes and SCALE width boundaries. Edge fixtures cover search, direct Send, manual selection, MAX, recipient changes and removal confirmation. The optional read-only public_fee test uses a synthetic budget for MAX with public addresses and dummy signatures.

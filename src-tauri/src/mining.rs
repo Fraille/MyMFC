@@ -360,6 +360,7 @@ fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, source: LogSource, p
                         http: &rig.http,
                     },
                 );
+                rig.alerts.emit(crate::notifications::Event::Block(height));
                 let result = rig.store.lock().unwrap().found(source.id, at, rate, height);
                 if result.is_err() {
                     rig.live
@@ -559,7 +560,12 @@ fn node_command(
         .env("MFCOIN_MINING_GATE", gate);
     Ok(cmd)
 }
-fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
+fn run(
+    rig: &Arc<Rig>,
+    config: &Config,
+    id: i64,
+    link: &mut crate::notifications::Link,
+) -> Result<()> {
     let dir = rig.components();
     let _locks = platform::verify(&dir)?;
     let job = Arc::new(Job::new()?);
@@ -649,6 +655,9 @@ fn run(rig: &Arc<Rig>, config: &Config, id: i64) -> Result<()> {
                     Sync::default()
                 }
             };
+            if !rig.cancelled() && link.update(state.peers > 0, Instant::now()) {
+                rig.alerts.emit(crate::notifications::Event::Disconnected);
+            }
             if state.peers == 0 || state.syncing || state.height.saturating_add(6) < state.target {
                 if remote.take().is_some() {
                     last_check = Instant::now() - Duration::from_secs(30);
@@ -783,11 +792,25 @@ pub fn supervise(rig: &Arc<Rig>, config: Config) -> Result<()> {
             || rig.thermal.load(Ordering::Acquire)
             || rig.emergency.load(Ordering::Acquire)
     };
+    let mut link = crate::notifications::Link::default();
     let result = recovery::recover(
         cancelled,
         || {
             sensor(rig, &config)?;
-            run(rig, &config, id)
+            let result = run(rig, &config, id, &mut link);
+            if !cancelled()
+                && matches!(
+                    result
+                        .as_ref()
+                        .err()
+                        .and_then(|e| e.downcast_ref::<Fault>()),
+                    Some(Fault::NodeExit | Fault::Rpc)
+                )
+                && link.lost()
+            {
+                rig.alerts.emit(crate::notifications::Event::Disconnected);
+            }
+            result
         },
         |fault, attempt, delay| {
             let blocks = {

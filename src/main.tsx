@@ -9,6 +9,7 @@ import {
   combined,
 } from "./Devices";
 import { Analytics } from "./Analytics";
+import { Notifications } from "./Notifications";
 import { Wallet } from "./Wallet";
 import {
   ChartNoAxesColumn,
@@ -555,7 +556,14 @@ function App() {
               className="icon"
               title="Privacy mode"
               aria-pressed={privacy}
-              onClick={() => setPrivacy(!privacy)}
+              onClick={() => {
+                setPrivacy(!privacy);
+                void invoke("notification_privacy", {
+                  enabled: !privacy,
+                }).catch(() =>
+                  setError("Could not change Windows notification privacy."),
+                );
+              }}
             >
               {privacy ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -994,6 +1002,7 @@ function App() {
                   </small>
                 </div>
               </Panel>
+              <Notifications privacy={privacy} />
               <Panel title="Mining preferences">
                 {active && (
                   <p className="note">

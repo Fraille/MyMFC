@@ -137,6 +137,27 @@ function fixtures(qr) {
           if (window.failProtection && args.enabled) throw "Unavailable";
           window.protectedView = args.enabled;
           return;
+        case "preferences":
+          return (
+            window.notificationPrefs ?? {
+              incoming: false,
+              finalized: false,
+              failed: false,
+              block: false,
+              stop: false,
+              disconnected: false,
+              hideAmounts: true,
+            }
+          );
+        case "save_notifications":
+          window.notificationPrefs = structuredClone(args.settings);
+          return;
+        case "test_notification":
+          window.notificationTest = true;
+          return;
+        case "notification_privacy":
+          window.notificationPrivacy = args.enabled;
+          return;
         case "snapshot": {
           const phase = window.phase;
           const syncing = phase === "Synchronizing";
@@ -914,6 +935,25 @@ try {
     await capture(p);
     await check(p);
   }
+  const alerts = page.locator(".notificationPanel");
+  const toggles = alerts.getByRole("checkbox");
+  await toggles.last().waitFor();
+  assert.equal(await toggles.count(), 7);
+  assert.equal(await toggles.last().isChecked(), true);
+  for (let i = 0; i < 6; i++) await toggles.nth(i).check();
+  await toggles.last().uncheck();
+  await alerts.getByText("Send test").click();
+  await alerts.getByText(/Test sent to Windows/).waitFor();
+  assert.equal(await page.evaluate(() => window.notificationTest), true);
+  await page.getByTitle("Privacy mode").click();
+  await alerts.getByText(/New alerts always hide amounts/).waitFor();
+  assert.equal(await page.evaluate(() => window.notificationPrivacy), true);
+  await page.getByTitle("Privacy mode").click();
+  await go("Dashboard");
+  await go("Settings");
+  await toggles.last().waitFor();
+  assert.equal(await alerts.locator("input:checked").count(), 6);
+  assert.equal(await toggles.last().isChecked(), false);
   await go("Dashboard");
   for (const phase of [
     "Synchronizing",

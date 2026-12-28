@@ -31,6 +31,16 @@ Key derivation, decryption and signing run in a separate short-lived process. Re
 
 Each file backs up one local Mainnet account. Names, watch lists, receipts, pending payment tracking and mining settings are excluded. Check Mainnet history before retrying any previous payment on another installation. Anyone with the file and backup password can spend the funds. Changing a local password cannot revoke a backup.
 
+### Windows notifications
+
+Open Settings → Notifications. Enable each alert separately. Settings save immediately, including during active mining. Send test requests a generic Windows notification without wallet data. Windows notification settings and Do Not Disturb control presentation. MyMFC must stay open, including in the tray.
+
+Incoming alerts use public addresses for local and watch-only accounts at mf.life, including while the wallet view is locked. The first successful check per account establishes a baseline. Subsequent checks run about once a minute and sum finalized incoming transfers and deposits per account from the latest 30 Explorer entries. Older events or events during downtime can be missed. Outgoing alerts track pending MyMFC receipts until finalized, failed or expired. They never submit a payment.
+
+Block alerts report local observations before reward verification. Stop alerts cover emergency stops, safety stops and fatal session errors. Connection alerts require a previous connection, then 15 seconds without peers or RPC, or an unexpected node exit. They reset on reconnect.
+
+All alerts default to off. Amounts default to hidden. Privacy mode overrides visible amounts for new alerts. Windows can retain earlier notifications and show them on the lock screen.
+
 ### Contacts and MAX
 
 Wallet → Contacts stores public Mainnet addresses and names on this computer. Search by name or address. Rename changes only the label. Add a new contact to use another address. Removing a contact does not remove a wallet or change mining payouts. Contacts are shared by this profile and excluded from encrypted backups. Never put secrets in contact names.

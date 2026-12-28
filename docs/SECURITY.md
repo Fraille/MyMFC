@@ -1,5 +1,9 @@
 # Security and controls
 
+## Windows notifications
+
+Delivery uses the current user's MyMFC AppUserModelId and a local Windows toast. No address, transaction hash, user label, log message or key is included. Windows may retain alerts after the app closes. Hiding amounts applies to future notifications only. Incoming monitoring is opt-in and periodically queries mf.life for all public local and watch-only wallet addresses, even when locked. This may link those addresses to the same IP. Outgoing monitoring reuses read-only receipt reconciliation. Neither task needs a password or unlocks keys.
+
 ## Wallet process boundary in 0.5.1
 
 Production starts the current executable in a one-request worker mode before Tauri initialization. The parent uses private standard I/O pipes, clears the child environment and limits requests and responses to 16 KiB. No listener, secret command-line arguments or plaintext temporary files are needed. An unsuccessful child exit, invalid reply or 30-second timeout fails the operation. There is no production fallback to in-process signing.

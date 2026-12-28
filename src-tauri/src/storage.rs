@@ -29,7 +29,8 @@ impl Store {
         // Keep the original settings JSON readable by the UI preview.
         c.execute_batch("CREATE TABLE IF NOT EXISTS mining_preferences(id INTEGER PRIMARY KEY CHECK(id=1),cpu INTEGER NOT NULL,threads INTEGER NOT NULL,schedule TEXT NOT NULL);")?;
         c.execute_batch(
-            "CREATE TABLE IF NOT EXISTS wallet_watch(address TEXT PRIMARY KEY NOT NULL);
+            "CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY CHECK(id=1),settings TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS wallet_watch(address TEXT PRIMARY KEY NOT NULL);
  CREATE TABLE IF NOT EXISTS energy(session INTEGER REFERENCES sessions(id) ON DELETE CASCADE,at INTEGER NOT NULL,seconds REAL NOT NULL,cpu REAL NOT NULL,gpu REAL NOT NULL,hps INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS energy_at ON energy(at);
  CREATE TABLE IF NOT EXISTS device_settings(id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);

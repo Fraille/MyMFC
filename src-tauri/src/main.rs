@@ -4,6 +4,7 @@ mod contacts;
 mod energy;
 mod mining;
 mod network;
+mod notifications;
 mod platform;
 mod recovery;
 mod schedule;
@@ -162,6 +163,7 @@ impl Config {
     }
 }
 struct Rig {
+    alerts: notifications::Alerts,
     exiting: AtomicBool,
     console_request: AtomicU32,
     wallet_epoch: AtomicU32,
@@ -362,6 +364,9 @@ fn start(rig: App) -> Result<(), String> {
                 error =
                     Some("Safety stop. Temperature limit reached or GPU sensor unavailable.".into())
             }
+            if rig.emergency.load(Ordering::Acquire) || error.is_some() {
+                rig.alerts.emit(notifications::Event::Stop);
+            }
             let config = rig.config.lock().unwrap();
             let mut live = rig.live.lock().unwrap();
             let restart = rig.restart.swap(false, Ordering::AcqRel)
@@ -460,6 +465,7 @@ fn main() {
             let store = Store::open(&root.join("history.sqlite"))?;
             let c = store.config()?;
             let rig = Arc::new(Rig {
+                alerts: notifications::Alerts::new(&store),
                 exiting: AtomicBool::new(false),
                 console_request: AtomicU32::new(0),
                 wallet_epoch: AtomicU32::new(0),
@@ -477,6 +483,7 @@ fn main() {
                 job: Mutex::default(),
             });
             app.manage(rig.clone());
+            notifications::start(rig.clone());
             thread::spawn(move || {
                 loop {
                     rig.monitor();
@@ -577,6 +584,10 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            notifications::preferences,
+            notifications::save_notifications,
+            notifications::notification_privacy,
+            notifications::test_notification,
             snapshot,
             wallet_screen::protect_wallet_screen,
             configuration,

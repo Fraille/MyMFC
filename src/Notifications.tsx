@@ -1,0 +1,112 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Panel } from "./panels";
+
+const groups = [
+  [
+    "Wallet",
+    [
+      ["incoming", "MFC received"],
+      ["finalized", "Transfer finalized"],
+      ["failed", "Transfer failed or expired"],
+    ],
+  ],
+  [
+    "Mining",
+    [
+      ["block", "Block found"],
+      ["stop", "Emergency or safety stop and session errors"],
+      ["disconnected", "Node connection lost"],
+    ],
+  ],
+  ["Privacy", [["hideAmounts", "Hide amounts in notifications"]]],
+] as const;
+type Preferences = Record<(typeof groups)[number][1][number][0], boolean>;
+
+export function Notifications({ privacy }: { privacy: boolean }) {
+  const [settings, setSettings] = useState<Preferences>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    invoke<Preferences>("preferences")
+      .then(setSettings)
+      .catch(() =>
+        setError("Could not load notifications. Reopen Settings to retry."),
+      );
+  }, []);
+  async function apply(next?: Preferences) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      if (next) {
+        await invoke("save_notifications", { settings: next });
+        setSettings(next);
+        setMessage("Saved");
+      } else {
+        await invoke("test_notification");
+        setMessage("Test sent to Windows. Check Notification Center.");
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel
+      title="Notifications"
+      cls="notificationPanel"
+      action={
+        <button className="link" disabled={busy} onClick={() => apply()}>
+          Send test
+        </button>
+      }
+    >
+      <small>
+        Windows notifications work while MyMFC is open, including in the tray.
+        Changes save automatically.
+      </small>
+      {settings &&
+        groups.map(([group, items]) => (
+          <fieldset className="rows" key={group} disabled={busy}>
+            <legend>{group}</legend>
+            {items.map(([key, label]) => (
+              <label className="pair" key={key}>
+                {label}
+                <input
+                  type="checkbox"
+                  checked={settings[key]}
+                  onChange={(e) =>
+                    apply({ ...settings, [key]: e.target.checked })
+                  }
+                />
+              </label>
+            ))}
+            {group === "Wallet" && (
+              <small>
+                Incoming alerts check public addresses of local and watch-only
+                accounts at mf.life every minute, even when Wallet is locked.
+                The first check skips past activity.
+              </small>
+            )}
+            {group === "Privacy" && (
+              <small>
+                {privacy
+                  ? "Privacy mode is on. New alerts always hide amounts."
+                  : "Windows may show notifications on the lock screen and keep them in Notification Center."}
+              </small>
+            )}
+          </fieldset>
+        ))}
+      {error ? (
+        <p role="alert" className="bad">
+          {error}
+        </p>
+      ) : (
+        <small role="status">{busy ? "Working…" : message}</small>
+      )}
+    </Panel>
+  );
+}

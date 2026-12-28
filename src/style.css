@@ -1058,3 +1058,25 @@ pre {
     font-size: 14px;
   }
 }
+
+.notificationPanel fieldset.rows {
+  margin: 16px 0 0;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  min-width: 0;
+}
+.notificationPanel legend {
+  color: var(--muted);
+  font-size: 12px;
+  padding-right: 10px;
+}
+.settings .notificationPanel label.pair {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  cursor: pointer;
+}
+.notificationPanel small[role="status"] {
+  display: block;
+  min-height: 18px;
+  color: var(--accent);
+}

@@ -176,7 +176,7 @@ fn sign(secret: &[u8], payload: &[u8]) -> Result<[u8; 64]> {
         .map_err(|_| anyhow::anyhow!("Signature verification failed"))?;
     Ok(signature.to_bytes())
 }
-fn list(db: &Connection) -> Result<Vec<String>> {
+pub(crate) fn list(db: &Connection) -> Result<Vec<String>> {
     let mut q = db.prepare("SELECT address FROM accounts ORDER BY rowid")?;
     let rows = q
         .query_map([], |row| row.get::<_, String>(0))?

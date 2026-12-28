@@ -20,7 +20,7 @@ Test native installation, upgrades, backups restored across all three systems wi
 
 ## 0.6.0 · Wallet tools
 
-In development. Local Mainnet contacts with search, rename, removal and transfer prefilling are available. MAX uses integer base units, estimates fees at a pinned block and leaves the account reserve. Recent activity supports combined direction and status filters. Notifications remain open.
+In development. Local Mainnet contacts with search, rename, removal and transfer prefilling are available. MAX uses integer base units, estimates fees at a pinned block and leaves the account reserve. Recent activity supports combined direction and status filters. Windows notifications are available for incoming MFC, transfer outcomes, local block finds, abnormal session stops and lost node connectivity. Each category is opt-in and amounts are hidden by default.
 
 ## 0.5.1 · Wallet Security & Trust
 

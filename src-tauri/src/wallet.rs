@@ -5,7 +5,7 @@ use qrcode::{Color, QrCode};
 use serde_json::{Value, json};
 
 impl Store {
-    fn watch_list(&self, action: &str, address: &str) -> Result<Vec<String>> {
+    pub(crate) fn watch_list(&self, action: &str, address: &str) -> Result<Vec<String>> {
         if action != "list" {
             network::account(address)?;
             match action {
@@ -57,7 +57,7 @@ pub fn receive_qr(address: String) -> Result<Vec<String>, String> {
         .collect())
 }
 
-fn summary(raw: &Value, address: &str) -> Result<Value> {
+pub(crate) fn summary(raw: &Value, address: &str) -> Result<Value> {
     let id = network::account(address)?;
     let a = &raw["account"];
     ensure!(

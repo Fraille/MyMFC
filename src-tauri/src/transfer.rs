@@ -738,32 +738,60 @@ fn execute(
 #[cfg(test)]
 mod testnet;
 static SCAN: Mutex<()> = Mutex::new(());
+pub(crate) fn check_pending(state: &crate::Rig) -> Result<()> {
+    let db = store(&state.root)?;
+    let senders = db
+        .prepare("SELECT sender FROM transfers WHERE pending=1")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for sender in senders {
+        if !state.alerts.outgoing() {
+            break;
+        }
+        if network::account(&sender).is_ok() {
+            let _ = status(state, &sender);
+        }
+    }
+    Ok(())
+}
+fn status(state: &crate::Rig, topic: &str) -> Result<Value> {
+    let _guard = SCAN
+        .lock()
+        .map_err(|_| anyhow::anyhow!("Status unavailable"))?;
+    let db = store(&state.root)?;
+    let Some(mut r) = latest(&db, topic)? else {
+        return Ok(Value::Null);
+    };
+    let mut offline = false;
+    if matches!(r.status.as_str(), "Pending" | "Uncertain") && pending(&db, topic)? {
+        offline = Rpc::connect()
+            .and_then(|mut node| reconcile(&mut r, &mut node, &state.http))
+            .is_err();
+        persist(&db, &r)?;
+        use crate::notifications::Event;
+        match r.status.as_str() {
+            "Finalized" => {
+                if let Ok(n) = r.amount.parse() {
+                    state.alerts.emit(Event::Finalized(n));
+                }
+            }
+            "Failed" => state.alerts.emit(Event::Failed),
+            "Expired" => state.alerts.emit(Event::Expired),
+            _ => {}
+        }
+    }
+    let mut result = json!(r);
+    result["offline"] = json!(offline);
+    Ok(result)
+}
 #[tauri::command]
 pub async fn transfer_status(rig: App<'_>, topic: String) -> Result<Value, String> {
     network::account(&topic).map_err(|_| "Invalid account")?;
     let state = rig.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<Value> {
-        let _guard = SCAN
-            .lock()
-            .map_err(|_| anyhow::anyhow!("Status unavailable"))?;
-        let db = store(&state.root)?;
-        let Some(mut r) = latest(&db, &topic)? else {
-            return Ok(Value::Null);
-        };
-        let mut offline = false;
-        if matches!(r.status.as_str(), "Pending" | "Uncertain") && pending(&db, &topic)? {
-            offline = Rpc::connect()
-                .and_then(|mut node| reconcile(&mut r, &mut node, &state.http))
-                .is_err();
-            persist(&db, &r)?;
-        }
-        let mut result = json!(r);
-        result["offline"] = json!(offline);
-        Ok(result)
-    })
-    .await
-    .map_err(|_| "Status unavailable")?
-    .map_err(|_| "Status unavailable".into())
+    tauri::async_runtime::spawn_blocking(move || status(&state, &topic))
+        .await
+        .map_err(|_| "Status unavailable")?
+        .map_err(|_| "Status unavailable".into())
 }
 #[cfg(test)]
 mod tests {
