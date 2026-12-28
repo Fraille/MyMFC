@@ -25,7 +25,7 @@ function read() {
     return defaults;
   }
 }
-export function useUpdates() {
+export function useUpdates(enabled: boolean) {
   const [prefs, setPrefs] = useState(read);
   const [result, setResult] = useState<string | null>();
   const [ready, setReady] = useState<[number, string]>();
@@ -78,8 +78,8 @@ export function useUpdates() {
   }
   useEffect(() => {
     const initial = read();
-    if (initial.automatic) void check(initial, true);
-  }, []);
+    if (enabled && initial.automatic) void check(initial, true);
+  }, [enabled]);
   async function install() {
     if (!ready || !result || busy) return;
     setBusy("Waiting for confirmation…");
@@ -123,7 +123,7 @@ export function Updates({
       }
     >
       <fieldset className="rows" disabled={!!s.busy}>
-        <small>Installed · 0.7.0-dev.4</small>
+        <small>Installed · 0.8.0-dev.1</small>
         <label className="pair">
           Update channel
           <select

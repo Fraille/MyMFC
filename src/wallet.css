@@ -153,6 +153,10 @@
 .walletBar select {
   max-width: 100%;
 }
+.walletBalance > button.link {
+  margin-inline-start: 14px;
+  color: var(--accent);
+}
 .walletBalance > div > strong {
   font-size: clamp(24px, 4.6cqw, 38px);
   font-weight: 560;

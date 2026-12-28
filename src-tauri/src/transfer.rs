@@ -393,6 +393,7 @@ struct Receipt {
     block: Option<u32>,
     paid: Option<String>,
 }
+#[cfg(windows)]
 pub(crate) fn has_pending(root: &std::path::Path) -> Result<bool> {
     if !root.join("wallet-v1.sqlite").try_exists()? {
         return Ok(false);

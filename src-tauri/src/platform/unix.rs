@@ -9,6 +9,56 @@ use std::{
     process::{Child, Command},
 };
 
+// Allow only public data and watch-list operations from WebKit. The wallet
+// worker remains available for isolated, synthetic offline compatibility tests.
+#[cfg(target_os = "linux")]
+pub fn public_command(command: &str) -> bool {
+    matches!(
+        command,
+        "configuration"
+            | "snapshot"
+            | "history"
+            | "public_data"
+            | "external"
+            | "wallet_contacts"
+            | "watch_accounts"
+            | "receive_qr"
+            | "wallet_activity"
+    )
+}
+
+pub fn prepare_profile(path: &Path) -> Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)?;
+    // WebKit can create the data directory before setup, using the user's umask.
+    // Tighten only our own directory, via the checked descriptor, never a link.
+    let dir = File::options()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(path)?;
+    let meta = dir.metadata()?;
+    // SAFETY: geteuid takes no arguments and has no preconditions.
+    anyhow::ensure!(
+        meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o022 == 0,
+        "MyMFC requires a private data directory owned by the current user."
+    );
+    if meta.mode() & 0o077 != 0 {
+        dir.set_permissions(std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+// Set before WebKit starts threads or creates its profile and local storage.
+pub fn restrict_new_files() {
+    // SAFETY: this is the sole startup call before any app-owned threads.
+    unsafe {
+        libc::umask(0o077);
+    }
+}
+
 pub const MINING_AVAILABLE: bool = false;
 const MINING_ERROR: &str = "Mining components are unavailable on this platform.";
 pub const NODE: &str = "mfc-node";
@@ -106,6 +156,58 @@ pub mod desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_ipc_enforces_watch_only() {
+        for name in [
+            "wallet_contacts",
+            "watch_accounts",
+            "receive_qr",
+            "wallet_activity",
+        ] {
+            assert!(public_command(name));
+        }
+        for name in [
+            "new_phrase",
+            "save_local_account",
+            "local_accounts",
+            "preview_phrase",
+            "change_local_password",
+            "export_backup",
+            "restore_backup",
+            "review_transfer",
+            "confirm_transfer",
+            "start",
+            "install_update",
+            "unrecognized",
+        ] {
+            assert!(!public_command(name));
+        }
+    }
+    #[test]
+    fn webkit_profile_is_private_and_symlinks_are_rejected() {
+        use std::{
+            fs,
+            os::unix::fs::{PermissionsExt, symlink},
+        };
+        let root = std::env::temp_dir().join(format!(
+            "mymfc-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).unwrap();
+        prepare_profile(&root).unwrap();
+        assert_eq!(root.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+        let link = root.join("link");
+        symlink(&root, &link).unwrap();
+        assert!(prepare_profile(&link).is_err());
+        fs::remove_file(link).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
     #[test]
     fn no_native_helpers_or_fabricated_samples() {
         assert!(verify(Path::new(".")).is_err());

@@ -1,0 +1,22 @@
+{
+  "bundle": {
+    "targets": [
+      "deb"
+    ],
+    "icon": [
+      "icons/icon.png"
+    ],
+    "category": "Finance",
+    "shortDescription": "Watch MFCoin Mainnet addresses and network activity",
+    "longDescription": "MyMFC Linux preview for public addresses, contacts, receive QR codes and network statistics. No private keys or mining.",
+    "linux": {
+      "deb": {
+        "depends": [
+          "libssl3t64",
+          "ca-certificates",
+          "xdg-utils"
+        ]
+      }
+    }
+  }
+}

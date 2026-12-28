@@ -1,0 +1,44 @@
+# Ubuntu preview 0.8.0-dev.1
+
+Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
+
+## Scope
+
+- My wallet and Manage accept public Mainnet addresses only. Check the entire address before sharing the receive QR. Watch access does not establish ownership.
+- The selected address is queried at mf.life. The app shows available, reserved and total balances, recent activity, contacts and public network data. Privacy mode hides the wallet UI. Linux screen capture is not blocked.
+- Rust checks the WebView command allowlist before dispatch. The Linux UI cannot request local keys, signing, transfers, encrypted backup operations, mining or Windows updates. The portable encrypted wallet engine runs separately in offline tests.
+- The default data directory is ~/.local/share/com.fraille.mymfc. The watch list is in history.sqlite and contacts are in wallet-v1.sqlite. Nicknames use local WebView storage. Closing exits. There is no tray or background mining.
+- The profile must be a real directory owned by the user and not writable by other users. Start without sudo. WebKit can pre-create the directory, so startup restricts the creation mask and tightens owner-controlled profile permissions before opening SQLite.
+
+## Build and check
+
+Use a checkout on a native Linux filesystem. Tested with Node 24.24, npm 11 and Rust 1.101. Linux Vite builds generate a separate dependency inventory from the locked Cargo graph. The Tauri Linux overlay selects the deb bundle.
+
+~~~sh
+sudo apt-get update
+sudo apt-get install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+npm ci
+npm run lint
+npm test
+npm run tauri build -- --ci --bundles deb -- --locked
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+node scripts/check-wallet-worker.mjs src-tauri/target/release/mymfc
+~~~
+
+For a package smoke test, run as a non-root user from the repository root. This test runs the trusted extracted executable in an isolated X server with a fresh home. It uses the public address fixture from wallet.rs and can contact the public Explorer. It never accesses a real wallet.
+
+~~~sh
+sudo apt-get install xvfb xauth xdotool dbus-x11 fonts-dejavu-core at-spi2-core python3-gi python3-pil gir1.2-atspi-2.0 gir1.2-gtk-3.0
+deb=src-tauri/target/release/bundle/deb/MyMFC_0.8.0-dev.1_amd64.deb
+apt-get -s install "./$deb"
+bash tests/linux-ui.sh "$deb"
+~~~
+
+Screenshots go to src-tauri/target/linux-ui. To install a trusted local build on a compatible machine, use sudo apt install with the path to the deb, then launch MyMFC from the desktop menu or run mymfc.
+
+## Verification record
+
+Ubuntu 26.04.1 on WSL2, WebKitGTK 2.52.6, Xvfb, software rendering. The native test covers invalid address rejection, adding and removing a public address, receive QR, clipboard, hiding balances, privacy mode, contacts, reopening after interruption, network views, settings, 1216×814 and 800×580 layouts, profile and database permissions. The wallet worker checks synthetic creation, recovery, password rotation, backup corruption, sender mismatch and an offline signature. No transfer was broadcast.
+
+The deb passed a package dependency simulation and payload checks. Actual installation, removal and upgrades on a clean Ubuntu desktop, Wayland, hardware rendering, private wallet UI and mining remain unverified. Do not use private wallet data in this build.

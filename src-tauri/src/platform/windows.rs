@@ -40,6 +40,10 @@ const COMPONENTS: [(&str, &str); 3] = [
     ),
 ];
 
+pub fn prepare_profile(path: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(path)
+}
+
 pub fn verify(dir: &Path) -> Result<Vec<File>> {
     COMPONENTS
         .iter()

@@ -739,3 +739,7 @@ button.eventLine,
     border-top: none;
   }
 }
+
+.shell.concept.publicWide {
+  grid-template-columns: var(--left) minmax(0, 1fr);
+}

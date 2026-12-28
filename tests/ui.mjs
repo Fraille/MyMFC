@@ -127,7 +127,9 @@ function fixtures(qr) {
       })),
     },
   };
-  window.phase = "Mining";
+  const linux = location.search === "?linux";
+  window.phase = linux ? "Idle" : "Mining";
+  if (linux) settings.address = "";
   window.calls = [];
   window.__TAURI_INTERNALS__ = {
     async invoke(cmd, args) {
@@ -138,7 +140,7 @@ function fixtures(qr) {
           window.protectedView = args.enabled;
           return;
         case "check_updates":
-          return args.preview ? "v0.7.0-dev.4" : null;
+          return args.preview ? "v0.8.0-dev.2" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -446,7 +448,11 @@ function fixtures(qr) {
         case "integrity":
           return;
         case "configuration":
-          return { root: "C:/Test/MyMFC", settings };
+          return {
+            root: linux ? "/test/profile" : "C:/Test/MyMFC",
+            settings,
+            watchOnly: linux,
+          };
         case "public_data":
           return (
             network[args.topic] ??
@@ -967,7 +973,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.7.0-dev.4").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.8.0-dev.2").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1283,6 +1289,58 @@ try {
       window.calls.some((c) => ["start", "stop"].includes(c)),
     ),
     false,
+  );
+  await page.goto(server.resolvedUrls.local[0] + "?linux");
+  await page.getByText("No wallets yet").waitFor({ timeout: 5000 });
+  assert.equal(
+    await page
+      .getByRole("button", {
+        name: /Create wallet|Restore from backup|Start mining|Mining setup/,
+      })
+      .count(),
+    0,
+  );
+  await page.getByRole("button", { name: "Watch address" }).click();
+  await page
+    .getByLabel("Public wallet address")
+    .fill("mfcx1qr0q6mcy33zau35pvz8qnt87z02mzmrp04ehd7n0d4m67rg8c4axwm22jed");
+  await page.getByRole("button", { name: "Add address" }).click();
+  await page.getByText("Selected wallet").waitFor();
+  await go("My wallet");
+  await page.getByRole("button", { name: "Receive", exact: true }).click();
+  await page.getByRole("img", { name: "Mainnet receive QR" }).waitFor();
+  await check("Linux QR");
+  await page.getByTitle("Privacy mode").click();
+  assert.equal(await page.locator(".receiveQR").count(), 0);
+  await page.getByTitle("Privacy mode").click();
+  for (const p of [
+    "Contacts",
+    "Manage",
+    "Overview",
+    "Miners",
+    "Blocks",
+    "Settings",
+  ]) {
+    await go(p);
+    await check("Linux " + p);
+  }
+  await page.getByText("Linux preview", { exact: true }).waitFor();
+  const publicCommands = [
+    "configuration",
+    "snapshot",
+    "history",
+    "public_data",
+    "wallet_contacts",
+    "watch_accounts",
+    "wallet_activity",
+    "receive_qr",
+  ];
+  assert.deepEqual(
+    await page.evaluate(
+      (allowed) => window.calls.filter((name) => !allowed.includes(name)),
+      publicCommands,
+    ),
+    [],
   );
   assert.deepEqual(errors, []);
   console.log("All views, phases and scaled viewport checks passed.");

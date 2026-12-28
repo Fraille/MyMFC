@@ -1,5 +1,7 @@
 # Testing
 
+For the Linux watch-only build, follow the [Ubuntu build and native UI checks](LINUX.md). The Windows test suite also exercises the Linux navigation and command restrictions with fixtures.
+
 Run `node scripts/check-platforms.mjs` from the project root to check the three runtime dependency graphs and shared Rust sources. See [native acceptance steps](PORTABILITY.md).
 
 ## Encrypted backup checks (0.5.1)

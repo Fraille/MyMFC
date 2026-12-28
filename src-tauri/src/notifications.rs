@@ -55,6 +55,7 @@ impl Preferences {
     }
 }
 pub enum Event {
+    #[cfg(windows)]
     Update,
     Incoming(u128),
     Finalized(u128),
@@ -75,6 +76,7 @@ impl Event {
             format!("{} MFC", number.trim_end_matches('0').trim_end_matches('.'))
         };
         Some(match self {
+            #[cfg(windows)]
             Self::Update => (
                 "MyMFC update available",
                 "Open Settings to review the new version.".into(),

@@ -108,7 +108,16 @@ const pages = {
   Settings,
 };
 type Page = keyof typeof pages;
-type Setup = { settings: Config; root: string };
+type Setup = { settings: Config; root: string; watchOnly?: boolean };
+const publicPages: Page[] = [
+  "Wallet",
+  "Contacts",
+  "Manage",
+  "Network",
+  "Miners",
+  "Blocks",
+  "Settings",
+];
 function DeviceMode({
   config,
   capacity,
@@ -185,7 +194,9 @@ const labels: Record<Page, string> = {
   Settings: "Settings",
 };
 function App() {
-  const updates = useUpdates();
+  const [setup, setSetup] = useState<Setup>();
+  const watchOnly = setup?.watchOnly === true;
+  const updates = useUpdates(!!setup && !watchOnly);
   const [rail, setRail] = useState(false),
     [slim, setSlim] = useState(false),
     [privacy, setPrivacy] = useState(false);
@@ -201,7 +212,6 @@ function App() {
   const [walletPanel, setWalletPanel] = useState<HTMLDivElement | null>(null);
   const [miningPanel, setMiningPanel] = useState(false);
   const details = walletPage && !miningPanel;
-  const [setup, setSetup] = useState<Setup>();
   const [draft, setDraft] = useState<Config>();
   const [verification, setVerification] = useState("Checking…");
   const [licenses, setLicenses] = useState("");
@@ -289,9 +299,10 @@ function App() {
       .catch((e) => setVerification(String(e)));
   }
   useEffect(() => {
-    verify();
     invoke<Setup>("configuration")
       .then((x) => {
+        if (x.watchOnly) setPage("Wallet");
+        else verify();
         setSetup(x);
         setDraft(x.settings);
       })
@@ -353,7 +364,7 @@ function App() {
   async function save(config: Config) {
     try {
       await invoke("save", { config });
-      setSetup({ settings: config, root: setup!.root });
+      setSetup({ ...setup!, settings: config });
       setDraft((previous) =>
         previous && walletPage && c?.address !== config.address
           ? { ...previous, address: config.address }
@@ -441,6 +452,7 @@ function App() {
     <div
       className={
         "shell concept" +
+        (watchOnly && !walletPage ? " publicWide" : "") +
         (rail ? " rail" : "") +
         (slim ? " slim" : "") +
         (found ? " found" : "")
@@ -456,26 +468,30 @@ function App() {
           </button>
         </div>
         <nav aria-label="Main navigation">
-          {(Object.keys(pages) as Page[]).map((p) => {
-            const Icon = pages[p];
-            return (
-              <Fragment key={p}>
-                {p === "Overview" && <small>Mining</small>}
-                {p === "Wallet" && <small>Wallet</small>}
-                {p === "Network" && <small>Network</small>}
-                {p === "Node" && <small>System</small>}
-                <button
-                  aria-label={labels[p]}
-                  title={labels[p]}
-                  aria-current={p === page ? "page" : undefined}
-                  onClick={() => go(p)}
-                >
-                  <Icon size={18} />
-                  <span>{labels[p]}</span>
-                </button>
-              </Fragment>
-            );
-          })}
+          {(watchOnly ? publicPages : (Object.keys(pages) as Page[])).map(
+            (p) => {
+              const Icon = pages[p];
+              return (
+                <Fragment key={p}>
+                  {p === "Overview" && <small>Mining</small>}
+                  {p === "Wallet" && <small>Wallet</small>}
+                  {p === "Network" && <small>Network</small>}
+                  {p === (watchOnly ? "Settings" : "Node") && (
+                    <small>System</small>
+                  )}
+                  <button
+                    aria-label={labels[p]}
+                    title={labels[p]}
+                    aria-current={p === page ? "page" : undefined}
+                    onClick={() => go(p)}
+                  >
+                    <Icon size={18} />
+                    <span>{labels[p]}</span>
+                  </button>
+                </Fragment>
+              );
+            },
+          )}
         </nav>
         <div className="grow" />
         {active && (
@@ -498,7 +514,7 @@ function App() {
           }
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.7.0</span> {updates.result ? "NEW" : "DEV"}
+          <span>v0.8.0</span> {updates.result ? "NEW" : "DEV"}
         </button>
         <dialog ref={changes}>
           <header>
@@ -510,6 +526,10 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
+          <p>
+            0.8.0 · Linux preview with public wallets, contacts and Mainnet
+            data.
+          </p>
           <p>0.7.0 · Windows setup and signed updates.</p>
           <p>
             0.6.0 · Contacts, MAX, activity filters and Windows notifications.
@@ -572,11 +592,12 @@ function App() {
               aria-pressed={privacy}
               onClick={() => {
                 setPrivacy(!privacy);
-                void invoke("notification_privacy", {
-                  enabled: !privacy,
-                }).catch(() =>
-                  setError("Could not change Windows notification privacy."),
-                );
+                if (!watchOnly)
+                  void invoke("notification_privacy", {
+                    enabled: !privacy,
+                  }).catch(() =>
+                    setError("Could not change Windows notification privacy."),
+                  );
               }}
             >
               {privacy ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -941,6 +962,7 @@ function App() {
           {walletPage && (
             <Wallet
               key={snap.walletEpoch}
+              watchOnly={watchOnly}
               contactsPage={page === "Contacts"}
               manage={page === "Manage"}
               navigate={(manage) => go(manage ? "Manage" : "Wallet")}
@@ -1029,92 +1051,129 @@ function App() {
           )}
           {page === "Settings" && (
             <>
-              <Panel
-                title="Public payout address"
-                action={
-                  c.address && (
-                    <button className="link" onClick={copy}>
-                      Copy saved address <Copy size={14} />
-                    </button>
-                  )
-                }
-              >
-                <div className="rows">
-                  <input
-                    disabled={active}
-                    aria-label="Public Mainnet address"
-                    spellCheck={false}
-                    autoComplete="off"
-                    placeholder="mfcx1…"
-                    type={privacy ? "password" : "text"}
-                    autoCapitalize="none"
-                    value={draft.address}
-                    maxLength={64}
-                    onChange={(e) =>
-                      setDraft({ ...draft, address: e.target.value.trim() })
-                    }
-                  />
-                  <small>
-                    Use only a public Mainnet address. Saving enables balance
-                    lookups at mf.life. This does not add a wallet.
-                  </small>
-                  <div className="flex justify-end">
+              {watchOnly ? (
+                <Panel title="Linux preview">
+                  <div className="rows">
+                    <div className="pair">
+                      MyMFC<b>0.8.0-dev.1 · x86_64</b>
+                    </div>
+                    <p>
+                      Watch public Mainnet addresses and manage contacts. Local
+                      keys, transfers, mining and automatic updates are
+                      unavailable in this build.
+                    </p>
                     <button
-                      className="primary"
-                      disabled={active || draft.address === c.address}
-                      onClick={() => save({ ...c, address: draft.address })}
+                      className="link"
+                      onClick={() => external("releases")}
                     >
-                      Save address
+                      View releases <ExternalLink size={14} />
                     </button>
                   </div>
-                </div>
-              </Panel>
-              <Notifications privacy={privacy} />
-              <Updates
-                active={!!active}
-                state={updates}
-                open={() => external("releases")}
-              />
-              <Panel
-                title="Mining components"
-                action={
-                  <button onClick={verify}>
-                    <RefreshCw size={14} />
-                    Verify files
-                  </button>
-                }
-              >
-                <div className="rows">
-                  <div className="pair">
-                    Windows x64 · 1.10.2
-                    <b className={ok ? "" : "bad"}>{verification}</b>
-                  </div>
-                  <code>{setup.root}\components\1.10.2</code>
-                  {!ok && (
-                    <small>
-                      Run MyMFC Setup and select Mining components to add the
-                      verified files. Wallet features work without them.
-                    </small>
-                  )}
-                </div>
-              </Panel>
+                </Panel>
+              ) : (
+                <>
+                  <Panel
+                    title="Public payout address"
+                    action={
+                      c.address && (
+                        <button className="link" onClick={copy}>
+                          Copy saved address <Copy size={14} />
+                        </button>
+                      )
+                    }
+                  >
+                    <div className="rows">
+                      <input
+                        disabled={active}
+                        aria-label="Public Mainnet address"
+                        spellCheck={false}
+                        autoComplete="off"
+                        placeholder="mfcx1…"
+                        type={privacy ? "password" : "text"}
+                        autoCapitalize="none"
+                        value={draft.address}
+                        maxLength={64}
+                        onChange={(e) =>
+                          setDraft({ ...draft, address: e.target.value.trim() })
+                        }
+                      />
+                      <small>
+                        Use only a public Mainnet address. Saving enables
+                        balance lookups at mf.life. This does not add a wallet.
+                      </small>
+                      <div className="flex justify-end">
+                        <button
+                          className="primary"
+                          disabled={active || draft.address === c.address}
+                          onClick={() => save({ ...c, address: draft.address })}
+                        >
+                          Save address
+                        </button>
+                      </div>
+                    </div>
+                  </Panel>
+                  <Notifications privacy={privacy} />
+                  <Updates
+                    active={!!active}
+                    state={updates}
+                    open={() => external("releases")}
+                  />
+                  <Panel
+                    title="Mining components"
+                    action={
+                      <button onClick={verify}>
+                        <RefreshCw size={14} />
+                        Verify files
+                      </button>
+                    }
+                  >
+                    <div className="rows">
+                      <div className="pair">
+                        Windows x64 · 1.10.2
+                        <b className={ok ? "" : "bad"}>{verification}</b>
+                      </div>
+                      <code>{setup.root}\components\1.10.2</code>
+                      {!ok && (
+                        <small>
+                          Run MyMFC Setup and select Mining components to add
+                          the verified files. Wallet features work without them.
+                        </small>
+                      )}
+                    </div>
+                  </Panel>
+                </>
+              )}
               <Panel title="Local storage">
                 <div className="rows">
-                  <code>{setup.root}\history.sqlite</code>
-                  <small>
-                    Session summaries · 365 days &nbsp; / &nbsp; Samples · 7
-                    days &nbsp; / &nbsp; Console · 250 lines in memory
-                  </small>
-                  <div>
-                    <button
-                      disabled={!l.logs.length}
-                      onClick={() =>
-                        invoke("clear_logs").catch((e) => setError(String(e)))
-                      }
-                    >
-                      Clear console
-                    </button>
-                  </div>
+                  <code>
+                    {setup.root}
+                    {watchOnly ? "/" : "\\"}history.sqlite
+                  </code>
+                  {watchOnly ? (
+                    <small>
+                      Watch list and local preferences. Contacts are saved in
+                      wallet-v1.sqlite in the same folder.
+                    </small>
+                  ) : (
+                    <>
+                      <small>
+                        Session summaries · 365 days &nbsp; / &nbsp; Samples · 7
+                        days &nbsp; / &nbsp; Console · 250 lines in memory
+                      </small>
+                      <div>
+                        <button
+                          disabled={!l.logs.length}
+                          onClick={() =>
+                            invoke("clear_logs").catch((e) =>
+                              setError(String(e)),
+                            )
+                          }
+                        >
+                          Clear console
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </Panel>
               <section>
@@ -1131,7 +1190,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.7.0{" "}
+                    MyMFC for MFCoin 2.0 · 0.8.0{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>
@@ -1145,253 +1204,24 @@ function App() {
           )}
         </div>
       </main>
-      <aside className="control">
-        <header>
-          <h2>{details ? "Wallet details" : "Mining control"}</h2>
-          <button
-            className="icon"
-            title="Toggle mining controls"
-            onClick={() => setSlim(!slim)}
-          >
-            <PanelRight size={18} />
-          </button>
-        </header>
-        {details && <div ref={setWalletPanel} className="walletAside" />}
-        {walletPage && (
-          <button
-            className="link walletToggle"
-            onClick={() => setMiningPanel(!miningPanel)}
-          >
-            {details ? "Mining controls" : "Wallet details"} →
-          </button>
-        )}
-        <span className="phase">
-          <i className={l.phase === "Error" ? "bad" : active ? "on" : ""} />
-          {l.phase}
-        </span>
-
-        {(!details || active) && (
-          <div className="primaryAction">
-            {active ? (
-              <button
-                className="normal-stop"
-                disabled={l.phase === "Stopping"}
-                onClick={() => stop()}
-              >
-                <Square size={14} fill="currentColor" />
-                {l.phase === "Recovering" ? "Cancel recovery" : "Stop mining"}
-              </button>
-            ) : (
-              <button
-                className="primary"
-                disabled={!missing && (unsafeTemperature || !!data.error)}
-                title={
-                  !missing && unsafeTemperature
-                    ? "Check the GPU temperature and sensor"
-                    : undefined
-                }
-                onClick={() => {
-                  if (missing) go("Settings");
-                  else {
-                    invoke("start").catch((e) => setError(String(e)));
-                  }
-                }}
-              >
-                {missing ? (
-                  <Settings size={15} />
-                ) : (
-                  <Play size={15} fill="currentColor" />
-                )}
-                {missing || "Start mining"}
-              </button>
-            )}
-          </div>
-        )}
-        {!details && (
-          <>
-            <section>
-              <h2>Device</h2>
-              <fieldset disabled={active}>
-                <Segments
-                  options={["GPU", "CPU", "Hybrid"]}
-                  current={mode(c)}
-                  onChange={(v) => save(switchMode(c, v, snap.capacity))}
-                />
-              </fieldset>
-              <button className="link model" onClick={() => go("Mining")}>
-                <Cpu size={16} />
-                {c.cpu
-                  ? "CPU · " + c.threads + " threads"
-                  : combined(c)
-                    ? [
-                        c.devices.hybrid ? "CPU" : null,
-                        ids(c).length +
-                          " GPU" +
-                          (ids(c).length === 1 ? "" : "s"),
-                      ]
-                        .filter(Boolean)
-                        .join(" + ")
-                    : selected?.name.replace("NVIDIA GeForce ", "") ||
-                      "Select GPU"}
-              </button>
-              {!c.cpu && (
-                <>
-                  <small>
-                    {c.smart.enabled ? "Base GPU load" : "GPU workload"}
-                  </small>
-                  {snap.scheduled ? (
-                    <div>{snap.workload}% · Schedule</div>
-                  ) : (
-                    <Segments
-                      options={["25%", "50%", "75%", "100%"]}
-                      current={c.load + "%"}
-                      onChange={(v) => save({ ...c, load: parseInt(v) })}
-                    />
-                  )}
-                  {!combined(c) && c.devices.caps[c.gpu] < 100 && (
-                    <small>GPU limit · {c.devices.caps[c.gpu]}%</small>
-                  )}
-                  {c.smart.enabled && !combined(c) && (
-                    <button
-                      className="smartState link"
-                      onClick={() => go("Mining")}
-                      title="Smart Mining settings"
-                    >
-                      {primary?.reason && primary.load > 0 && !data.error ? (
-                        <>
-                          <span>{primary.reason}</span>
-                          <b>{primary.load}% load</b>
-                        </>
-                      ) : (
-                        "Smart Mining enabled"
-                      )}
-                    </button>
-                  )}
-                </>
-              )}
-            </section>
-            <section>
-              <h2>Device status</h2>
-              {combined(c) ? (
-                <DeviceBreakdown
-                  c={c}
-                  snap={snap}
-                  open={() => go("Hardware")}
-                />
-              ) : c.cpu ? (
-                <div className="pair">
-                  Threads
-                  <b>
-                    {c.threads} / {snap.capacity}
-                  </b>
-                </div>
-              ) : (
-                <>
-                  <div className="pair">
-                    Temperature
-                    <b className={unsafeTemperature ? "bad" : ""}>
-                      {selected?.temp == null ? "—" : selected.temp + " °C"}
-                    </b>
-                  </div>
-                  <div className="pair">
-                    Power draw
-                    <b>
-                      {selected?.watts == null
-                        ? "—"
-                        : selected.watts.toFixed(1) + " W"}
-                    </b>
-                  </div>
-                  <div className="pair" title="Megahashes per second per watt">
-                    Efficiency
-                    <b>
-                      {l.rate && selected?.watts && !data.error
-                        ? (l.rate / 1e6 / selected.watts).toFixed(2) + " MH/s/W"
-                        : "—"}
-                    </b>
-                  </div>
-                  <div className="pair">
-                    VRAM
-                    <b>
-                      {selected?.used == null || !selected.total
-                        ? "—"
-                        : (selected.used / 1024).toFixed(1) +
-                          " / " +
-                          (selected.total / 1024).toFixed(1) +
-                          " GiB"}
-                    </b>
-                  </div>
-                  <div className="pair">
-                    Schedule
-                    <b>
-                      {c.schedule.enabled
-                        ? c.week.enabled
-                          ? snap.scheduled
-                            ? "Weekly"
-                            : "Manual today"
-                          : "Day / night"
-                        : "Manual"}
-                    </b>
-                  </div>
-                </>
-              )}
-              {combined(c) && (
-                <div className="pair">
-                  Schedule
-                  <b>
-                    {c.schedule.enabled
-                      ? snap.scheduled
-                        ? c.week.enabled
-                          ? "Weekly"
-                          : "Day / night"
-                        : "Manual today"
-                      : "Manual"}
-                  </b>
-                </div>
-              )}
-              {page !== "Overview" && (
-                <div className="pair">
-                  Hashrate<b>{rate(l.rate)}</b>
-                </div>
-              )}
-            </section>
+      {(!watchOnly || walletPage) && (
+        <aside className="control">
+          <header>
+            <h2>{details ? "Wallet details" : "Mining control"}</h2>
+            <button
+              className="icon"
+              title={
+                watchOnly ? "Toggle wallet details" : "Toggle mining controls"
+              }
+              onClick={() => setSlim(!slim)}
+            >
+              <PanelRight size={18} />
+            </button>
+          </header>
+          {details && <div ref={setWalletPanel} className="walletAside" />}
+          {watchOnly ? (
             <section className="bottomNode">
-              <header>
-                <h2>Local node</h2>
-                <button className="link" onClick={() => go("Node")}>
-                  {l.phase === "Mining"
-                    ? "Synced"
-                    : l.node || l.phase === "Recovering"
-                      ? l.phase
-                      : "Stopped"}
-                </button>
-              </header>
-              {l.phase === "Synchronizing" && progress?.seconds && (
-                <div
-                  className="pair"
-                  title="Based on recent sync speed. Mining starts after the node is ready."
-                >
-                  Est. time left<b>{eta(progress.seconds)}</b>
-                </div>
-              )}
-              <div className="pair">
-                Height<b>{fmt(l.height)}</b>
-              </div>
-              <div className="pair">
-                Peers<b>{fmt(l.peers)}</b>
-              </div>
-              <div
-                className="pair"
-                title="Time since the last observed local height increase"
-              >
-                Last block
-                <b>
-                  {l.last_head_change
-                    ? duration(
-                        Math.floor(Date.now() / 1000) - l.last_head_change,
-                      )
-                    : "—"}
-                </b>
-              </div>
+              <small>Linux preview · Watch only</small>
               <div className="pair">
                 Mainnet
                 <b>
@@ -1403,9 +1233,273 @@ function App() {
                 </b>
               </div>
             </section>
-          </>
-        )}
-      </aside>
+          ) : (
+            <>
+              {walletPage && (
+                <button
+                  className="link walletToggle"
+                  onClick={() => setMiningPanel(!miningPanel)}
+                >
+                  {details ? "Mining controls" : "Wallet details"} →
+                </button>
+              )}
+              <span className="phase">
+                <i
+                  className={l.phase === "Error" ? "bad" : active ? "on" : ""}
+                />
+                {l.phase}
+              </span>
+
+              {(!details || active) && (
+                <div className="primaryAction">
+                  {active ? (
+                    <button
+                      className="normal-stop"
+                      disabled={l.phase === "Stopping"}
+                      onClick={() => stop()}
+                    >
+                      <Square size={14} fill="currentColor" />
+                      {l.phase === "Recovering"
+                        ? "Cancel recovery"
+                        : "Stop mining"}
+                    </button>
+                  ) : (
+                    <button
+                      className="primary"
+                      disabled={!missing && (unsafeTemperature || !!data.error)}
+                      title={
+                        !missing && unsafeTemperature
+                          ? "Check the GPU temperature and sensor"
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (missing) go("Settings");
+                        else {
+                          invoke("start").catch((e) => setError(String(e)));
+                        }
+                      }}
+                    >
+                      {missing ? (
+                        <Settings size={15} />
+                      ) : (
+                        <Play size={15} fill="currentColor" />
+                      )}
+                      {missing || "Start mining"}
+                    </button>
+                  )}
+                </div>
+              )}
+              {!details && (
+                <>
+                  <section>
+                    <h2>Device</h2>
+                    <fieldset disabled={active}>
+                      <Segments
+                        options={["GPU", "CPU", "Hybrid"]}
+                        current={mode(c)}
+                        onChange={(v) => save(switchMode(c, v, snap.capacity))}
+                      />
+                    </fieldset>
+                    <button className="link model" onClick={() => go("Mining")}>
+                      <Cpu size={16} />
+                      {c.cpu
+                        ? "CPU · " + c.threads + " threads"
+                        : combined(c)
+                          ? [
+                              c.devices.hybrid ? "CPU" : null,
+                              ids(c).length +
+                                " GPU" +
+                                (ids(c).length === 1 ? "" : "s"),
+                            ]
+                              .filter(Boolean)
+                              .join(" + ")
+                          : selected?.name.replace("NVIDIA GeForce ", "") ||
+                            "Select GPU"}
+                    </button>
+                    {!c.cpu && (
+                      <>
+                        <small>
+                          {c.smart.enabled ? "Base GPU load" : "GPU workload"}
+                        </small>
+                        {snap.scheduled ? (
+                          <div>{snap.workload}% · Schedule</div>
+                        ) : (
+                          <Segments
+                            options={["25%", "50%", "75%", "100%"]}
+                            current={c.load + "%"}
+                            onChange={(v) => save({ ...c, load: parseInt(v) })}
+                          />
+                        )}
+                        {!combined(c) && c.devices.caps[c.gpu] < 100 && (
+                          <small>GPU limit · {c.devices.caps[c.gpu]}%</small>
+                        )}
+                        {c.smart.enabled && !combined(c) && (
+                          <button
+                            className="smartState link"
+                            onClick={() => go("Mining")}
+                            title="Smart Mining settings"
+                          >
+                            {primary?.reason &&
+                            primary.load > 0 &&
+                            !data.error ? (
+                              <>
+                                <span>{primary.reason}</span>
+                                <b>{primary.load}% load</b>
+                              </>
+                            ) : (
+                              "Smart Mining enabled"
+                            )}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </section>
+                  <section>
+                    <h2>Device status</h2>
+                    {combined(c) ? (
+                      <DeviceBreakdown
+                        c={c}
+                        snap={snap}
+                        open={() => go("Hardware")}
+                      />
+                    ) : c.cpu ? (
+                      <div className="pair">
+                        Threads
+                        <b>
+                          {c.threads} / {snap.capacity}
+                        </b>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="pair">
+                          Temperature
+                          <b className={unsafeTemperature ? "bad" : ""}>
+                            {selected?.temp == null
+                              ? "—"
+                              : selected.temp + " °C"}
+                          </b>
+                        </div>
+                        <div className="pair">
+                          Power draw
+                          <b>
+                            {selected?.watts == null
+                              ? "—"
+                              : selected.watts.toFixed(1) + " W"}
+                          </b>
+                        </div>
+                        <div
+                          className="pair"
+                          title="Megahashes per second per watt"
+                        >
+                          Efficiency
+                          <b>
+                            {l.rate && selected?.watts && !data.error
+                              ? (l.rate / 1e6 / selected.watts).toFixed(2) +
+                                " MH/s/W"
+                              : "—"}
+                          </b>
+                        </div>
+                        <div className="pair">
+                          VRAM
+                          <b>
+                            {selected?.used == null || !selected.total
+                              ? "—"
+                              : (selected.used / 1024).toFixed(1) +
+                                " / " +
+                                (selected.total / 1024).toFixed(1) +
+                                " GiB"}
+                          </b>
+                        </div>
+                        <div className="pair">
+                          Schedule
+                          <b>
+                            {c.schedule.enabled
+                              ? c.week.enabled
+                                ? snap.scheduled
+                                  ? "Weekly"
+                                  : "Manual today"
+                                : "Day / night"
+                              : "Manual"}
+                          </b>
+                        </div>
+                      </>
+                    )}
+                    {combined(c) && (
+                      <div className="pair">
+                        Schedule
+                        <b>
+                          {c.schedule.enabled
+                            ? snap.scheduled
+                              ? c.week.enabled
+                                ? "Weekly"
+                                : "Day / night"
+                              : "Manual today"
+                            : "Manual"}
+                        </b>
+                      </div>
+                    )}
+                    {page !== "Overview" && (
+                      <div className="pair">
+                        Hashrate<b>{rate(l.rate)}</b>
+                      </div>
+                    )}
+                  </section>
+                  <section className="bottomNode">
+                    <header>
+                      <h2>Local node</h2>
+                      <button className="link" onClick={() => go("Node")}>
+                        {l.phase === "Mining"
+                          ? "Synced"
+                          : l.node || l.phase === "Recovering"
+                            ? l.phase
+                            : "Stopped"}
+                      </button>
+                    </header>
+                    {l.phase === "Synchronizing" && progress?.seconds && (
+                      <div
+                        className="pair"
+                        title="Based on recent sync speed. Mining starts after the node is ready."
+                      >
+                        Est. time left<b>{eta(progress.seconds)}</b>
+                      </div>
+                    )}
+                    <div className="pair">
+                      Height<b>{fmt(l.height)}</b>
+                    </div>
+                    <div className="pair">
+                      Peers<b>{fmt(l.peers)}</b>
+                    </div>
+                    <div
+                      className="pair"
+                      title="Time since the last observed local height increase"
+                    >
+                      Last block
+                      <b>
+                        {l.last_head_change
+                          ? duration(
+                              Math.floor(Date.now() / 1000) -
+                                l.last_head_change,
+                            )
+                          : "—"}
+                      </b>
+                    </div>
+                    <div className="pair">
+                      Mainnet
+                      <b>
+                        {online
+                          ? "#" + fmt(n.bestBlock)
+                          : net?.error
+                            ? "Offline"
+                            : "…"}
+                      </b>
+                    </div>
+                  </section>
+                </>
+              )}
+            </>
+          )}
+        </aside>
+      )}
     </div>
   );
 }

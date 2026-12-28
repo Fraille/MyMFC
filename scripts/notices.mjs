@@ -12,22 +12,29 @@ function collect(name, dir, license) {
   if (!files.length) {
     const key =
       name.startsWith("impl-trait-for-tuples ") ||
-      (["tauri-plugin 2.8.1", "tauri-plugin-updater 2.14.1"].includes(name) &&
+      ([
+        "libappindicator-sys 0.10.0",
+        "tauri-plugin 2.8.1",
+        "tauri-plugin-updater 2.14.1",
+      ].includes(name) &&
         license === "Apache-2.0 OR MIT")
         ? "Apache-2.0"
-        : name.startsWith("bitcoin_hashes ")
-          ? "CC0-1.0"
-          : name.startsWith("substrate-bip39 ")
-            ? "substrate-bip39"
-            : name.startsWith("getrandom_or_panic ")
-              ? "getrandom_or_panic"
-              : name.startsWith("webview2-com")
-                ? "webview2-rs"
-                : name.startsWith("selectors ")
-                  ? "MPL-2.0"
-                  : name.startsWith("alloc-stdlib ")
-                    ? "rust-alloc-no-stdlib"
-                    : null;
+        : ["dlopen2 0.8.2", "dlopen2_derive 0.4.3"].includes(name) &&
+            license === "MIT"
+          ? "dlopen2"
+          : name.startsWith("bitcoin_hashes ")
+            ? "CC0-1.0"
+            : name.startsWith("substrate-bip39 ")
+              ? "substrate-bip39"
+              : name.startsWith("getrandom_or_panic ")
+                ? "getrandom_or_panic"
+                : name.startsWith("webview2-com")
+                  ? "webview2-rs"
+                  : name.startsWith("selectors ")
+                    ? "MPL-2.0"
+                    : name.startsWith("alloc-stdlib ")
+                      ? "rust-alloc-no-stdlib"
+                      : null;
     if (!key) throw new Error("Review missing license: " + name);
     const content = read("docs/licenses/" + key + ".txt")
       .replaceAll("\r", "")
@@ -68,7 +75,9 @@ const meta = JSON.parse(
       "1",
       "--locked",
       "--filter-platform",
-      "x86_64-pc-windows-msvc",
+      process.platform === "linux"
+        ? "x86_64-unknown-linux-gnu"
+        : "x86_64-pc-windows-msvc",
       "--manifest-path",
       "src-tauri/Cargo.toml",
     ],
@@ -80,7 +89,9 @@ for (const p of meta.packages) {
   collect(p.name + " " + p.version, dirname(p.manifest_path), p.license);
 }
 writeFileSync(
-  "docs/licenses/dependencies.txt",
+  process.platform === "linux"
+    ? "docs/licenses/dependencies-linux.txt"
+    : "docs/licenses/dependencies.txt",
   [...names.sort(), ...Array.from(texts, ([t, id]) => "\n[" + id + "]\n" + t)]
     .join("\n")
     .replace(/[ \t]+$/gm, "") + "\n",

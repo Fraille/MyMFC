@@ -9,3 +9,5 @@ wallet-v1.sqlite*
 *.dpapi
 *.key
 .env*
+
+docs/licenses/dependencies-linux.txt

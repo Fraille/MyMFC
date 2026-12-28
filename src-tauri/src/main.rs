@@ -22,7 +22,7 @@ use platform::{Gpu, Job};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    fs::{self, File},
+    fs::File,
     path::PathBuf,
     sync::{
         Arc, Mutex, Weak,
@@ -240,7 +240,7 @@ fn snapshot(rig: App) -> Value {
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
-    json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root})
+    json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root, "watchOnly":cfg!(target_os="linux")})
 }
 #[tauri::command]
 async fn integrity(rig: App<'_>) -> Result<(), String> {
@@ -492,13 +492,15 @@ fn main() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--wallet-worker-v1")) {
         vault::worker::serve();
     }
+    #[cfg(unix)]
+    platform::restrict_new_files();
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .setup(|app| {
             let root = app.path().app_local_data_dir()?;
-            fs::create_dir_all(&root)?;
+            platform::prepare_profile(&root)?;
             let lock = File::options()
                 .create(true)
                 .truncate(false)
@@ -509,7 +511,7 @@ fn main() {
             #[cfg(debug_assertions)]
             let root = root.join("development");
             #[cfg(debug_assertions)]
-            fs::create_dir_all(&root)?;
+            platform::prepare_profile(&root)?;
             let store = Store::open(&root.join("history.sqlite"))?;
             let c = store.config()?;
             let rig = Arc::new(Rig {
@@ -531,6 +533,10 @@ fn main() {
                 job: Mutex::default(),
             });
             app.manage(rig.clone());
+            // Linux preview has no tray or mining services. Close must always exit.
+            if cfg!(target_os = "linux") {
+                return Ok(());
+            }
             notifications::start(rig.clone());
             thread::spawn(move || {
                 loop {
@@ -629,13 +635,13 @@ fn main() {
             {
                 let rig = w.state::<Arc<Rig>>();
                 rig.wallet_epoch.fetch_add(1, Ordering::Relaxed);
-                if rig.config.lock().unwrap().tray {
+                if !cfg!(target_os = "linux") && rig.config.lock().unwrap().tray {
                     let _ = w.hide();
                 }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let rig = w.state::<Arc<Rig>>();
-                if rig.config.lock().unwrap().tray {
+                if !cfg!(target_os = "linux") && rig.config.lock().unwrap().tray {
                     api.prevent_close();
                     rig.wallet_epoch.fetch_add(1, Ordering::Relaxed);
                     let _ = w.hide();
@@ -645,47 +651,57 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
-            notifications::preferences,
-            notifications::save_notifications,
-            notifications::notification_privacy,
-            notifications::test_notification,
-            snapshot,
-            wallet_screen::protect_wallet_screen,
-            configuration,
-            integrity,
-            updates::check_updates,
-            updates::download_update,
-            updates::install_update,
-            save,
-            transfer::review_transfer,
-            transfer::cancel_transfer,
-            transfer::confirm_transfer,
-            transfer::transfer_status,
-            vault::local_accounts,
-            vault::new_phrase,
-            vault::preview_phrase,
-            vault::save_local_account,
-            vault::check_local_account,
-            vault::change_local_password,
-            vault::backup::export_backup,
-            vault::backup::choose_backup,
-            vault::backup::inspect_backup,
-            vault::backup::restore_backup,
-            vault::backup::forget_backup,
-            contacts::wallet_contacts,
-            wallet::watch_accounts,
-            wallet::receive_qr,
-            wallet::wallet_activity,
-            local_analytics,
-            export_analytics,
-            public_data,
-            history,
-            clear_logs,
-            start,
-            stop,
-            external
-        ])
+        .invoke_handler(|invoke| {
+            #[cfg(target_os = "linux")]
+            if !platform::public_command(invoke.message.command()) {
+                invoke
+                    .resolver
+                    .reject("Unavailable in the Linux watch-only preview.");
+                return true;
+            }
+            let handle: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+                notifications::preferences,
+                notifications::save_notifications,
+                notifications::notification_privacy,
+                notifications::test_notification,
+                snapshot,
+                wallet_screen::protect_wallet_screen,
+                configuration,
+                integrity,
+                updates::check_updates,
+                updates::download_update,
+                updates::install_update,
+                save,
+                transfer::review_transfer,
+                transfer::cancel_transfer,
+                transfer::confirm_transfer,
+                transfer::transfer_status,
+                vault::local_accounts,
+                vault::new_phrase,
+                vault::preview_phrase,
+                vault::save_local_account,
+                vault::check_local_account,
+                vault::change_local_password,
+                vault::backup::export_backup,
+                vault::backup::choose_backup,
+                vault::backup::inspect_backup,
+                vault::backup::restore_backup,
+                vault::backup::forget_backup,
+                contacts::wallet_contacts,
+                wallet::watch_accounts,
+                wallet::receive_qr,
+                wallet::wallet_activity,
+                local_analytics,
+                export_analytics,
+                public_data,
+                history,
+                clear_logs,
+                start,
+                stop,
+                external
+            ];
+            handle(invoke)
+        })
         .run(tauri::generate_context!())
         .expect("Unable to open MyMFC");
 }
