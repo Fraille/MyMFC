@@ -5,7 +5,7 @@
 | Target | Scope |
 | --- | --- |
 | 0.6.0 | Address book, maximum spendable amount, transaction filters and notifications. English interface |
-| 0.7.0 | Signed updates, installers, independent security review and user documentation |
+| 0.7.0 | Full Windows installer, signed updates, independent security review and user documentation |
 | 0.8.0 | Linux preview, starting with x86-64 |
 | 0.9.0 | macOS preview, starting with Apple Silicon |
 | 1.0.0 | Stable release after public testing with a published platform and hardware support matrix |
@@ -17,6 +17,16 @@ Start platform separation during 0.5.1. Keep the wallet format, transaction chec
 For each port, verify node and miner availability, provenance and packaging before enabling mining. Test the wallet and analytics first, then CPU mining. Evaluate NVIDIA CUDA on Linux and a Metal backend on macOS separately. Enable GPU, Hybrid and multi-GPU modes only on verified configurations.
 
 Test native installation, upgrades, backups restored across all three systems with disposable accounts, payment cancellation, scheduling, emergency stop and worker cleanup. Plan signed Linux packages and a signed, notarized macOS build. Publish limitations with each preview.
+
+## 0.7.0 · Windows installation and updates
+
+Planned. Build on the existing per-user NSIS package for Windows 11 x64. A user should be able to download one setup EXE from a GitHub pre-release and use MyMFC without the repository or development tools.
+
+- **Setup wizard.** Use English copy, MyMFC branding and the Fraille publisher name. Show the version, install location and disk requirements. Offer a desktop shortcut and launch after setup. Create a Start menu entry and register MyMFC in Windows Installed apps.
+- **First launch.** Check WebView2 and offer installation if missing. Explain download failures and allow retry. Keep the wallet usable without a GPU or mining components. Never start mining during installation or on first launch.
+- **Upgrade and recovery.** Detect running instances, including the tray. Ask the user to finish active work before replacing files. Support upgrading from 0.6.0 and opening an existing development profile without duplicating the app or shortcuts. Preserve wallets, contacts, receipts, settings, history and synced node data. Verify signed updates before applying them and recover the working version if installation fails.
+- **Uninstall.** Remove installed binaries, shortcuts and application registration. Keep user data by default and explain where it remains. Never delete wallet files or backups as part of routine uninstall.
+- **Acceptance.** Test a clean Windows 11 VM with a standard user, missing WebView2, interrupted setup, invalid update signatures, upgrade, uninstall and reinstall. Use disposable profiles. Verify shortcut targets, wallet access, pending receipts, settings and node data after each applicable step. Document setup, recovery and signature verification alongside the independent security review.
 
 ## 0.6.0 · Wallet tools
 
