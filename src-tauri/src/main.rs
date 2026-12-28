@@ -240,7 +240,7 @@ fn snapshot(rig: App) -> Value {
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
-    json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root, "watchOnly":cfg!(target_os="linux")})
+    json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root, "linux":cfg!(target_os="linux")})
 }
 #[tauri::command]
 async fn integrity(rig: App<'_>) -> Result<(), String> {
@@ -653,10 +653,8 @@ fn main() {
         })
         .invoke_handler(|invoke| {
             #[cfg(target_os = "linux")]
-            if !platform::public_command(invoke.message.command()) {
-                invoke
-                    .resolver
-                    .reject("Unavailable in the Linux watch-only preview.");
+            if !platform::linux_command(invoke.message.command()) {
+                invoke.resolver.reject("Unavailable in the Linux preview.");
                 return true;
             }
             let handle: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![

@@ -1,18 +1,15 @@
-//! Linux and macOS development backend. No trusted mining binaries or native
-//! wallet prompts yet. Reject requests before launching processes or signing.
+//! Linux wallet and shared Unix profile rules. Mining remains unavailable.
 use super::{Gpu, LocalTime};
 use anyhow::{Result, bail};
 use std::{
     fs::File,
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command},
 };
 
-// Allow only public data and watch-list operations from WebKit. The wallet
-// worker remains available for isolated, synthetic offline compatibility tests.
 #[cfg(target_os = "linux")]
-pub fn public_command(command: &str) -> bool {
+pub fn linux_command(command: &str) -> bool {
     matches!(
         command,
         "configuration"
@@ -24,6 +21,21 @@ pub fn public_command(command: &str) -> bool {
             | "watch_accounts"
             | "receive_qr"
             | "wallet_activity"
+            | "local_accounts"
+            | "new_phrase"
+            | "preview_phrase"
+            | "save_local_account"
+            | "check_local_account"
+            | "change_local_password"
+            | "export_backup"
+            | "choose_backup"
+            | "inspect_backup"
+            | "restore_backup"
+            | "forget_backup"
+            | "review_transfer"
+            | "cancel_transfer"
+            | "confirm_transfer"
+            | "transfer_status"
     )
 }
 
@@ -120,16 +132,29 @@ pub fn local_time() -> Option<LocalTime> {
 #[cfg(not(test))]
 pub fn configure_worker(_: &mut Command) {}
 
-pub struct DialogOwner(());
-pub fn dialog_owner(_: &tauri::WebviewWindow) -> Result<DialogOwner, String> {
-    Err("Native wallet dialogs unavailable on this platform.".into())
+#[cfg(target_os = "linux")]
+mod dialogs;
+#[cfg(target_os = "linux")]
+pub(crate) use dialogs::*;
+
+#[cfg(not(target_os = "linux"))]
+mod unsupported {
+    use super::*;
+    use std::path::PathBuf;
+    pub struct DialogOwner(());
+    pub fn dialog_owner(_: &tauri::WebviewWindow) -> Result<DialogOwner, String> {
+        Err("Native wallet dialogs unavailable on this platform.".into())
+    }
+    pub fn confirm_payment(_: DialogOwner, _: &str) -> bool {
+        false
+    }
+    pub fn choose_backup_path(_: DialogOwner, _: bool) -> Result<Option<PathBuf>, String> {
+        Err("Native file picker unavailable.".into())
+    }
 }
-pub fn confirm_payment(_: DialogOwner, _: &str) -> bool {
-    false
-}
-pub fn choose_backup_path(_: DialogOwner, _: bool) -> Result<Option<PathBuf>, String> {
-    Err("Native file picker unavailable.".into())
-}
+#[cfg(not(target_os = "linux"))]
+pub(crate) use unsupported::*;
+
 pub fn create_backup(path: &Path) -> std::io::Result<File> {
     File::options()
         .create_new(true)
@@ -158,16 +183,12 @@ mod tests {
     use super::*;
     #[cfg(target_os = "linux")]
     #[test]
-    fn linux_ipc_enforces_watch_only() {
+    fn linux_ipc_allows_wallet_but_blocks_mining_and_updates() {
         for name in [
             "wallet_contacts",
             "watch_accounts",
             "receive_qr",
             "wallet_activity",
-        ] {
-            assert!(public_command(name));
-        }
-        for name in [
             "new_phrase",
             "save_local_account",
             "local_accounts",
@@ -177,11 +198,14 @@ mod tests {
             "restore_backup",
             "review_transfer",
             "confirm_transfer",
-            "start",
-            "install_update",
-            "unrecognized",
+            "choose_backup",
+            "check_local_account",
+            "transfer_status",
         ] {
-            assert!(!public_command(name));
+            assert!(linux_command(name));
+        }
+        for name in ["start", "install_update", "unrecognized"] {
+            assert!(!linux_command(name));
         }
     }
     #[test]
@@ -212,8 +236,6 @@ mod tests {
     fn no_native_helpers_or_fabricated_samples() {
         assert!(verify(Path::new(".")).is_err());
         assert!(Job::new().is_err());
-        assert!(!confirm_payment(DialogOwner(()), "Test"));
-        assert!(choose_backup_path(DialogOwner(()), false).is_err());
         assert!(devices().is_err());
         assert!(idle_seconds().is_none());
         assert!(Meter::new().sample().is_none());

@@ -425,7 +425,7 @@ export function Send({
                 </strong>
               )}
               <small>
-                Check both addresses and the amount in the Windows confirmation
+                Check both addresses and the amount in the system confirmation
                 dialog. A confirmed transfer cannot be reversed. The fee is
                 estimated and checked again before signing.
               </small>

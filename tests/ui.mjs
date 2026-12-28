@@ -140,7 +140,7 @@ function fixtures(qr) {
           window.protectedView = args.enabled;
           return;
         case "check_updates":
-          return args.preview ? "v0.8.0-dev.2" : null;
+          return args.preview ? "v0.8.0-dev.3" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -451,7 +451,7 @@ function fixtures(qr) {
           return {
             root: linux ? "/test/profile" : "C:/Test/MyMFC",
             settings,
-            watchOnly: linux,
+            linux,
           };
         case "public_data":
           return (
@@ -973,7 +973,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.8.0-dev.2").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.8.0-dev.3").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1295,7 +1295,7 @@ try {
   assert.equal(
     await page
       .getByRole("button", {
-        name: /Create wallet|Restore from backup|Start mining|Mining setup/,
+        name: /Start mining|Mining setup/,
       })
       .count(),
     0,
@@ -1326,6 +1326,7 @@ try {
   }
   await page.getByText("Linux preview", { exact: true }).waitFor();
   const publicCommands = [
+    "local_accounts",
     "configuration",
     "snapshot",
     "history",

@@ -7,8 +7,8 @@
       "icons/icon.png"
     ],
     "category": "Finance",
-    "shortDescription": "Watch MFCoin Mainnet addresses and network activity",
-    "longDescription": "MyMFC Linux preview for public addresses, contacts, receive QR codes and network statistics. No private keys or mining.",
+    "shortDescription": "MFCoin Mainnet wallet and network activity",
+    "longDescription": "Manage encrypted local accounts and backups, watch public addresses and review Mainnet transfers with a native GTK confirmation.",
     "linux": {
       "deb": {
         "depends": [

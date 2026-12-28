@@ -169,7 +169,12 @@ pub async fn choose_backup(window: tauri::WebviewWindow) -> Result<Option<String
         let Some(path) = crate::platform::choose_backup_path(handle, false)? else {
             return Ok(None);
         };
-        let data = File::open(path)
+        let mut options = File::options();
+        options.read(true);
+        #[cfg(target_os = "linux")]
+        crate::platform::restrict_backup_read(&mut options);
+        let data = options
+            .open(path)
             .map_err(|_| "Could not open backup.")
             .and_then(|mut f| {
                 read_file(&mut f).map_err(|_| "Damaged or unsupported MyMFC backup.")

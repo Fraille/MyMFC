@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exercise the extracted Linux package with a disposable profile and private X server.
-# Uses the same public test address as wallet.rs. No local accounts, signing or mining.
+# Uses the same public test address as wallet.rs. Only disposable test keys. No signing or mining.
 set -euo pipefail
 if [[ $EUID == 0 || $# != 1 ]]; then
   echo "Run as an ordinary user: bash tests/linux-ui.sh path/to/MyMFC_amd64.deb" >&2
@@ -55,13 +55,6 @@ def find(name, role=None, timeout=6):
         except Exception:
             pass
         time.sleep(0.18)
-    print(
-        [
-            (n.get_role_name(), n.get_name()[:42])
-            for n in nodes(a.get_desktop(0))
-            if n.get_name()
-        ][:55]
-    )
     raise AssertionError(name)
 
 
@@ -165,9 +158,55 @@ try:
     for name in ["history.sqlite", "wallet-v1.sqlite"]:
         assert (profile / name).stat().st_mode & 0o077 == 0
     print("Reopen, persisted data, profile permissions, remove OK")
-except Exception:
-    shot("error")
-    raise
+    click("Create wallet")
+    click("Generate 12 words")
+    find("I wrote them down", timeout=12)
+    click("Cancel")
+    click("Restore from phrase")
+    fill("English recovery phrase", "abandon "*11+"about")
+    click("Preview address")
+    fill("New local password", "synthetic-pass1")
+    fill("Repeat password", "synthetic-pass1")
+    click("Encrypt and save")
+    find("Lock now", timeout=15)
+    print("Generation and phrase restore OK")
+    click("Manage")
+    click("Back up wallet")
+    fill("Local password", "synthetic-pass1")
+    fill("New backup password", "synthetic-backup1")
+    fill("Repeat password", "synthetic-backup1")
+    click("Save backup")
+    time.sleep(2)
+    xd("windowfocus",xd("search", "--onlyvisible", "--name", "Save encrypted wallet backup").splitlines()[0])
+    xd("key", "ctrl+a")
+    xd("type", "--delay", "6",str(Path.home()/"test.mymfc"))
+    xd("key", "Return")
+    find("Done", timeout=12)
+    assert (Path.home()/"test.mymfc").stat().st_mode & 0o777 == 0o600
+    print("Export OK")
+    proc.terminate()
+    proc.wait(timeout=5)
+    time.sleep(.5)
+    import os
+    os.environ["XDG_DATA_HOME"]=str(Path.home()/"restore")
+    proc, wid = launch()
+    click("Restore from backup")
+    click("Choose file")
+    time.sleep(1)
+    xd("windowfocus",xd("search", "--onlyvisible", "--name", "Open encrypted wallet backup").splitlines()[0])
+    xd("key", "ctrl+l")
+    time.sleep(.4)
+    xd("type", "--delay", "6",str(Path.home()/"test.mymfc"))
+    time.sleep(.5)
+    xd("key", "Return")
+    fill("Backup password", "synthetic-backup1")
+    click("Verify backup")
+    fill("New local password", "synthetic-pass2")
+    fill("Repeat password", "synthetic-pass2")
+    click("Restore account")
+    find("Lock now", timeout=12)
+    print("Restore OK")
+
 finally:
     if proc.poll() is None:
         proc.terminate()

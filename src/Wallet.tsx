@@ -26,7 +26,7 @@ type Activity = {
   }[];
 };
 type Props = {
-  watchOnly: boolean;
+  linux: boolean;
   contactsPage: boolean;
   manage: boolean;
   side: HTMLDivElement | null;
@@ -79,7 +79,7 @@ function Receive({ address }: { address: string }) {
 }
 
 function Details({
-  watchOnly,
+  linux,
   local,
   address,
   active,
@@ -197,7 +197,7 @@ function Details({
                 </small>
               )}
             </section>
-            {!watchOnly && (
+            {!linux && (
               <section>
                 <small>
                   {current
@@ -256,43 +256,47 @@ function Details({
                 </button>
               </form>
             )}
-            <div className="walletSetting">
-              <div>
-                {watchOnly ? "Watch list" : "Mining payout"}
-                {watchOnly ? (
-                  <small>Saved on this computer</small>
-                ) : (
-                  <small>
-                    {current ? "Current payout address" : "Not used for mining"}
-                  </small>
-                )}
-              </div>
-              <div className="walletActions">
-                {!watchOnly && !current && (
-                  <>
+            {(!linux || !local) && (
+              <div className="walletSetting">
+                <div>
+                  {linux ? "Watch list" : "Mining payout"}
+                  {linux ? (
+                    <small>Saved on this computer</small>
+                  ) : (
+                    <small>
+                      {current
+                        ? "Current payout address"
+                        : "Not used for mining"}
+                    </small>
+                  )}
+                </div>
+                <div className="walletActions">
+                  {!linux && !current && (
+                    <>
+                      <button
+                        disabled={active || busy}
+                        onClick={() => setConfirmation("payout")}
+                      >
+                        Use for mining
+                      </button>
+                    </>
+                  )}
+                  {!local && (
                     <button
-                      disabled={active || busy}
-                      onClick={() => setConfirmation("payout")}
+                      className="link"
+                      disabled={busy}
+                      onClick={() => setConfirmation("remove")}
                     >
-                      Use for mining
+                      Remove
                     </button>
-                  </>
-                )}
-                {!local && (
-                  <button
-                    className="link"
-                    disabled={busy}
-                    onClick={() => setConfirmation("remove")}
-                  >
-                    Remove
-                  </button>
+                  )}
+                </div>
+                {message && <small role="status">{message}</small>}
+                {active && !current && (
+                  <small>Stop mining before changing the payout address.</small>
                 )}
               </div>
-              {message && <small role="status">{message}</small>}
-              {active && !current && (
-                <small>Stop mining before changing the payout address.</small>
-              )}
-            </div>
+            )}
             {confirmation && (
               <div className="walletConfirm">
                 <span>
@@ -511,7 +515,7 @@ export function Wallet(props: Props) {
   const [selected, setSelected] = useState("");
   useEffect(() => {
     let live = true;
-    if (props.watchOnly) return;
+    if (props.linux) return;
     invoke("protect_wallet_screen", { enabled: true })
       .then(() => {
         if (live) setProtection("ready");
@@ -523,7 +527,7 @@ export function Wallet(props: Props) {
       live = false;
       void invoke("protect_wallet_screen", { enabled: false }).catch(() => {});
     };
-  }, [retry, props.watchOnly]);
+  }, [retry, props.linux]);
   useEffect(() => {
     if (props.privacy) return;
     let last = Date.now();
@@ -572,9 +576,9 @@ export function Wallet(props: Props) {
     return (
       <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
     );
-  if (!props.watchOnly && protection === "pending")
+  if (!props.linux && protection === "pending")
     return <Empty>Preparing wallet…</Empty>;
-  if (!props.watchOnly && protection === "failed")
+  if (!props.linux && protection === "failed")
     return (
       <section>
         <p role="alert">
@@ -591,13 +595,21 @@ export function Wallet(props: Props) {
       </section>
     );
   return (
-    <WalletView
-      key={cycle}
-      {...props}
-      selected={selected}
-      setSelected={setSelected}
-      lock={() => setCycle((c) => c + 1)}
-    />
+    <>
+      {props.linux && props.manage && (
+        <small role="note">
+          Screen capture is not blocked on Linux. Stop screen sharing before
+          handling recovery words or passwords.
+        </small>
+      )}
+      <WalletView
+        key={cycle}
+        {...props}
+        selected={selected}
+        setSelected={setSelected}
+        lock={() => setCycle((c) => c + 1)}
+      />
+    </>
   );
 }
 
@@ -743,18 +755,16 @@ function WalletView({
       .catch(() => {
         if (current) setError("Contacts unavailable.");
       });
-    if (props.watchOnly) setLoaded(true);
-    else
-      invoke<string[]>("local_accounts")
-        .then((a) => {
-          if (current) {
-            setLocal(a);
-            setLoaded(true);
-          }
-        })
-        .catch(() => {
-          if (current) setUnavailable(true);
-        });
+    invoke<string[]>("local_accounts")
+      .then((a) => {
+        if (current) {
+          setLocal(a);
+          setLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (current) setUnavailable(true);
+      });
     invoke<string[]>("watch_accounts", { action: "list", address: "" })
       .then((a) => {
         if (current) {
@@ -771,7 +781,7 @@ function WalletView({
     return () => {
       current = false;
     };
-  }, [props.watchOnly]);
+  }, [props.linux]);
   async function update(action: "add" | "remove", target: string) {
     setBusy(true);
     setError("");
@@ -874,65 +884,36 @@ function WalletView({
           </select>
         )}
       </section>
-      {props.watchOnly &&
-        !address &&
-        !props.contactsPage &&
-        props.side &&
-        createPortal(
-          <section>
-            <small>Public addresses only</small>
-            <p>No keys are needed. This preview cannot send funds.</p>
-          </section>,
-          props.side,
-        )}
       {!address && !props.manage && !props.contactsPage && !error && (
         <Panel title="No wallets yet">
-          {props.watchOnly ? (
-            <p>
-              Watch a public Mainnet address to see its balance, receive QR code
-              and recent activity. Never enter a recovery phrase or private key.
-            </p>
-          ) : (
-            <p>
-              Create a wallet, restore one or watch a public Mainnet address.
-            </p>
-          )}
+          <p>Create a wallet, restore one or watch a public Mainnet address.</p>
           <div className="walletActions walletAdd">
-            {!props.watchOnly && (
-              <>
-                <button
-                  className="primary"
-                  onClick={() => {
-                    setAction("Create");
-                    props.navigate(true);
-                  }}
-                >
-                  Create wallet
-                </button>
-                <button
-                  onClick={() => {
-                    setAction("Restore");
-                    props.navigate(true);
-                  }}
-                >
-                  Import from phrase
-                </button>
-                <button
-                  onClick={() => {
-                    setAction("Import");
-                    props.navigate(true);
-                  }}
-                >
-                  Restore from backup
-                </button>
-              </>
-            )}
             <button
-              className={props.watchOnly ? "primary" : undefined}
-              onClick={() => props.navigate(true)}
+              className="primary"
+              onClick={() => {
+                setAction("Create");
+                props.navigate(true);
+              }}
             >
-              Watch address
+              Create wallet
             </button>
+            <button
+              onClick={() => {
+                setAction("Restore");
+                props.navigate(true);
+              }}
+            >
+              Import from phrase
+            </button>
+            <button
+              onClick={() => {
+                setAction("Import");
+                props.navigate(true);
+              }}
+            >
+              Restore from backup
+            </button>
+            <button onClick={() => props.navigate(true)}>Watch address</button>
           </div>
         </Panel>
       )}
@@ -975,7 +956,6 @@ function WalletView({
         )}
       {props.contactsPage && !locked && (
         <Contacts
-          watchOnly={props.watchOnly}
           contacts={contacts}
           update={setContacts}
           sender={owned ? address : ""}
@@ -1027,43 +1007,37 @@ function WalletView({
       )}
       {props.manage && (
         <>
-          {(!props.watchOnly || address) && (
-            <Panel title={props.watchOnly ? "Watch list" : "Add wallet"}>
-              <div className="walletActions walletAdd">
-                {!props.watchOnly && (
-                  <>
-                    <button onClick={() => setAction("Create")}>
-                      Create account
-                    </button>
-                    <button onClick={() => setAction("Restore")}>
-                      Restore from phrase
-                    </button>
-                    <button onClick={() => setAction("Import")}>
-                      Restore from backup
-                    </button>
-                  </>
-                )}
-                {address && (
-                  <button
-                    onClick={() => {
-                      setAdding(!adding);
-                      setDraft("");
-                      setError("");
-                    }}
-                  >
-                    {adding ? (
-                      "Cancel"
-                    ) : (
-                      <>
-                        <Plus size={15} />
-                        Watch address
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </Panel>
-          )}
+          <Panel title="Add wallet">
+            <div className="walletActions walletAdd">
+              <button onClick={() => setAction("Create")}>
+                Create account
+              </button>
+              <button onClick={() => setAction("Restore")}>
+                Restore from phrase
+              </button>
+              <button onClick={() => setAction("Import")}>
+                Restore from backup
+              </button>
+              {address && (
+                <button
+                  onClick={() => {
+                    setAdding(!adding);
+                    setDraft("");
+                    setError("");
+                  }}
+                >
+                  {adding ? (
+                    "Cancel"
+                  ) : (
+                    <>
+                      <Plus size={15} />
+                      Watch address
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </Panel>
           {(adding || !address) && (
             <Panel title="Watch a Mainnet address">
               <form

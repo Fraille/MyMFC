@@ -108,7 +108,7 @@ const pages = {
   Settings,
 };
 type Page = keyof typeof pages;
-type Setup = { settings: Config; root: string; watchOnly?: boolean };
+type Setup = { settings: Config; root: string; linux?: boolean };
 const publicPages: Page[] = [
   "Wallet",
   "Contacts",
@@ -195,8 +195,8 @@ const labels: Record<Page, string> = {
 };
 function App() {
   const [setup, setSetup] = useState<Setup>();
-  const watchOnly = setup?.watchOnly === true;
-  const updates = useUpdates(!!setup && !watchOnly);
+  const linux = setup?.linux === true;
+  const updates = useUpdates(!!setup && !linux);
   const [rail, setRail] = useState(false),
     [slim, setSlim] = useState(false),
     [privacy, setPrivacy] = useState(false);
@@ -301,7 +301,7 @@ function App() {
   useEffect(() => {
     invoke<Setup>("configuration")
       .then((x) => {
-        if (x.watchOnly) setPage("Wallet");
+        if (x.linux) setPage("Wallet");
         else verify();
         setSetup(x);
         setDraft(x.settings);
@@ -452,7 +452,7 @@ function App() {
     <div
       className={
         "shell concept" +
-        (watchOnly && !walletPage ? " publicWide" : "") +
+        (linux && !walletPage ? " publicWide" : "") +
         (rail ? " rail" : "") +
         (slim ? " slim" : "") +
         (found ? " found" : "")
@@ -468,30 +468,26 @@ function App() {
           </button>
         </div>
         <nav aria-label="Main navigation">
-          {(watchOnly ? publicPages : (Object.keys(pages) as Page[])).map(
-            (p) => {
-              const Icon = pages[p];
-              return (
-                <Fragment key={p}>
-                  {p === "Overview" && <small>Mining</small>}
-                  {p === "Wallet" && <small>Wallet</small>}
-                  {p === "Network" && <small>Network</small>}
-                  {p === (watchOnly ? "Settings" : "Node") && (
-                    <small>System</small>
-                  )}
-                  <button
-                    aria-label={labels[p]}
-                    title={labels[p]}
-                    aria-current={p === page ? "page" : undefined}
-                    onClick={() => go(p)}
-                  >
-                    <Icon size={18} />
-                    <span>{labels[p]}</span>
-                  </button>
-                </Fragment>
-              );
-            },
-          )}
+          {(linux ? publicPages : (Object.keys(pages) as Page[])).map((p) => {
+            const Icon = pages[p];
+            return (
+              <Fragment key={p}>
+                {p === "Overview" && <small>Mining</small>}
+                {p === "Wallet" && <small>Wallet</small>}
+                {p === "Network" && <small>Network</small>}
+                {p === (linux ? "Settings" : "Node") && <small>System</small>}
+                <button
+                  aria-label={labels[p]}
+                  title={labels[p]}
+                  aria-current={p === page ? "page" : undefined}
+                  onClick={() => go(p)}
+                >
+                  <Icon size={18} />
+                  <span>{labels[p]}</span>
+                </button>
+              </Fragment>
+            );
+          })}
         </nav>
         <div className="grow" />
         {active && (
@@ -527,7 +523,7 @@ function App() {
             </button>
           )}
           <p>
-            0.8.0 · Linux preview with public wallets, contacts and Mainnet
+            0.8.0 · Linux preview with encrypted wallets, contacts and Mainnet
             data.
           </p>
           <p>0.7.0 · Windows setup and signed updates.</p>
@@ -592,7 +588,7 @@ function App() {
               aria-pressed={privacy}
               onClick={() => {
                 setPrivacy(!privacy);
-                if (!watchOnly)
+                if (!linux)
                   void invoke("notification_privacy", {
                     enabled: !privacy,
                   }).catch(() =>
@@ -962,7 +958,7 @@ function App() {
           {walletPage && (
             <Wallet
               key={snap.walletEpoch}
-              watchOnly={watchOnly}
+              linux={linux}
               contactsPage={page === "Contacts"}
               manage={page === "Manage"}
               navigate={(manage) => go(manage ? "Manage" : "Wallet")}
@@ -1051,16 +1047,15 @@ function App() {
           )}
           {page === "Settings" && (
             <>
-              {watchOnly ? (
+              {linux ? (
                 <Panel title="Linux preview">
                   <div className="rows">
                     <div className="pair">
-                      MyMFC<b>0.8.0-dev.1 · x86_64</b>
+                      MyMFC<b>0.8.0-dev.2 · x86_64</b>
                     </div>
                     <p>
-                      Watch public Mainnet addresses and manage contacts. Local
-                      keys, transfers, mining and automatic updates are
-                      unavailable in this build.
+                      Encrypted local wallets and public addresses. Mining and
+                      automatic updates remain unavailable on Linux.
                     </p>
                     <button
                       className="link"
@@ -1147,12 +1142,12 @@ function App() {
                 <div className="rows">
                   <code>
                     {setup.root}
-                    {watchOnly ? "/" : "\\"}history.sqlite
+                    {linux ? "/" : "\\"}history.sqlite
                   </code>
-                  {watchOnly ? (
+                  {linux ? (
                     <small>
-                      Watch list and local preferences. Contacts are saved in
-                      wallet-v1.sqlite in the same folder.
+                      Local keys and contacts are in wallet-v1.sqlite. Keep an
+                      encrypted backup separately.
                     </small>
                   ) : (
                     <>
@@ -1204,24 +1199,22 @@ function App() {
           )}
         </div>
       </main>
-      {(!watchOnly || walletPage) && (
+      {(!linux || walletPage) && (
         <aside className="control">
           <header>
             <h2>{details ? "Wallet details" : "Mining control"}</h2>
             <button
               className="icon"
-              title={
-                watchOnly ? "Toggle wallet details" : "Toggle mining controls"
-              }
+              title={linux ? "Toggle wallet details" : "Toggle mining controls"}
               onClick={() => setSlim(!slim)}
             >
               <PanelRight size={18} />
             </button>
           </header>
           {details && <div ref={setWalletPanel} className="walletAside" />}
-          {watchOnly ? (
+          {linux ? (
             <section className="bottomNode">
-              <small>Linux preview · Watch only</small>
+              <small>Linux preview · Local wallet</small>
               <div className="pair">
                 Mainnet
                 <b>

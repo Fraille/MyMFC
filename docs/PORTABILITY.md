@@ -1,6 +1,6 @@
 # Linux and macOS compatibility audit
 
-Baseline is the Windows 0.7.0-dev.4 preview. The first targets are Linux x86-64 (GNU) and macOS arm64. Windows x64 and the [Linux watch-only preview](LINUX.md) have automated desktop checks. Keep development profiles disposable on both new targets.
+Baseline is the Windows 0.7.0-dev.4 preview. The first targets are Linux x86-64 (GNU) and macOS arm64. Windows x64 and the [Linux wallet preview](LINUX.md) have automated desktop checks. Keep development profiles disposable on both new targets.
 
 ## What stays shared
 
@@ -12,7 +12,7 @@ React views and Tauri command names, Mainnet validation, QR generation, fee and 
 | --- | --- | --- |
 | Rust and WebView | Cargo selects the Windows bindings and updater plugin only for Windows. Linux resolves GTK, WebKitGTK and AppIndicator. macOS resolves AppKit and WebKit. | Run locked native builds. Check WebKit IPC, clipboard, CSP, fonts, scaling and QR rendering. The mocked UI suite uses Edge. The native Ubuntu suite uses WebKitGTK. |
 | Data and locking | Tauri resolves app-local data. SQLite and the instance file lock are shared. | Test private profile directories, database and WAL permissions, duplicate launch, debug profile separation, interrupted writes and non-ASCII paths. Use synthetic accounts only. |
-| Wallet | Windows dialogs, default-No approval and capture policy live in platform/windows/dialogs.rs. Linux exposes only public wallet commands and makes no screen protection claim. macOS keeps the view hidden. Payment confirmation fails before signing. Backup dialogs are unavailable. | Validate native parented dialogs, focus, cancellation, stale reviews, protection policy and worker isolation on each OS. Test encrypted restore in both directions with disposable profiles. Keep signing disabled until approved. |
+| Wallet | Windows dialogs, default-No approval and capture policy live in platform/windows/dialogs.rs. Linux uses parented GTK prompts with Cancel as default and local backup choosers. Screen capture remains possible. macOS keeps local wallet operations disabled. | Validate native parented dialogs, focus, cancellation, stale reviews, protection policy and worker isolation on each OS. Test encrypted restore in both directions with disposable profiles. Keep macOS signing disabled until approved. |
 | Backups and clock | Shared validation and readback. Exclusive creation on Windows, create-new with mode 0600 on Unix. GetLocalTime and localtime_r supply Sunday-based local days. | Check time-zone changes, DST and weekly overrides. Test no overwrite, permissions and file-picker cancellation on real filesystems. |
 | Mining | Windows retains pinned binaries, read locks, suspended launch inside a kill-on-close Job and console shutdown. Unix rejects starts before session creation, verification and job creation. | Establish trusted binaries and per-target hashes, verify gate and RPC compatibility, and prove descendant cleanup on quit, crash and restart. Start with fixture processes, then separately authorized CPU tests. |
 | GPU and energy | NVIDIA discovery, idle time and EMI are Windows implementations. Unix reports unavailable readings. | Validate Linux driver paths, access and sensor loss before enabling CUDA. Apple Silicon needs a separately validated compute backend. No GPU, hybrid or multi-GPU claims yet. |

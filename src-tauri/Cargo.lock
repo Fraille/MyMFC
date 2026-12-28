@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "mymfc"
-version = "0.8.0-dev.1"
+version = "0.8.0-dev.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2155,6 +2155,7 @@ dependencies = [
  "blake2",
  "bs58",
  "chacha20poly1305",
+ "gtk",
  "hex",
  "libc",
  "open",

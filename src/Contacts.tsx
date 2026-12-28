@@ -4,13 +4,12 @@ import { ArrowUpRight, Plus } from "lucide-react";
 import { Panel } from "./panels";
 export type Contact = { name: string; address: string };
 type Props = {
-  watchOnly: boolean;
   contacts: Contact[];
   sender: string;
   update: (rows: Contact[]) => void;
   send: (address: string) => void;
 };
-export function Contacts({ watchOnly, contacts, sender, update, send }: Props) {
+export function Contacts({ contacts, sender, update, send }: Props) {
   const [mode, setMode] = useState<"add" | "rename" | "remove">();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -143,11 +142,9 @@ export function Contacts({ watchOnly, contacts, sender, update, send }: Props) {
       <div className="localAccount">
         <small>
           Saved on this computer · Mainnet only.{" "}
-          {watchOnly
-            ? "Public addresses only."
-            : sender
-              ? "Check the full address before sending."
-              : "Select a local wallet to send MFC."}
+          {sender
+            ? "Check the full address before sending."
+            : "Select a local wallet to send MFC."}
         </small>
         {contacts.length > 0 && (
           <input
