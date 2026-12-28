@@ -1,6 +1,6 @@
 # MyMFC for MFCoin 2.0
 
-Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.6.0 in development. The 0.4.0 Windows preview was verified offline. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.7.0 in development. The 0.4.0 Windows preview was verified offline. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
 
 ## Wallet (0.6.0 development)
 
@@ -121,16 +121,20 @@ npm run tauri build
 
 ## Run an existing build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.6.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.7.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+
+Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Desktop shortcut and Mining components are optional. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
+
+Run a newer setup to upgrade the installed copy in place. Windows Settings → Apps → Installed apps → MyMFC removes the installed application and its shortcuts. The installer leaves source builds and project shortcuts alone. Keep an encrypted wallet backup before upgrading or changing computers.
 
 Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
 
-1. In PowerShell from the project directory, run `.\scripts\install-components.ps1` once if the components are missing. It downloads the pinned MFC Miner Windows archive, verifies SHA-256, extracts only the three required files and never launches them. Already verified files are reused.
+1. Choose Mining components in setup. Alternatively, in PowerShell from the project directory, run `.\scripts\install-components.ps1` once if the components are missing. It downloads the pinned MFC Miner Windows archive, verifies SHA-256, extracts only the three required files and never launches them. Already verified files are reused.
 2. In Settings, paste only your public Mainnet mfcx address, choose CPU, GPU or Hybrid and the desired devices and save. The address is looked up on mf.life. Confirm it belongs to your external wallet. The checksum cannot establish ownership. No seed, wallet password or private key is needed.
 3. For CUDA, choose a manual load (default 50%) or set both local start times and loads under Mining setup → GPU schedule. Check Use schedule and click Apply schedule. To return to the saved manual load, uncheck it and apply. This only changes the duty cycle during an existing session. The temperature limit (default 82 °C) applies only to GPU mining. CPU mode uses the node directly with the saved thread count. Choose Start mining only when you intend to run the selected workers. The first sync needs time, network bandwidth and disk space. Watch the console and local node progress. A public Mainnet reference must be available.
 4. Stop mining ends the session. Emergency stop in the sidebar or tray terminates the managed job. Closing the window exits by default. If you enable tray mode, minimizing or closing hides the window and an active session continues. Left-click the tray icon to return. Hover for status and rate. Right-click to start with saved settings, stop, open the console or quit.
 
-Data lives in `%LOCALAPPDATA%\com.fraille.mymfc`. The node database is separate from history.sqlite. Uninstalling the app may leave user data and optional helpers there. Treat node-data as private. Only one instance may use the profile.
+Data lives in `%LOCALAPPDATA%\com.fraille.mymfc`. The node database is separate from history.sqlite. Uninstalling the app preserves user data and optional helpers there. Treat node-data as private. Only one instance may use the profile.
 
 ## Build from source
 

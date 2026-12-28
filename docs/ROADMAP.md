@@ -20,7 +20,7 @@ Test native installation, upgrades, backups restored across all three systems wi
 
 ## 0.7.0 · Windows installation and updates
 
-Planned. Build on the existing per-user NSIS package for Windows 11 x64. A user should be able to download one setup EXE from a GitHub pre-release and use MyMFC without the repository or development tools.
+In development. The branded per-user Windows 11 x64 NSIS wizard supports installation, manual upgrades, optional mining downloads and profile-preserving removal. Signed automatic updates, clean VM acceptance, security review and pre-release publication remain open. A user should be able to download one setup EXE from a GitHub pre-release and use MyMFC without the repository or development tools.
 
 - **Setup wizard.** Use English copy, MyMFC branding and the Fraille publisher name. Show the version, install location and disk requirements. Offer a desktop shortcut and launch after setup. Create a Start menu entry and register MyMFC in Windows Installed apps.
 - **First launch.** Check WebView2 and offer installation if missing. Explain download failures and allow retry. Keep the wallet usable without a GPU or mining components. Never start mining during installation or on first launch.
@@ -30,7 +30,7 @@ Planned. Build on the existing per-user NSIS package for Windows 11 x64. A user 
 
 ## 0.6.0 · Wallet tools
 
-In development. Local Mainnet contacts with search, rename, removal and transfer prefilling are available. MAX uses integer base units, estimates fees at a pinned block and leaves the account reserve. Recent activity supports combined direction and status filters. Windows notifications are available for incoming MFC, transfer outcomes, local block finds, abnormal session stops and lost node connectivity. Each category is opt-in and amounts are hidden by default.
+Implemented on dev. Local Mainnet contacts with search, rename, removal and transfer prefilling are available. MAX uses integer base units, estimates fees at a pinned block and leaves the account reserve. Recent activity supports combined direction and status filters. Windows notifications are available for incoming MFC, transfer outcomes, local block finds, abnormal session stops and lost node connectivity. Each category is opt-in and amounts are hidden by default.
 
 ## 0.5.1 · Wallet Security & Trust
 

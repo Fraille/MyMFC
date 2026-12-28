@@ -492,14 +492,17 @@ function App() {
           title="View changes"
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.6.0</span> DEV
+          <span>v0.7.0</span> DEV
         </button>
         <dialog ref={changes}>
           <header>
             <h2>MyMFC · Development build</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
-          <p>0.6.0 · Local contacts and fee-aware MAX transfers.</p>
+          <p>0.7.0 · Windows setup and upgrades.</p>
+          <p>
+            0.6.0 · Contacts, MAX, activity filters and Windows notifications.
+          </p>
           <p>
             0.5.1 · Wallet auto-lock, capture protection, encrypted backups, My
             wallet and Manage, wallet names, contextual controls and local
@@ -1087,6 +1090,12 @@ function App() {
                     <b className={ok ? "" : "bad"}>{verification}</b>
                   </div>
                   <code>{setup.root}\components\1.10.2</code>
+                  {!ok && (
+                    <small>
+                      Run MyMFC Setup and select Mining components to add the
+                      verified files. Wallet features work without them.
+                    </small>
+                  )}
                 </div>
               </Panel>
               <Panel title="Local storage">
@@ -1122,7 +1131,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.6.0{" "}
+                    MyMFC for MFCoin 2.0 · 0.7.0{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>
