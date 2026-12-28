@@ -374,8 +374,9 @@ function fixtures(qr) {
             throw Error("Wrong password");
           return;
         case "watch_accounts":
-          if (args.action === "add") watched = [args.address];
-          if (args.action === "remove") watched = [];
+          if (args.action === "add") watched = [...watched, args.address];
+          if (args.action === "remove")
+            watched = watched.filter((a) => a !== args.address);
           return watched;
         case "receive_qr":
           return args.address === address ? qr : [];
@@ -570,6 +571,21 @@ try {
     window.failProtection = false;
   });
   await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByText("No wallets yet").waitFor({ timeout: 4000 });
+  assert.equal(await page.locator(".walletBalance").count(), 0);
+  await page.getByRole("button", { name: "Watch address" }).click();
+  await page
+    .getByLabel("Public wallet address")
+    .fill("mfcx1qr0q6mcy33zau35pvz8qnt87z02mzmrp04ehd7n0d4m67rg8c4axwm22jed");
+  await page.getByRole("button", { name: "Add address" }).click();
+  await page.locator(".walletAside code").waitFor({ timeout: 4000 });
+  await go("My wallet");
+  await page.getByText("Hide balance").click();
+  assert.equal(
+    await page.locator(".walletBalance strong").first().innerText(),
+    "••••",
+  );
+  await page.getByText("Show balance").click();
   await page.locator(".walletAside code").waitFor({ timeout: 4000 });
   await page.getByRole("button", { name: "Receive", exact: true }).click();
   await page
@@ -619,6 +635,9 @@ try {
   await page.getByLabel("Repeat password").fill("fixture password");
   await walletButton("Encrypt and save").click();
   await go("Manage");
+  await page
+    .getByText("No backup recorded on this device.")
+    .waitFor({ timeout: 3000 });
   await walletButton("Verify password").click();
   await page.getByLabel("Local password").fill("fixture password");
   await walletButton("Check password").click();
@@ -650,6 +669,10 @@ try {
   await walletButton("Save backup").click();
   await page.getByText(/Backup saved and verified/).waitFor({ timeout: 3000 });
   await walletButton("Done").click();
+  assert.equal(
+    await page.getByText("No backup recorded on this device.").count(),
+    0,
+  );
   await walletButton("Restore from backup").click();
   await walletButton("Choose file").click();
   await page.getByLabel("Backup password").fill("incorrect fixture");
@@ -837,6 +860,7 @@ try {
   await page
     .getByText("Finalized · #398,490", { exact: true })
     .waitFor({ timeout: 3000 });
+  await walletButton("Copy transaction hash").waitFor({ timeout: 3000 });
   await page.getByText("Paid fee · 0.0015 MFC").waitFor({ timeout: 3000 });
   await go("Contacts");
   await walletButton("Remove").click();
@@ -1071,6 +1095,15 @@ try {
   await page.waitForFunction((a) => window.saved?.address === a, other, {
     timeout: 4000,
   });
+  await go("Mining setup");
+  await page.getByLabel("Stop at temperature").selectOption("75");
+  await page.waitForFunction(() => window.saved.limit === 75);
+  await page.getByLabel("Network refresh").selectOption("60");
+  await page.waitForFunction(() => window.saved.refresh === 60);
+  await page.getByLabel(/Keep running in the tray/).check();
+  await page.waitForFunction(() => window.saved.tray === true);
+  await go("Settings");
+  assert.equal(await page.getByText("Mining preferences").count(), 0);
   await go("Mining setup");
   await page.getByLabel("Adapt GPU workload").check();
   await page.getByRole("button", { name: "Silent", exact: true }).click();

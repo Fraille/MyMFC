@@ -10,6 +10,20 @@ type Props = {
   close: () => void;
   done: (account: string) => void;
 };
+export function backupRecorded(address: string) {
+  try {
+    return localStorage.getItem("wallet-backup:" + address) === "1";
+  } catch {
+    return false;
+  }
+}
+function recordBackup(address: string) {
+  try {
+    localStorage.setItem("wallet-backup:" + address, "1");
+  } catch {
+    /* A metadata error must not change a successful export. */
+  }
+}
 function forget(token: string) {
   void invoke("forget_backup", { token }).catch(() => {});
 }
@@ -101,6 +115,7 @@ export function Backup({ account, restoring, accounts, close, done }: Props) {
           expected,
           localPassword: pass,
         });
+        recordBackup(expected);
         if (mounted.current) done(expected);
       } else {
         const ok = await invoke<boolean>("export_backup", {
@@ -108,6 +123,7 @@ export function Backup({ account, restoring, accounts, close, done }: Props) {
           password,
           backupPassword: pass,
         });
+        if (ok) recordBackup(account);
         if (mounted.current) setSaved(ok);
       }
     } catch (e) {

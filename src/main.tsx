@@ -693,10 +693,54 @@ function App() {
                             />
                           )}
                         </div>
-                        <div className="pair">
-                          Safety stop<b>{c.limit} °C</b>
-                        </div>
+                        <label className="pair">
+                          Stop at temperature
+                          <select
+                            disabled={active}
+                            value={c.limit}
+                            onChange={(e) =>
+                              save({ ...c, limit: +e.target.value })
+                            }
+                          >
+                            {[65, 70, 75, 80, 82, 85].map((t) => (
+                              <option key={t} value={t}>
+                                {t} °C
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       </>
+                    )}
+                    <label className="pair">
+                      Network refresh
+                      <select
+                        disabled={active}
+                        value={c.refresh}
+                        onChange={(e) =>
+                          save({ ...c, refresh: +e.target.value })
+                        }
+                      >
+                        {[30, 60, 120].map((t) => (
+                          <option key={t} value={t}>
+                            {t} s
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="pair">
+                      Keep running in the tray on minimize or close
+                      <input
+                        disabled={active}
+                        type="checkbox"
+                        checked={c.tray}
+                        onChange={(e) => save({ ...c, tray: e.target.checked })}
+                      />
+                    </label>
+                    {active && (
+                      <small>
+                        Stop mining to change device, safety, refresh or tray
+                        settings.
+                      </small>
                     )}
                     <div className="pair">Public payout{payout}</div>
                     <div className="pair">
@@ -1012,8 +1056,17 @@ function App() {
                   />
                   <small>
                     Use only a public Mainnet address. Saving enables balance
-                    lookups at mf.life.
+                    lookups at mf.life. This does not add a wallet.
                   </small>
+                  <div className="flex justify-end">
+                    <button
+                      className="primary"
+                      disabled={active || draft.address === c.address}
+                      onClick={() => save({ ...c, address: draft.address })}
+                    >
+                      Save address
+                    </button>
+                  </div>
                 </div>
               </Panel>
               <Notifications privacy={privacy} />
@@ -1022,75 +1075,6 @@ function App() {
                 state={updates}
                 open={() => external("releases")}
               />
-              <Panel title="Mining preferences">
-                {active && (
-                  <p className="note">
-                    Stop the session to edit preferences. GPU load is available
-                    in Mining setup.
-                  </p>
-                )}
-                <fieldset disabled={active} className="rows">
-                  <DeviceMode
-                    config={draft}
-                    capacity={snap.capacity}
-                    save={setDraft}
-                  />
-                  {!draft.cpu && (
-                    <>
-                      <GpuPicker c={draft} snap={snap} save={setDraft} />
-                      <label className="pair">
-                        Stop at temperature
-                        <select
-                          value={draft.limit}
-                          onChange={(e) =>
-                            setDraft({ ...draft, limit: +e.target.value })
-                          }
-                        >
-                          {[65, 70, 75, 80, 82, 85].map((t) => (
-                            <option key={t} value={t}>
-                              {t} °C
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </>
-                  )}
-                  <label className="pair">
-                    Network refresh
-                    <select
-                      value={draft.refresh}
-                      onChange={(e) =>
-                        setDraft({ ...draft, refresh: +e.target.value })
-                      }
-                    >
-                      {[30, 60, 120].map((t) => (
-                        <option key={t} value={t}>
-                          {t} s
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="pair">
-                    Keep running in the tray on minimize or close
-                    <input
-                      type="checkbox"
-                      checked={draft.tray}
-                      onChange={(e) =>
-                        setDraft({ ...draft, tray: e.target.checked })
-                      }
-                    />
-                  </label>
-                  <div className="flex justify-end">
-                    <button
-                      className="primary"
-                      disabled={active}
-                      onClick={() => save(draft)}
-                    >
-                      Save settings
-                    </button>
-                  </div>
-                </fieldset>
-              </Panel>
               <Panel
                 title="Mining components"
                 action={

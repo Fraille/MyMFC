@@ -52,6 +52,7 @@ export function Send({
   const recipients = contacts.filter((c) => c.address !== address);
   const [amount, setAmount] = useState("");
   const [review, setReview] = useState<Quote>();
+  const [copyStatus, setCopyStatus] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -240,10 +241,32 @@ export function Send({
             </strong>
             <b>{coins(receipt.amount)} MFC</b>
           </div>
-          <small>To</small>
+          <small>
+            To {contacts.find((c) => c.address === receipt.to)?.name}
+          </small>
           <code>{receipt.to}</code>
           <small>Transaction hash</small>
           <code>{receipt.hash}</code>
+          <button
+            className="link"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(receipt.hash);
+                setCopyStatus(receipt.hash);
+              } catch {
+                setCopyStatus("failed");
+              }
+            }}
+          >
+            {copyStatus === receipt.hash
+              ? "Hash copied"
+              : "Copy transaction hash"}
+          </button>
+          {copyStatus === "failed" && (
+            <small role="alert">
+              Clipboard unavailable. Select the hash to copy it.
+            </small>
+          )}
           <small>
             {receipt.paid != null ? "Paid fee" : "Estimated fee"} ·{" "}
             {coins(receipt.paid ?? receipt.fee)} MFC

@@ -94,7 +94,13 @@ pub(crate) fn summary(raw: &Value, address: &str) -> Result<Value> {
         let kind = e["kind"].as_str().context("Missing type")?;
         let status = e["status"].as_str().context("Missing status")?;
         let time = e["timestamp"].as_str().context("Missing timestamp")?;
-        events.push(json!({"block":block,"time":time,"amount":amount.to_string(),"kind":kind,"status":status,"direction":direction}));
+        let counterparty = match direction {
+            "In" => e["fromAddress"].as_str(),
+            "Out" => e["toAddress"].as_str(),
+            _ => None,
+        }
+        .filter(|address| network::account(address).is_ok());
+        events.push(json!({"counterparty":counterparty,"block":block,"time":time,"amount":amount.to_string(),"kind":kind,"status":status,"direction":direction}));
     }
     Ok(
         json!({"address":address,"total":total.to_string(),"reserved":reserved.to_string(),"available":available.to_string(),"events":events}),

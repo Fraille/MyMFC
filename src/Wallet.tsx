@@ -5,7 +5,7 @@ import { LockKeyhole, Copy, Plus, ArrowDownLeft, Check } from "lucide-react";
 import { Panel, Empty, Segments } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
-import { Backup } from "./Backup";
+import { Backup, backupRecorded } from "./Backup";
 import { Contacts, type Contact } from "./Contacts";
 import { Send } from "./Send";
 import { LocalAccount, type Action } from "./LocalAccount";
@@ -17,6 +17,7 @@ type Activity = {
   available: string;
   events: {
     block: number;
+    counterparty?: string;
     kind: string;
     direction: "In" | "Out" | "Self";
     amount: string;
@@ -109,6 +110,8 @@ function Details({
       Receive
     </button>
   );
+  const [hidden, setHidden] = useState(false);
+  const balance = (value?: string) => (hidden ? "••••" : coins(value));
   const [confirmation, setConfirmation] = useState<"payout" | "remove" | null>(
     null,
   );
@@ -181,10 +184,10 @@ function Details({
                 Network <b>Mainnet</b>
               </div>
               <div className="pair">
-                Total balance <b>{coins(value?.total)} MFC</b>
+                Total balance <b>{balance(value?.total)} MFC</b>
               </div>
               <div className="pair">
-                Reserved <b>{coins(value?.reserved)} MFC</b>
+                Reserved <b>{balance(value?.reserved)} MFC</b>
               </div>
               {request?.error && (
                 <small>
@@ -265,16 +268,16 @@ function Details({
                     >
                       Use for mining
                     </button>
-                    {!local && (
-                      <button
-                        className="link"
-                        disabled={busy}
-                        onClick={() => setConfirmation("remove")}
-                      >
-                        Remove
-                      </button>
-                    )}
                   </>
+                )}
+                {!local && (
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() => setConfirmation("remove")}
+                  >
+                    Remove
+                  </button>
                 )}
               </div>
               {message && <small role="status">{message}</small>}
@@ -322,13 +325,16 @@ function Details({
             <small>
               {local ? "Available to send" : "Spendable balance · Watch only"}
             </small>
+            <button className="link" onClick={() => setHidden(!hidden)}>
+              {hidden ? "Show balance" : "Hide balance"}
+            </button>
             <div>
-              <strong>{coins(value?.available)}</strong> MFC
+              <strong>{balance(value?.available)}</strong> MFC
             </div>
             <div className="walletFallback">
               <small>
-                Total {coins(value?.total)} MFC · Reserved{" "}
-                {coins(value?.reserved)} MFC
+                Total {balance(value?.total)} MFC · Reserved{" "}
+                {balance(value?.reserved)} MFC
               </small>
             </div>
             {local ? (
@@ -441,6 +447,16 @@ function Details({
                               : "Self transfer"
                           : e.direction + " · " + e.kind}
                       </span>
+                      {e.counterparty &&
+                        contacts.some((c) => c.address === e.counterparty) && (
+                          <small title={e.counterparty}>
+                            {
+                              contacts.find((c) => c.address === e.counterparty)
+                                ?.name
+                            }{" "}
+                            · {short(e.counterparty)}
+                          </small>
+                        )}
                       <small>
                         {new Date(e.time).toLocaleString("en-GB", {
                           day: "2-digit",
@@ -674,13 +690,14 @@ function WalletView({
   });
   const [local, setLocal] = useState<string[]>([]);
   const [action, setAction] = useState<Action | "Backup" | "Import">();
+  const [watchLoaded, setWatchLoaded] = useState(false);
   const [stored, setStored] = useState<string[]>([]);
 
   const [draft, setDraft] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const all = [...new Set([props.payout, ...local, ...stored].filter(Boolean))];
+  const all = [...new Set([...local, ...stored].filter(Boolean))];
   const address = all.includes(selected) ? selected : all[0];
   const owned = local.includes(address);
   const locked = owned && verified !== address;
@@ -728,10 +745,16 @@ function WalletView({
       });
     invoke<string[]>("watch_accounts", { action: "list", address: "" })
       .then((a) => {
-        if (current) setStored(a);
+        if (current) {
+          setStored(a);
+          setWatchLoaded(true);
+        }
       })
       .catch(() => {
-        if (current) setError("Watch list unavailable.");
+        if (current) {
+          setWatchLoaded(true);
+          setError("Watch list unavailable.");
+        }
       });
     return () => {
       current = false;
@@ -766,7 +789,7 @@ function WalletView({
         <button onClick={lock}>Retry</button>
       </section>
     );
-  if (!loaded) return <Empty>Loading accounts…</Empty>;
+  if (!loaded || !watchLoaded) return <Empty>Loading accounts…</Empty>;
   if (action && props.manage) {
     const handlers = {
       close: () => setAction(undefined),
@@ -839,12 +862,38 @@ function WalletView({
           </select>
         )}
       </section>
-      {!address && !props.manage && (
-        <section>
-          <button className="primary" onClick={() => props.navigate(true)}>
-            Add wallet
-          </button>
-        </section>
+      {!address && !props.manage && !props.contactsPage && !error && (
+        <Panel title="No wallets yet">
+          <p>Create a wallet, restore one or watch a public Mainnet address.</p>
+          <div className="walletActions">
+            <button
+              className="primary"
+              onClick={() => {
+                setAction("Create");
+                props.navigate(true);
+              }}
+            >
+              Create wallet
+            </button>
+            <button
+              onClick={() => {
+                setAction("Restore");
+                props.navigate(true);
+              }}
+            >
+              Import from phrase
+            </button>
+            <button
+              onClick={() => {
+                setAction("Import");
+                props.navigate(true);
+              }}
+            >
+              Restore from backup
+            </button>
+            <button onClick={() => props.navigate(true)}>Watch address</button>
+          </div>
+        </Panel>
       )}
       {error && <div role="alert">{error}</div>}
       {locked && (
@@ -859,7 +908,13 @@ function WalletView({
         props.side &&
         createPortal(
           <>
-            <small>{owned ? "Sending account" : "Watch only"}</small>
+            <small>
+              {owned
+                ? "Sending account"
+                : address
+                  ? "Watch only"
+                  : "No account"}
+            </small>
             {address && (
               <section>
                 <small>{names[address] || "Public address"}</small>
@@ -887,6 +942,20 @@ function WalletView({
             props.navigate(false);
           }}
         />
+      )}
+      {owned && !locked && !props.contactsPage && !backupRecorded(address) && (
+        <section className="walletBar">
+          <small>No backup recorded on this device.</small>
+          <button
+            className="link"
+            onClick={() => {
+              setAction("Backup");
+              props.navigate(true);
+            }}
+          >
+            Create backup
+          </button>
+        </section>
       )}
       {address && !locked && !props.contactsPage && (
         <Details
