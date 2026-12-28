@@ -18,6 +18,14 @@ For each port, verify node and miner availability, provenance and packaging befo
 
 Test native installation, upgrades, backups restored across all three systems with disposable accounts, payment cancellation, scheduling, emergency stop and worker cleanup. Plan signed Linux packages and a signed, notarized macOS build. Publish limitations with each preview.
 
+## Windows polish before porting
+
+- **0.7.1** · Show estimated synchronization time in Local node and progress in the tray. Include session rate, local blocks, hottest monitored GPU and combined GPU watts when available. Keep Dashboard as the first screen.
+- Consolidate mining preferences in Mining setup, including the temperature limit, refresh interval and tray behavior. Keep Public balance on Dashboard. Wallet should start empty until a local or watch-only account is explicitly added.
+- Add wallet balance masking, contact names alongside verifiable addresses, receipt hash copying and per-account backup reminders. Verify narrow layouts and Windows scaling at 100%, 125% and 150%.
+- **Acceptance** · Use disposable profiles to check signed upgrades, clean installation, interrupted sessions, recovery and profile retention. Confirm native tray behavior and ETA with live data in a separately authorized session.
+- **0.7.2** · Lower priority. Measure CPU, memory and request frequency while visible and minimized. Optimize only measured bottlenecks. Preserve safety monitoring and pending payment tracking. Repeat the measurements and run an extended stability check.
+
 ## 0.7.0 · Windows installation and updates
 
 In development. The branded per-user Windows 11 x64 NSIS wizard supports installation, manual upgrades, optional mining downloads and profile-preserving removal. The first Windows pre-release is [v0.7.0-dev.1](https://github.com/Fraille/MyMFC/releases/tag/v0.7.0-dev.1). The dev.2 build introduces Tauri signature and version verification, optional background downloads and user-confirmed NSIS updates. A live two-release upgrade, clean VM acceptance and security review remain open. A user should be able to download one setup EXE from a GitHub pre-release and use MyMFC without the repository or development tools.

@@ -259,8 +259,9 @@ export function Progress({
                 })}
               />
             )}
-            <Metric label="Time left" value={status} />
+            <Metric label="Est. time left" value={status} />
           </div>
+          <small>Mining starts automatically once the node is ready.</small>
         </>
       ) : (
         <Empty>{status}</Empty>

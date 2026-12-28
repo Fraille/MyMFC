@@ -433,17 +433,56 @@ fn show(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
-fn tray_state(l: &Live) -> (String, bool, bool) {
-    let rate = l
-        .rate
-        .filter(|_| l.phase == Phase::Mining)
-        .map(|n| format!(" · {n} H/s"))
-        .unwrap_or_default();
-    (
-        format!("MyMFC · {:?}{rate}", l.phase),
-        !l.active(),
-        l.active() && l.phase != Phase::Stopping,
-    )
+fn tray_state(l: &Live, cards: &[Gpu]) -> (String, bool, bool) {
+    let mut text = format!("MyMFC · {:?}", l.phase);
+    if l.phase == Phase::Synchronizing {
+        if l.peers.unwrap_or(0) == 0 {
+            text.push_str("\nWaiting for peers");
+        } else if let (Some(h), Some(t)) = (l.height, l.target)
+            && t > 0
+        {
+            text.push_str(&format!(
+                " · {:.1}%",
+                (h.min(t) as f64 * 1000. / t as f64).floor() / 10.
+            ));
+        }
+    }
+    if l.phase == Phase::Mining {
+        if let Some(rate) = l.rate {
+            let mut n = rate as f64;
+            let mut units = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s"].into_iter();
+            let mut unit = units.next().unwrap();
+            while n >= 1000. {
+                n /= 1000.;
+                unit = units.next().unwrap();
+            }
+            text.push_str(&format!("\n{n:.2} {unit}"));
+        }
+        let suffix = if l.blocks == 1 { "" } else { "s" };
+        text.push_str(&format!(" · {} block{suffix}", l.blocks));
+        let selected: Vec<_> = l
+            .workers
+            .iter()
+            .filter(|w| w.id != "cpu")
+            .filter_map(|w| cards.iter().find(|g| g.uuid == w.id))
+            .collect();
+        if !selected.is_empty()
+            && selected.len() == l.workers.iter().filter(|w| w.id != "cpu").count()
+        {
+            let temp = selected.iter().filter_map(|g| g.temp).max();
+            let power: Option<f64> = selected.iter().map(|g| g.watts).sum();
+            if temp.is_some() || power.is_some() {
+                text.push_str("\nGPU");
+            }
+            if let Some(t) = temp {
+                text.push_str(&format!(" · {t} °C"));
+            }
+            if let Some(p) = power {
+                text.push_str(&format!(" · {p:.0} W"));
+            }
+        }
+    }
+    (text, !l.active(), l.active() && l.phase != Phase::Stopping)
 }
 fn main() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--wallet-worker-v1")) {
@@ -553,7 +592,16 @@ fn main() {
             thread::spawn(move || {
                 let mut previous = None;
                 loop {
-                    let current = tray_state(&state.live.lock().unwrap());
+                    let current = {
+                        let hw = state.hardware.lock().unwrap();
+                        let live = state.live.lock().unwrap();
+                        let cards = if hw.0.elapsed().as_secs() < 10 {
+                            hw.1.as_slice()
+                        } else {
+                            &[]
+                        };
+                        tray_state(&live, cards)
+                    };
                     if previous.as_ref() != Some(&current) {
                         let _ = tray.set_tooltip(Some(&current.0));
                         let _ = start_item.set_enabled(current.1);
@@ -636,25 +684,40 @@ mod tests {
     #[test]
     fn tray_controls() {
         let mut l = Live::default();
-        assert_eq!(tray_state(&l), ("MyMFC · Idle".to_string(), true, false));
+        assert_eq!(
+            tray_state(&l, &[]),
+            ("MyMFC · Idle".to_string(), true, false)
+        );
         l.begin(&Config {
             cpu: true,
             ..Default::default()
         })
         .unwrap();
         assert_eq!(
-            tray_state(&l),
+            tray_state(&l, &[]),
             ("MyMFC · Preparing".to_string(), false, true)
         );
         l.phase = Phase::Mining;
         l.rate = Some(55);
         assert_eq!(
-            tray_state(&l),
-            ("MyMFC · Mining · 55 H/s".to_string(), false, true)
+            tray_state(&l, &[]),
+            (
+                "MyMFC · Mining\n55.00 H/s · 0 blocks".to_string(),
+                false,
+                true
+            )
         );
+        l.rate = Some(3_090_000_000);
+        l.blocks = 1;
+        assert_eq!(tray_state(&l, &[]).0, "MyMFC · Mining\n3.09 GH/s · 1 block");
+        l.phase = Phase::Synchronizing;
+        l.peers = Some(2);
+        l.height = Some(250);
+        l.target = Some(1000);
+        assert_eq!(tray_state(&l, &[]).0, "MyMFC · Synchronizing · 25.0%");
         l.phase = Phase::Stopping;
         assert_eq!(
-            tray_state(&l),
+            tray_state(&l, &[]),
             ("MyMFC · Stopping".to_string(), false, false)
         );
     }

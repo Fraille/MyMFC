@@ -53,7 +53,7 @@ import {
 import { Schedule } from "./Schedule";
 import { SmartMining } from "./SmartMining";
 import { Overview } from "./Overview";
-import { useSync } from "./sync";
+import { eta, useSync } from "./sync";
 import {
   duration,
   clock,
@@ -1381,6 +1381,14 @@ function App() {
                       : "Stopped"}
                 </button>
               </header>
+              {l.phase === "Synchronizing" && progress?.seconds && (
+                <div
+                  className="pair"
+                  title="Based on recent sync speed. Mining starts after the node is ready."
+                >
+                  Est. time left<b>{eta(progress.seconds)}</b>
+                </div>
+              )}
               <div className="pair">
                 Height<b>{fmt(l.height)}</b>
               </div>
