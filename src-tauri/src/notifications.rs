@@ -1,4 +1,4 @@
-//! Only typed events can reach Windows. No wallet IDs, keys, logs or raw network strings.
+//! Only typed events can reach the desktop. No wallet IDs, keys, logs or raw network strings.
 use crate::{App, Rig, Store, network, transfer, vault, wallet};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -179,7 +179,7 @@ pub async fn test_notification() -> Result<(), String> {
     thread::spawn(|| desktop::show("MyMFC", "Test notification. No wallet data included."))
         .join()
         .map_err(|_| "Notification unavailable.")?
-        .map_err(|_| "Check Windows Settings > System > Notifications for MyMFC.".into())
+        .map_err(|_| desktop::HELP.into())
 }
 
 #[derive(Default)]
@@ -290,8 +290,7 @@ pub fn start(rig: Arc<Rig>) {
     });
 }
 
-#[path = "notification_windows.rs"]
-mod desktop;
+use crate::platform::desktop;
 
 #[cfg(test)]
 mod tests {
@@ -391,6 +390,7 @@ mod tests {
         assert!(l.lost());
     }
     #[test]
+    #[cfg(windows)]
     #[ignore = "shows one real Windows notification without account data"]
     fn desktop_smoke() {
         desktop::show("MyMFC", "Test notification. No wallet data included.").unwrap();

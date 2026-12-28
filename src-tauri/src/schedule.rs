@@ -1,6 +1,5 @@
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
-use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetLocalTime};
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -36,9 +35,9 @@ impl Week {
         }
         Ok(())
     }
-    fn rule<'a>(&'a self, daily: &'a Schedule, windows_day: u16) -> &'a Schedule {
+    fn rule<'a>(&'a self, daily: &'a Schedule, sunday_based_day: u16) -> &'a Schedule {
         if daily.enabled && self.enabled {
-            let index = (usize::from(windows_day) + 6) % 7;
+            let index = (usize::from(sunday_based_day) + 6) % 7;
             self.days[index].as_ref().unwrap_or(daily)
         } else {
             daily
@@ -72,17 +71,11 @@ impl Schedule {
         }
     }
     pub fn current(&self, week: &Week, manual: u32) -> (u32, bool) {
-        let mut local = SYSTEMTIME::default();
-        // Windows supplies current wall time, including any new local offset.
-        unsafe { GetLocalTime(&mut local) };
-        let rule = week.rule(self, local.wDayOfWeek);
-        (
-            rule.at(
-                u32::from(local.wHour) * 60 + u32::from(local.wMinute),
-                manual,
-            ),
-            rule.enabled,
-        )
+        let Some(local) = crate::platform::local_time() else {
+            return (manual, false);
+        };
+        let rule = week.rule(self, local.sunday_based_day);
+        (rule.at(local.minute, manual), rule.enabled)
     }
 }
 #[cfg(test)]

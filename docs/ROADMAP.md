@@ -12,7 +12,7 @@
 
 ### Linux and macOS ports
 
-Start platform separation during 0.5.1. Keep the wallet format, transaction checks, analytics and UI shared. Isolate process supervision, native payment confirmation, file pickers, local time, sensors and energy metering behind platform interfaces. Preserve Windows behavior and fail closed if native approval is unavailable.
+The first [compatibility audit and platform split](PORTABILITY.md) follows Windows dev.4. Native Linux and macOS validation is pending. Keep the wallet format, transaction checks, analytics and UI shared. Isolate process supervision, native payment confirmation, file pickers, local time, sensors and energy metering behind platform interfaces. Preserve Windows behavior and fail closed if native approval is unavailable.
 
 For each port, verify node and miner availability, provenance and packaging before enabling mining. Test the wallet and analytics first, then CPU mining. Evaluate NVIDIA CUDA on Linux and a Metal backend on macOS separately. Enable GPU, Hybrid and multi-GPU modes only on verified configurations.
 

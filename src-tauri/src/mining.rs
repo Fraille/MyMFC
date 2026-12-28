@@ -528,7 +528,7 @@ fn node_command(
     gate: &Path,
     config: &Config,
 ) -> Result<Command> {
-    let mut cmd = Command::new(dir.join("mfc-node.exe"));
+    let mut cmd = Command::new(dir.join(platform::NODE));
     cmd.current_dir(dir)
         .args(["--chain"])
         .arg(dir.join("chain-spec.raw.json"))
@@ -572,7 +572,7 @@ fn run(
     *rig.job.lock().unwrap() = Arc::downgrade(&job);
     let data = rig.root.join("node-data");
     let spec = dir.join("chain-spec.raw.json");
-    let exe = dir.join("mfc-node.exe");
+    let exe = dir.join(platform::NODE);
     let runtime = rig.root.join("runtime");
     fs::create_dir_all(&runtime)?;
     let generation = {
@@ -623,7 +623,7 @@ fn run(
     let mut remote = None;
     let mut last_check = Instant::now() - Duration::from_secs(60);
     let mut last_good = Instant::now();
-    let mut meter = crate::energy::Meter::new();
+    let mut meter = platform::Meter::new();
     let mut sampled = None::<Instant>;
     let mut was_mining = false;
     let mut watchdog = Watchdog::default();
@@ -688,7 +688,7 @@ fn run(
                             let gate = &gates[i + usize::from(config.uses_cpu())];
                             cuda.push(launch(
                                 &job,
-                                Command::new(dir.join("MFCCudaMiner.exe"))
+                                Command::new(dir.join(platform::CUDA))
                                     .current_dir(&runtime)
                                     .env("CUDA_VISIBLE_DEVICES", uuid)
                                     .args(["--device", "0", "--rpc", &endpoint.url, "--gate"])

@@ -642,28 +642,6 @@ fn consent_text(q: &Quote) -> String {
         }
     )
 }
-fn consent(owner: usize, q: &Quote) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
-    };
-    let body = consent_text(q)
-        .encode_utf16()
-        .chain([0])
-        .collect::<Vec<_>>();
-    let title = "MyMFC · Confirm Mainnet payment"
-        .encode_utf16()
-        .chain([0])
-        .collect::<Vec<_>>();
-    // Owned native prompt independent of the WebView. Close, failure or Enter defaults to No.
-    unsafe {
-        MessageBoxW(
-            owner as _,
-            body.as_ptr(),
-            title.as_ptr(),
-            MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING,
-        ) == IDYES
-    }
-}
 #[tauri::command]
 pub async fn confirm_transfer(
     window: tauri::WebviewWindow,
@@ -675,7 +653,7 @@ pub async fn confirm_transfer(
     if window.label() != "main" || !window.is_focused().unwrap_or(false) {
         return Err(STALE.into());
     }
-    let owner = window.hwnd().map_err(|_| STALE)?.0 as usize;
+    let owner = crate::platform::dialog_owner(&window).map_err(|_| STALE)?;
     let root = rig.root.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
         let _lock = SEND.try_lock().map_err(|_| "A transfer is in progress.")?;
@@ -685,7 +663,7 @@ pub async fn confirm_transfer(
             .take()
             .filter(|q| q.token == token && q.created.elapsed() < Duration::from_secs(120))
             .ok_or(STALE)?;
-        if q.chain != MAIN || !consent(owner, &q) {
+        if q.chain != MAIN || !crate::platform::confirm_payment(owner, &consent_text(&q)) {
             return Err("Transfer cancelled. Nothing was signed.".into());
         }
         if q.created.elapsed() >= Duration::from_secs(120) {

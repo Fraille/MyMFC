@@ -72,7 +72,7 @@ fn deliver(title: &str, body: &str) -> Result<()> {
         .context("Show Windows toast")?;
     Ok(())
 }
-pub(super) fn show(title: &str, body: &str) -> Result<()> {
+pub(crate) fn show(title: &str, body: &str) -> Result<()> {
     // SAFETY: dedicated worker thread, balanced initialization after all COM objects drop.
     unsafe {
         RoInitialize(RO_INIT_MULTITHREADED)?;
@@ -83,3 +83,5 @@ pub(super) fn show(title: &str, body: &str) -> Result<()> {
     }
     result
 }
+
+pub const HELP: &str = "Check Windows Settings > System > Notifications for MyMFC.";

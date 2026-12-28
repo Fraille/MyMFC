@@ -1,7 +1,6 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod analytics;
 mod contacts;
-mod energy;
 mod mining;
 mod network;
 mod notifications;
@@ -11,6 +10,8 @@ mod schedule;
 mod smart;
 mod storage;
 mod transfer;
+#[cfg_attr(windows, path = "platform/windows/updates.rs")]
+#[cfg_attr(unix, path = "platform/unix/updates.rs")]
 mod updates;
 mod vault;
 mod wallet;
@@ -331,6 +332,9 @@ fn clear_logs(rig: App) {
 }
 #[tauri::command]
 fn start(rig: App) -> Result<(), String> {
+    if !platform::MINING_AVAILABLE {
+        return Err("Mining is unavailable on this platform.".into());
+    }
     let rig = rig.inner().clone();
     let config = rig.config.lock().unwrap();
     config.validate().map_err(|e| e.to_string())?;
@@ -488,8 +492,10 @@ fn main() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--wallet-worker-v1")) {
         vault::worker::serve();
     }
-    tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .setup(|app| {
             let root = app.path().app_local_data_dir()?;
             fs::create_dir_all(&root)?;
@@ -532,8 +538,13 @@ fn main() {
                     thread::sleep(Duration::from_secs(2))
                 }
             });
-            let start_item =
-                tauri::menu::MenuItem::with_id(app, "start", "Start mining", true, None::<&str>)?;
+            let start_item = tauri::menu::MenuItem::with_id(
+                app,
+                "start",
+                "Start mining",
+                platform::MINING_AVAILABLE,
+                None::<&str>,
+            )?;
             let stop_item =
                 tauri::menu::MenuItem::with_id(app, "normal", "Stop mining", false, None::<&str>)?;
             let menu = MenuBuilder::new(app)
@@ -604,7 +615,7 @@ fn main() {
                     };
                     if previous.as_ref() != Some(&current) {
                         let _ = tray.set_tooltip(Some(&current.0));
-                        let _ = start_item.set_enabled(current.1);
+                        let _ = start_item.set_enabled(current.1 && platform::MINING_AVAILABLE);
                         let _ = stop_item.set_enabled(current.2);
                         previous = Some(current);
                     }

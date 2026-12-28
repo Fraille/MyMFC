@@ -1,5 +1,7 @@
 # Testing
 
+Run `node scripts/check-platforms.mjs` from the project root to check the three runtime dependency graphs and shared Rust sources. See [native acceptance steps](PORTABILITY.md).
+
 ## Encrypted backup checks (0.5.1)
 
 The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It checks source authentication, distinct passwords, fresh encryption, exclusive file creation, readback, tamper rejection, token isolation and expiry, address mismatch, rollback on an invalid inserted record, duplicate protection and unlock after reopening. The source database is removed before restore. Edge fixtures cover export, mismatch, wrong backup password, duplicate preview and restore through mocked IPC.

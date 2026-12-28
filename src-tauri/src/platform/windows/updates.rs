@@ -282,7 +282,11 @@ mod tests {
         let version = std::env::var("MYMFC_VERIFY_VERSION").unwrap();
         let mut data = std::fs::read(&path).unwrap();
         let sig = std::fs::read_to_string(format!("{path}.sig")).unwrap();
-        let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let conf: Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tauri.conf.json"
+        )))
+        .unwrap();
         let public = std::env::var("MYMFC_TEST_PUBLIC").unwrap_or_else(|_| {
             conf["plugins"]["updater"]["pubkey"]
                 .as_str()

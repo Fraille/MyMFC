@@ -1,14 +1,10 @@
 //! Single-account backups. No paths, encrypted records or entropy cross the WebView boundary.
 use super::*;
 use std::{
-    ffi::OsString,
     fs::File,
     io::{Read, Seek, Write},
-    os::windows::{ffi::OsStringExt, fs::OpenOptionsExt},
-    path::PathBuf,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::UI::Controls::Dialogs::*;
 
 const MAGIC: &[u8] = b"MyMFC:backup:mainnet:sr25519:v1\n";
 const PREFIX: usize = MAGIC.len() + 16 + 24;
@@ -57,12 +53,7 @@ fn read_file(file: &mut File) -> Result<Vec<u8>> {
     Ok(data)
 }
 fn save_file(path: &Path, data: &[u8], pass: &str, expected: &str) -> Result<()> {
-    let mut file = File::options()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .share_mode(0)
-        .open(path)?;
+    let mut file = crate::platform::create_backup(path)?;
     file.write_all(data)?;
     file.sync_all()?;
     file.rewind()?;
@@ -74,72 +65,11 @@ fn save_file(path: &Path, data: &[u8], pass: &str, expected: &str) -> Result<()>
     Ok(())
 }
 
-fn owner(window: &tauri::WebviewWindow) -> Result<usize, String> {
+fn owner(window: &tauri::WebviewWindow) -> Result<crate::platform::DialogOwner, String> {
     if window.label() != "main" || !window.is_focused().unwrap_or(false) {
         return Err("Focus the main window and try again.".into());
     }
-    Ok(window.hwnd().map_err(|_| "Window unavailable.")?.0 as usize)
-}
-fn choose(owner: usize, save: bool) -> Result<Option<PathBuf>, String> {
-    let mut buffer = vec![0u16; 32768];
-    let filter: Vec<_> = "MyMFC encrypted wallet (*.mymfc)\0*.mymfc\0\0"
-        .encode_utf16()
-        .collect();
-    let ext: Vec<_> = "mymfc\0".encode_utf16().collect();
-    let title: Vec<_> = if save {
-        "Save encrypted wallet backup\0"
-    } else {
-        "Open encrypted wallet backup\0"
-    }
-    .encode_utf16()
-    .collect();
-    let mut dialog = OPENFILENAMEW {
-        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
-        hwndOwner: owner as _,
-        lpstrFilter: filter.as_ptr(),
-        nFilterIndex: 1,
-        lpstrFile: buffer.as_mut_ptr(),
-        nMaxFile: buffer.len() as u32,
-        lpstrDefExt: ext.as_ptr(),
-        lpstrTitle: title.as_ptr(),
-        Flags: OFN_EXPLORER
-            | OFN_NOCHANGEDIR
-            | OFN_PATHMUSTEXIST
-            | OFN_DONTADDTORECENT
-            | OFN_HIDEREADONLY
-            | OFN_NODEREFERENCELINKS
-            | if save {
-                OFN_NOTESTFILECREATE
-            } else {
-                OFN_FILEMUSTEXIST
-            },
-        ..Default::default()
-    };
-    // The owned synchronous dialog borrows the live UTF-16 buffers for this call only.
-    let ok = unsafe {
-        if save {
-            GetSaveFileNameW(&mut dialog)
-        } else {
-            GetOpenFileNameW(&mut dialog)
-        }
-    };
-    if ok == 0 {
-        return if unsafe { CommDlgExtendedError() } == 0 {
-            Ok(None)
-        } else {
-            Err("File dialog unavailable.".into())
-        };
-    }
-    let end = buffer.iter().position(|x| *x == 0).ok_or("Invalid path.")?;
-    let path = PathBuf::from(OsString::from_wide(&buffer[..end]));
-    if !path.is_absolute()
-        || !path
-            .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case(std::ffi::OsStr::new("mymfc")))
-    {
-        return Err("Choose a .mymfc file.".into());
-    }
-    Ok(Some(path))
+    crate::platform::dialog_owner(window)
 }
 
 fn prepare(db: &Connection, account: &str, password: &str, pass: &str) -> Result<Vec<u8>, String> {
@@ -187,7 +117,7 @@ pub async fn export_backup(
             )?
         };
         drop(password);
-        let Some(path) = choose(handle, true)? else {
+        let Some(path) = crate::platform::choose_backup_path(handle, true)? else {
             return Ok(false);
         };
         save_file(&path, &data, &pass, &account).map_err(|e| {
@@ -236,7 +166,7 @@ pub async fn choose_backup(window: tauri::WebviewWindow) -> Result<Option<String
     let handle = owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
-        let Some(path) = choose(handle, false)? else {
+        let Some(path) = crate::platform::choose_backup_path(handle, false)? else {
             return Ok(None);
         };
         let data = File::open(path)

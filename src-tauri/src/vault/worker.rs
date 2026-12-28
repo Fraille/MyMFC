@@ -139,11 +139,7 @@ fn run(message: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let mut cmd = Command::new(std::env::current_exe()?);
     // No user-supplied program path, shell, inherited application options or secrets.
     cmd.env_clear();
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-    }
+    crate::platform::configure_worker(&mut cmd);
     let mut child = cmd
         .arg("--wallet-worker-v1")
         .stdin(Stdio::piped())

@@ -1,0 +1,28 @@
+# Linux and macOS compatibility audit
+
+Baseline is the Windows 0.7.0-dev.4 preview. The first targets are Linux x86-64 (GNU) and macOS arm64. Windows x64 remains the only tested desktop. Keep development profiles disposable on both new targets.
+
+## What stays shared
+
+React views and Tauri command names, Mainnet validation, QR generation, fee and receipt logic, encrypted backup format, worker protocol, SQLite migrations, charts, scheduling rules and the session state machine stay in the same source tree. No profile migration, wallet conversion or new component pins are required for this refactor. Cross-OS behavior still needs native verification.
+
+## Boundaries and remaining work
+
+| Area | Current behavior | Before enabling on Linux and macOS |
+| --- | --- | --- |
+| Rust and WebView | Cargo selects the Windows bindings and updater plugin only for Windows. Linux resolves GTK, WebKitGTK and AppIndicator. macOS resolves AppKit and WebKit. | Run locked native builds. Check WebKit IPC, clipboard, CSP, fonts, scaling and QR rendering. The UI test harness currently selects Edge. |
+| Data and locking | Tauri resolves app-local data. SQLite and the instance file lock are shared. | Test private profile directories, database and WAL permissions, duplicate launch, debug profile separation, interrupted writes and non-ASCII paths. Use synthetic accounts only. |
+| Wallet | Windows dialogs, default-No approval and capture policy live in platform/windows/dialogs.rs. Unix reports protection unavailable so the Wallet view stays hidden. Payment confirmation fails before signing. Backup dialogs are unavailable. | Validate native parented dialogs, focus, cancellation, stale reviews, protection policy and worker isolation on each OS. Test encrypted restore in both directions with disposable profiles. Keep signing disabled until approved. |
+| Backups and clock | Shared validation and readback. Exclusive creation on Windows, create-new with mode 0600 on Unix. GetLocalTime and localtime_r supply Sunday-based local days. | Check time-zone changes, DST and weekly overrides. Test no overwrite, permissions and file-picker cancellation on real filesystems. |
+| Mining | Windows retains pinned binaries, read locks, suspended launch inside a kill-on-close Job and console shutdown. Unix rejects starts before session creation, verification and job creation. | Establish trusted binaries and per-target hashes, verify gate and RPC compatibility, and prove descendant cleanup on quit, crash and restart. Start with fixture processes, then separately authorized CPU tests. |
+| GPU and energy | NVIDIA discovery, idle time and EMI are Windows implementations. Unix reports unavailable readings. | Validate Linux driver paths, access and sensor loss before enabling CUDA. Apple Silicon needs a separately validated compute backend. No GPU, hybrid or multi-GPU claims yet. |
+| Tray and notifications | Shared Tauri tray, Windows WinRT delivery. Unix test delivery returns an error. | Test tray availability, hide and reopen, single-instance focus, privacy and permission denial. Avoid hiding the only window without a reliable reopen path. |
+| Distribution | Only NSIS is configured. Unix update commands reject requests. Windows signature, asset, registry and restart checks remain intact. | Separate target packaging, license inventories and signed update assets. Test wrong-target rejection, rollback and profile retention. Validate macOS signing and notarization. |
+
+## Verification and sequence
+
+Run `node scripts/check-platforms.mjs` at the repository root. This resolves the locked runtime dependency graphs for all three targets and scans shared Rust files for common Windows APIs. Host proc macros are excluded because they execute on the build computer. This check does not compile the target or exercise a native desktop.
+
+1. On each native host install the desktop toolchain and WebView dependencies. Run `npm ci`, `npm run build`, then `cargo check --locked --all-targets` and `cargo test --locked` from src-tauri. Keep ignored tests opt-in. Start with Linux, then Apple Silicon.
+2. Use a disposable profile for an unbundled desktop smoke test. Validate network views and analytics first. Replace Windows-only copy and unsupported controls in Devices, Wallet, Send, Notifications, Smart Mining, Settings and Updates with verified capability information.
+3. Exercise platform dialogs and cleanup before enabling wallet or mining. Test applications and packages separately. Update scripts/notices.mjs to select each target before distributing it. Never reuse the Windows setup manifest on another OS.
