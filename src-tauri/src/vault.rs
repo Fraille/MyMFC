@@ -17,7 +17,7 @@ use schnorrkel::ExpansionMode;
 use std::{path::Path, sync::Mutex};
 use zeroize::Zeroizing;
 
-static BUSY: Mutex<()> = Mutex::new(());
+pub(crate) static BUSY: Mutex<()> = Mutex::new(());
 const INVALID: &str = "Check the English recovery phrase and its word order.";
 const FAILED: &str = "Could not verify the password and local account.";
 const STORAGE: &str = "Local account storage unavailable.";

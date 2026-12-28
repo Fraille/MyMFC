@@ -5,6 +5,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 !include MUI2.nsh
 !include LogicLib.nsh
+!include FileFunc.nsh
 !include x64.nsh
 !include WordFunc.nsh
 !include "Win\COM.nsh"
@@ -56,6 +57,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Var UpdateMode
 Var Existing
 Var LockHandle
 Var Stage
@@ -71,12 +73,19 @@ Function ${Prefix}Guard
     MessageBox MB_ICONSTOP|MB_OK "Another setup is running." /SD IDOK
     Abort
   ${EndIf}
+  StrCpy $5 30
   retry:
   IfFileExists "$LOCALAPPDATA\${BUNDLEID}\instance.lock" 0 done
   ; The running app holds this file for its entire lifetime, even in the tray.
   System::Call 'kernel32::CreateFileW(w "$LOCALAPPDATA\${BUNDLEID}\instance.lock",i 0x80000000,i 0,p 0,i 3,i 0,p 0)p.r0'
   StrCpy $LockHandle $0
   ${If} $LockHandle == -1
+    ${If} $UpdateMode == 1
+    ${AndIf} $5 > 0
+      IntOp $5 $5 - 1
+      Sleep 250
+      Goto retry
+    ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Finish any transfer or mining session, then quit MyMFC from the tray. Select Retry when it has closed." /SD IDCANCEL IDRETRY retry
     Abort
   ${EndIf}
@@ -91,8 +100,18 @@ Function .onInit
     MessageBox MB_ICONSTOP|MB_OK "MyMFC requires Windows x64." /SD IDOK
     Abort
   ${EndIf}
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $UpdateMode 1
+  ${EndIf}
   Call Guard
   ReadRegStr $Existing HKCU "${PATHKEY}" ""
+  ${If} $UpdateMode == 1
+  ${AndIf} $Existing == ""
+    Abort
+  ${EndIf}
   ReadRegStr $0 HKCU "${KEY}" "DisplayVersion"
   ${If} $0 != ""
     ${VersionCompare} "$0" "${VERSION}" $1
@@ -230,6 +249,10 @@ SectionEnd
 Section -Finish
   ${If} $LockHandle != ""
     System::Call 'kernel32::CloseHandle(p $LockHandle)'
+  ${EndIf}
+  ${If} $UpdateMode == 1
+    SetOutPath "$INSTDIR"
+    Exec '"$INSTDIR\${EXE}"'
   ${EndIf}
 SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

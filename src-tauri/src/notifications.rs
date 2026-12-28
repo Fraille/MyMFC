@@ -55,6 +55,7 @@ impl Preferences {
     }
 }
 pub enum Event {
+    Update,
     Incoming(u128),
     Finalized(u128),
     Failed,
@@ -74,6 +75,10 @@ impl Event {
             format!("{} MFC", number.trim_end_matches('0').trim_end_matches('.'))
         };
         Some(match self {
+            Self::Update => (
+                "MyMFC update available",
+                "Open Settings to review the new version.".into(),
+            ),
             Self::Incoming(n) if p.incoming => (
                 "MFC received",
                 amount(*n, "An incoming payment was finalized."),

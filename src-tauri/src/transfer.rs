@@ -24,7 +24,7 @@ const UNIT: u128 = 1_000_000_000_000;
 const OFFLINE: &str = "Cannot verify Mainnet or its runtime. No transfer was submitted.";
 const STALE: &str = "Transfer details changed or expired. Review again.";
 static REVIEW: Mutex<Option<Quote>> = Mutex::new(None);
-static SEND: Mutex<()> = Mutex::new(());
+pub(crate) static SEND: Mutex<()> = Mutex::new(());
 
 fn amount(text: &str) -> Result<u128> {
     let (whole, part) = text.split_once('.').unwrap_or((text, ""));
@@ -392,6 +392,16 @@ struct Receipt {
     expires: u32,
     block: Option<u32>,
     paid: Option<String>,
+}
+pub(crate) fn has_pending(root: &std::path::Path) -> Result<bool> {
+    if !root.join("wallet-v1.sqlite").try_exists()? {
+        return Ok(false);
+    }
+    Ok(store(root)?.query_row(
+        "SELECT EXISTS(SELECT 1 FROM transfers WHERE pending=1)",
+        [],
+        |row| row.get(0),
+    )?)
 }
 fn store(root: &std::path::Path) -> Result<Connection> {
     let db = vault::open(root)?;

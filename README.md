@@ -121,11 +121,13 @@ npm run tauri build
 
 ## Checking for updates (dev builds after 0.7.0 dev.1)
 
-Settings → Updates checks the public Fraille/MyMFC release list on GitHub. Startup checks are off by default. Each request checks up to 30 entries for published Windows installers, including previews. No wallet, mining data or credentials are sent. View releases opens the project release page. Version checks do not authenticate binaries, download installers or run updates.
+Settings → Updates checks the public Fraille/MyMFC release list on GitHub. Select Stable or Preview. Startup checks, startup alerts and automatic downloads are opt-in. Each check considers up to 30 public releases. Only a versioned Windows installer from the project release can be staged. Tauri verifies the package signature and signed version before offering installation and checks both again before launching setup. Release notes are informational. Verified bytes stay in memory until exit.
+
+Install the first updater-enabled setup manually. Portable copies need manual updates. For installed copies, stop mining, finish wallet operations and wait for pending transfers to resolve. Choose Install and restart, then confirm in Windows. Keep an encrypted wallet backup. Windows Authenticode signing is separate from this update mechanism.
 
 ## Run an existing build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.7.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.7.0-dev.2_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Desktop shortcut and Mining components are optional. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
 

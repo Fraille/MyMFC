@@ -510,7 +510,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
-          <p>0.7.0 · Windows setup and update checks.</p>
+          <p>0.7.0 · Windows setup and signed updates.</p>
           <p>
             0.6.0 · Contacts, MAX, activity filters and Windows notifications.
           </p>
@@ -1017,7 +1017,11 @@ function App() {
                 </div>
               </Panel>
               <Notifications privacy={privacy} />
-              <Updates state={updates} open={() => external("releases")} />
+              <Updates
+                active={!!active}
+                state={updates}
+                open={() => external("releases")}
+              />
               <Panel title="Mining preferences">
                 {active && (
                   <p className="note">

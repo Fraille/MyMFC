@@ -8,7 +8,11 @@ For manual Windows acceptance use an isolated empty test profile. Cancel both di
 
 ## Windows update discovery (after 0.7.0 dev.1)
 
-Run `cargo test --locked updates::tests` for version ordering and asset validation. The optional `cargo test --locked updates::tests::github -- --ignored --exact` reads the public release list without authentication. Edge fixtures simulate a newer preview and check the startup preference and release link. Keep CURRENT in src-tauri/src/updates.rs synchronized with the preview tag before packaging.
+Run `cargo test --locked updates::tests` for version ordering and asset validation. The optional `cargo test --locked updates::tests::github -- --ignored --exact` reads the public release list without authentication. Edge fixtures simulate a newer preview and check the startup preference and release link. The version in Cargo.toml, package.json and tauri.conf.json must match the tag without its leading v.
+
+After a trusted build run `./scripts/sign-update.ps1 -Target src-tauri/target -Notes "Release notes"` with PowerShell 7 on the signing account. The script uses a DPAPI-protected private key from the user profile outside the checkout. It verifies the installer with the Tauri plugin, rejects altered bytes and mismatched versions, and creates latest.json. Publish the EXE, its .sig and latest.json together under the exact version tag. Never upload signing credentials. A DPAPI file alone is not a portable backup. Maintain an independently encrypted offline recovery copy before wider distribution.
+
+The installer fixture replaces the restart command with a marker and runs /S /UPDATE /R. Before promotion, install the bootstrap in a disposable Windows VM and test a subsequent signed release, cancellation, lock contention and restart. Do not test with real wallets.
 
 ## Windows setup (0.7.0)
 

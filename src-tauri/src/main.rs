@@ -450,6 +450,7 @@ fn main() {
         vault::worker::serve();
     }
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let root = app.path().app_local_data_dir()?;
             fs::create_dir_all(&root)?;
@@ -595,6 +596,8 @@ fn main() {
             configuration,
             integrity,
             updates::check_updates,
+            updates::download_update,
+            updates::install_update,
             save,
             transfer::review_transfer,
             transfer::cancel_transfer,

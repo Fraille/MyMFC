@@ -177,8 +177,8 @@ pub async fn export_backup(
     let handle = owner(&window)?;
     let root = rig.root.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
         let data = {
-            let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
             prepare(
                 &open(&root).map_err(|_| STORAGE)?,
                 &account,
@@ -235,6 +235,7 @@ pub fn forget_backup(token: String) {
 pub async fn choose_backup(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
     let handle = owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
         let Some(path) = choose(handle, false)? else {
             return Ok(None);
         };

@@ -1,91 +1,197 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
-
-const preference = "check-github-at-start";
-function enabled() {
+const defaults = {
+  automatic: false,
+  preview: true,
+  download: false,
+  notify: false,
+};
+function read() {
   try {
-    return localStorage.getItem(preference) === "1";
+    const raw = JSON.parse(localStorage.getItem("update-options") || "null");
+    return raw
+      ? {
+          automatic: raw.automatic === true,
+          preview: raw.preview === true,
+          download: raw.download === true,
+          notify: raw.notify === true,
+        }
+      : {
+          ...defaults,
+          automatic: localStorage.getItem("check-github-at-start") === "1",
+        };
   } catch {
-    return false;
+    return defaults;
   }
 }
 export function useUpdates() {
-  const [automatic, setAutomatic] = useState(enabled);
+  const [prefs, setPrefs] = useState(read);
   const [result, setResult] = useState<string | null>();
-  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState<[number, string]>();
+  const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  async function check() {
-    setBusy(true);
+  function change(key: keyof typeof defaults, on: boolean) {
+    const next = { ...prefs, [key]: on };
+    try {
+      localStorage.setItem("update-options", JSON.stringify(next));
+      setPrefs(next);
+      setError("");
+      if (key === "preview") {
+        setResult(undefined);
+        setReady(undefined);
+      }
+    } catch {
+      setError("Could not save preferences.");
+    }
+  }
+  async function download(tag: string) {
+    setBusy("Downloading and verifying…");
+    setError("");
+    try {
+      setReady(await invoke<[number, string]>("download_update", { tag }));
+    } catch {
+      setError(
+        "Download or signature verification failed. No update installed.",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
+  async function check(settings = prefs, startup = false) {
+    setBusy("Checking GitHub…");
     setError("");
     setResult(undefined);
+    setReady(undefined);
     try {
-      setResult(await invoke<string | null>("check_updates"));
+      const tag = await invoke<string | null>("check_updates", {
+        preview: settings.preview,
+        notify: startup && settings.notify,
+      });
+      setResult(tag);
+      if (tag && settings.download) await download(tag);
     } catch {
       setError("Could not check GitHub. Try again later.");
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   }
   useEffect(() => {
-    if (enabled()) void check();
+    const initial = read();
+    if (initial.automatic) void check(initial, true);
   }, []);
-  function change(on: boolean) {
+  async function install() {
+    if (!ready || !result || busy) return;
+    setBusy("Waiting for confirmation…");
+    setError("");
     try {
-      localStorage.setItem(preference, on ? "1" : "0");
-      setAutomatic(on);
-    } catch {
-      setError("Could not save this preference.");
+      await invoke("install_update", { tag: result });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy("");
     }
   }
-  return { automatic, change, result, busy, error, check };
+  return {
+    prefs,
+    change,
+    result,
+    ready,
+    busy,
+    error,
+    check,
+    download,
+    install,
+  };
 }
-
 export function Updates({
-  state,
+  state: s,
   open,
+  active,
 }: {
   state: ReturnType<typeof useUpdates>;
   open: () => void;
+  active: boolean;
 }) {
   return (
     <Panel
       title="Updates"
       action={
-        <button disabled={state.busy} onClick={state.check}>
+        <button disabled={!!s.busy} onClick={() => s.check()}>
           Check now
         </button>
       }
     >
-      <div className="rows">
+      <fieldset className="rows" disabled={!!s.busy}>
+        <small>Installed · 0.7.0-dev.2</small>
         <label className="pair">
-          Check GitHub at startup
-          <input
-            type="checkbox"
-            checked={state.automatic}
-            onChange={(e) => state.change(e.target.checked)}
-          />
+          Update channel
+          <select
+            value={s.prefs.preview ? "Preview" : "Stable"}
+            onChange={(e) => s.change("preview", e.target.value === "Preview")}
+          >
+            <option>Stable</option>
+            <option>Preview</option>
+          </select>
         </label>
+        {(
+          [
+            ["automatic", "Check GitHub at startup"],
+            ["download", "Automatically download updates"],
+            ["notify", "Notify on startup when an update is available"],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k} className="pair">
+            {label}
+            <input
+              type="checkbox"
+              disabled={k === "notify" && !s.prefs.automatic}
+              checked={s.prefs[k]}
+              onChange={(e) => s.change(k, e.target.checked)}
+            />
+          </label>
+        ))}
         <small>
-          Includes Windows pre-releases. Checks version information only. No
-          automatic downloads or installation.
+          Preview includes pre-releases. Installation requires confirmation.
+          Portable copies update manually.
         </small>
         <div className="pair">
           <small role="status">
-            {state.error ||
-              (state.busy
-                ? "Checking GitHub…"
-                : state.result === undefined
-                  ? "Not checked this session"
-                  : state.result === null
-                    ? "You’re up to date."
-                    : "Available · " + state.result)}
+            {s.busy ||
+              (s.result === undefined
+                ? "Not checked this session"
+                : s.result === null
+                  ? "No newer release on this channel."
+                  : "Available · " + s.result)}
           </small>
           <button className="link" onClick={open}>
             View releases
           </button>
         </div>
-      </div>
+        {s.error && <small role="alert">{s.error}</small>}
+        {s.result &&
+          (!s.ready ? (
+            <button onClick={() => s.download(s.result!)}>
+              Download and verify
+            </button>
+          ) : (
+            <>
+              <small>
+                Signature verified · {(s.ready[0] / 1048576).toFixed(1)} MiB
+              </small>
+              {s.ready[1] && (
+                <details>
+                  <summary>GitHub notes · unsigned</summary>
+                  <p style={{ overflowWrap: "anywhere" }}>{s.ready[1]}</p>
+                </details>
+              )}
+              {active && <small>Stop mining before installation.</small>}
+              <button className="primary" disabled={active} onClick={s.install}>
+                Install and restart
+              </button>
+            </>
+          ))}
+      </fieldset>
     </Panel>
   );
 }

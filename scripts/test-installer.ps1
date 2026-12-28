@@ -22,14 +22,18 @@ if ($source.Contains('{{') -or !$source.Contains('!define APP "MyMFC"') -or !$so
 $source = $source.Replace('!define APP "MyMFC"', "!define APP ""$tag""").Replace('com.fraille.mymfc', "$tag.profile")
 $source = $source.Replace('$LOCALAPPDATA', $root).Replace('$DESKTOP',"$root\desktop").Replace('$SMPROGRAMS',"$root\menu")
 $source = $source.Replace('Section /o "Desktop shortcut"', 'Section "Desktop shortcut"')
+$restart = 'Exec ''"$INSTDIR\${EXE}"'''
+if (!$source.Contains($restart)) { throw 'Unexpected restart command' }
+$source = $source.Replace($restart, 'WriteINIStr "$INSTDIR\restart.ini" "Test" "Requested" "yes"')
 if (!$source.Contains('Section /o "Mining components') -or $source.Contains('com.fraille.mymfc')) { throw 'Unsafe fixture' }
 New-Item -ItemType Directory -Path $root,$profileDir,"$root\desktop","$root\menu" | Out-Null
 Copy-Item -LiteralPath "$nsis\shell.nsh" -Destination $root
 $source | Set-Content -LiteralPath "$root\test.nsi" -Encoding utf8BOM
 & $compiler /V2 "$root\test.nsi"
 if ($LASTEXITCODE -or !(Test-Path $setup)) { throw 'Test compile failed' }
-function Invoke-FixtureSetup([switch]$Blocked) {
-    $result = Start-Process -WindowStyle Hidden -Wait -PassThru -FilePath $setup -ArgumentList "/S /D=$dir"
+function Invoke-FixtureSetup([switch]$Blocked, [switch]$Update) {
+    $mode = if ($Update) { '/UPDATE /R' } else { '' }
+    $result = Start-Process -WindowStyle Hidden -Wait -PassThru -FilePath $setup -ArgumentList "/S $mode /D=$dir"
     if (($result.ExitCode -eq 0) -eq $Blocked.IsPresent) { throw "Unexpected setup result $($result.ExitCode)" }
 }
 function Assert-Fixture {
@@ -61,8 +65,9 @@ if ($PreviousExe) {
     Copy-Item -LiteralPath $PreviousExe -Destination $exe -Force
 }
 Set-ItemProperty $key -Name DisplayVersion -Value '0.6.0'
-Invoke-FixtureSetup
+Invoke-FixtureSetup -Update
 Assert-Fixture
+if (!(Test-Path "$dir\restart.ini")) { throw 'Update did not request a restart' }
 Uninstall-Fixture
 Invoke-FixtureSetup
 Assert-Fixture

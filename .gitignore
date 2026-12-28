@@ -6,4 +6,6 @@ src-tauri/gen/
 *.tsbuildinfo
 wallet-v1.sqlite*
 *.mymfc
+*.dpapi
+*.key
 .env*

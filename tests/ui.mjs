@@ -138,7 +138,12 @@ function fixtures(qr) {
           window.protectedView = args.enabled;
           return;
         case "check_updates":
-          return "v0.7.0-dev.2";
+          return args.preview ? "v0.7.0-dev.3" : null;
+        case "download_update":
+          if (window.badSignature) throw "Bad signature";
+          return [5242880, "Fixture notes"];
+        case "install_update":
+          throw "Unexpected installation";
         case "preferences":
           return (
             window.notificationPrefs ?? {
@@ -938,7 +943,22 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.7.0-dev.2").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.7.0-dev.3").waitFor({ timeout: 3000 });
+  await page.evaluate(() => (window.badSignature = true));
+  await page.getByText("Download and verify").click();
+  await page
+    .getByText(/signature verification failed/)
+    .waitFor({ timeout: 3000 });
+  assert.equal(await page.getByText("Install and restart").count(), 0);
+  await page.evaluate(() => (window.badSignature = false));
+  await page.getByText("Download and verify").click();
+  await page.getByText(/Signature verified/).waitFor({ timeout: 3000 });
+  assert.equal(await page.getByText("Install and restart").isDisabled(), true);
+  await page.getByLabel("Update channel").selectOption("Stable");
+  await page.getByRole("button", { name: "Check now", exact: true }).click();
+  await page
+    .getByText("No newer release on this channel.")
+    .waitFor({ timeout: 3000 });
   await page.getByLabel("Check GitHub at startup").check();
   await page.getByRole("button", { name: "View releases" }).click();
   assert.equal(await page.evaluate(() => window.site), "releases");
