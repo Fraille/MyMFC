@@ -6,6 +6,10 @@ Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), ve
 
 Open Wallet → My wallet to receive native MFC at an existing Mainnet address. The watch-only view starts with the configured payout address. Use Receive to show the QR code. In Wallet → Manage, choose Watch address to add a public mfcx address. Rename saves an optional local nickname in the app WebView storage. Check the full address before any payment. Wallet details can be switched to mining controls without closing the wallet. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
 
+Local accounts require a password to view balances, transfers and management controls. The view locks after five minutes without wallet interaction, on account change, on leaving Wallet, in privacy mode and on minimize or tray hide. Select Lock now to close the view immediately. Newly created and restored accounts open directly. Viewing never authorizes spending. Public addresses, nicknames and watch-only data can still be visible. Use privacy mode to hide the entire wallet.
+
+On Windows the app requests capture exclusion for the main window while Wallet is open. If the request fails, the wallet stays hidden. This does not protect other dialogs or every capture method.
+
 Wallet → Manage → Change password requires the current password and a different new password of 12 to 256 characters. It re-encrypts only the selected local copy. The address and recovery phrase stay unchanged. Each .mymfc backup keeps its own password.
 
 The wallet displays total, spendable and reserved balances and native MFC activity from the 30 latest Explorer entries. The selected address is sent to mf.life for public information. Privacy mode hides the wallet view. The QR code contains only the public address and is generated locally. Never enter secrets in the watch-address field.

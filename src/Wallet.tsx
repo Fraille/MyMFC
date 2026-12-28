@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
-import { Copy, Plus, ArrowDownLeft, Check } from "lucide-react";
+import { LockKeyhole, Copy, Plus, ArrowDownLeft, Check } from "lucide-react";
 import { Panel, Empty } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
@@ -140,7 +140,7 @@ function Details({
       {side &&
         createPortal(
           <>
-            <small>{local ? "Local · Locked" : "Watch only"}</small>
+            <small>{local ? "Local · Key encrypted" : "Watch only"}</small>
             <section>
               <small>Public address</small>
               <code>{address}</code>
@@ -178,7 +178,9 @@ function Details({
         <>
           <Panel
             title="Selected wallet"
-            action={<small>{local ? "Local · Locked" : "Watch only"}</small>}
+            action={
+              <small>{local ? "Local · Key encrypted" : "Watch only"}</small>
+            }
           >
             <div className="walletInfo">
               <code>{address}</code>
@@ -402,7 +404,186 @@ function Details({
     </>
   );
 }
+const idleLimit = 300_000;
 export function Wallet(props: Props) {
+  const [protection, setProtection] = useState<"pending" | "ready" | "failed">(
+    "pending",
+  );
+  const [retry, setRetry] = useState(0);
+  const [cycle, setCycle] = useState(0);
+  const [selected, setSelected] = useState("");
+  useEffect(() => {
+    let live = true;
+    invoke("protect_wallet_screen", { enabled: true })
+      .then(() => {
+        if (live) setProtection("ready");
+      })
+      .catch(() => {
+        if (live) setProtection("failed");
+      });
+    return () => {
+      live = false;
+      void invoke("protect_wallet_screen", { enabled: false }).catch(() => {});
+    };
+  }, [retry]);
+  useEffect(() => {
+    if (props.privacy) return;
+    let last = Date.now();
+    const lock = () => {
+      last = Date.now();
+      setCycle((c) => c + 1);
+    };
+    const expired = () => Date.now() - last >= idleLimit || Date.now() < last;
+    const activity = (e: Event) => {
+      // Never swallow navigation or mining controls, especially Emergency stop.
+      if (
+        !e.isTrusted ||
+        !(e.target instanceof Element) ||
+        !e.target.closest("main section, .walletAside")
+      )
+        return;
+      if (expired()) {
+        e.preventDefault();
+        e.stopPropagation();
+        lock();
+      } else last = Date.now();
+    };
+    const check = () => {
+      if (document.hidden || expired()) lock();
+    };
+    const events = ["pointerdown", "keydown", "wheel", "click"];
+    for (const name of events)
+      window.addEventListener(name, activity, {
+        capture: true,
+        passive: false,
+      });
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(() => {
+      if (expired()) lock();
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      for (const name of events)
+        window.removeEventListener(name, activity, true);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [props.privacy]);
+  if (props.privacy)
+    return (
+      <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
+    );
+  if (protection === "pending") return <Empty>Preparing wallet…</Empty>;
+  if (protection === "failed")
+    return (
+      <section>
+        <p role="alert">
+          Windows capture protection unavailable. Wallet is hidden.
+        </p>
+        <button
+          onClick={() => {
+            setProtection("pending");
+            setRetry((x) => x + 1);
+          }}
+        >
+          Retry
+        </button>
+      </section>
+    );
+  return (
+    <WalletView
+      key={cycle}
+      {...props}
+      selected={selected}
+      setSelected={setSelected}
+      lock={() => setCycle((c) => c + 1)}
+    />
+  );
+}
+
+function Unlock({ address, unlock }: { address: string; unlock: () => void }) {
+  const password = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    function clear() {
+      if (password.current) password.current.value = "";
+    }
+    window.addEventListener("blur", clear);
+    return () => {
+      live.current = false;
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+  async function submit() {
+    if (busy || !password.current?.value) return;
+    const pass = password.current.value;
+    password.current.value = "";
+    setBusy(true);
+    setError(false);
+    try {
+      await invoke("check_local_account", { address, password: pass });
+      if (live.current && document.hasFocus() && !document.hidden) unlock();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel title="Wallet locked" action={<LockKeyhole size={16} />}>
+      <form
+        className="localAccount"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label>
+          Local password
+          <input
+            required
+            disabled={busy}
+            type="password"
+            ref={password}
+            autoComplete="off"
+          />
+        </label>
+        <small>
+          The view locks after 5 minutes of inactivity or when you leave Wallet.
+          Sending still requires your password.
+        </small>
+        {error && (
+          <div role="alert">
+            Could not verify this wallet. Check the selected account and
+            password.
+          </div>
+        )}
+        <div className="walletActions">
+          <button className="primary" disabled={busy}>
+            {busy ? "Checking…" : "Unlock view"}
+          </button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+function WalletView({
+  selected,
+  setSelected,
+  lock,
+  ...props
+}: Props & {
+  selected: string;
+  setSelected: (a: string) => void;
+  lock: () => void;
+}) {
+  const [verified, setVerified] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [names, setNames] = useState<Record<string, string>>(() => {
     try {
       const raw = JSON.parse(localStorage.getItem("walletNames") || "{}");
@@ -416,7 +597,7 @@ export function Wallet(props: Props) {
   const [local, setLocal] = useState<string[]>([]);
   const [action, setAction] = useState<Action | "Backup" | "Import">();
   const [stored, setStored] = useState<string[]>([]);
-  const [selected, setSelected] = useState("");
+
   const [draft, setDraft] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
@@ -424,6 +605,7 @@ export function Wallet(props: Props) {
   const all = [...new Set([props.payout, ...local, ...stored].filter(Boolean))];
   const address = all.includes(selected) ? selected : all[0];
   const owned = local.includes(address);
+  const locked = owned && verified !== address;
   function rename(name: string) {
     if (/[\u202a-\u202e\u2066-\u2069]/u.test(name)) {
       setError("Use a plain wallet name.");
@@ -447,10 +629,13 @@ export function Wallet(props: Props) {
     let current = true;
     invoke<string[]>("local_accounts")
       .then((a) => {
-        if (current) setLocal(a);
+        if (current) {
+          setLocal(a);
+          setLoaded(true);
+        }
       })
       .catch(() => {
-        if (current) setError("Local accounts unavailable.");
+        if (current) setUnavailable(true);
       });
     invoke<string[]>("watch_accounts", { action: "list", address: "" })
       .then((a) => {
@@ -485,16 +670,21 @@ export function Wallet(props: Props) {
       setBusy(false);
     }
   }
-  if (props.privacy)
+  if (unavailable)
     return (
-      <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
+      <section>
+        <p role="alert">Local accounts unavailable.</p>
+        <button onClick={lock}>Retry</button>
+      </section>
     );
+  if (!loaded) return <Empty>Loading accounts…</Empty>;
   if (action && props.manage) {
     const handlers = {
       close: () => setAction(undefined),
       done: (a: string) => {
         setLocal((prev) => [...new Set([...prev, a])]);
         setSelected(a);
+        setVerified(a);
         props.navigate(false);
         setAction(undefined);
         setAdding(false);
@@ -519,8 +709,20 @@ export function Wallet(props: Props) {
         <div className="walletActions">
           <small>
             Mainnet ·{" "}
-            {owned ? "Local · Locked" : address ? "Watch only" : "No account"}
+            {owned
+              ? locked
+                ? "Local · Locked"
+                : "Local · Key encrypted"
+              : address
+                ? "Watch only"
+                : "No account"}
           </small>
+          {owned && !locked && (
+            <button className="link" onClick={lock}>
+              <LockKeyhole size={14} />
+              Lock now
+            </button>
+          )}
         </div>
         {address && (
           <select
@@ -528,6 +730,7 @@ export function Wallet(props: Props) {
             value={address}
             disabled={busy}
             onChange={(e) => {
+              setVerified("");
               setSelected(e.target.value);
               setError("");
             }}
@@ -555,7 +758,14 @@ export function Wallet(props: Props) {
         </section>
       )}
       {error && <div role="alert">{error}</div>}
-      {address && (
+      {locked && (
+        <Unlock
+          key={address}
+          address={address}
+          unlock={() => setVerified(address)}
+        />
+      )}
+      {address && !locked && (
         <Details
           {...props}
           local={owned}

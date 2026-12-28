@@ -11,6 +11,7 @@ mod storage;
 mod transfer;
 mod vault;
 mod wallet;
+mod wallet_screen;
 use anyhow::{Result, ensure};
 use mining::{Live, Phase};
 use platform::{Gpu, Job};
@@ -162,6 +163,7 @@ impl Config {
 struct Rig {
     exiting: AtomicBool,
     console_request: AtomicU32,
+    wallet_epoch: AtomicU32,
     _lock: File,
     root: PathBuf,
     store: Mutex<Store>,
@@ -229,7 +231,7 @@ fn snapshot(rig: App) -> Value {
     let hw = rig.hardware.lock().unwrap();
     let (workload, scheduled) = rig.config.lock().unwrap().base_load();
     let l = rig.live.lock().unwrap();
-    json!({"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":hw.1,"sensorError":hw.2})
+    json!({"walletEpoch":rig.wallet_epoch.load(Ordering::Relaxed),"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":hw.1,"sensorError":hw.2})
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
@@ -456,6 +458,7 @@ fn main() {
             let rig = Arc::new(Rig {
                 exiting: AtomicBool::new(false),
                 console_request: AtomicU32::new(0),
+                wallet_epoch: AtomicU32::new(0),
                 _lock: lock,
                 root,
                 store: Mutex::new(store),
@@ -549,16 +552,19 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, event| {
-            if matches!(event, tauri::WindowEvent::Resized(_))
-                && w.is_minimized().unwrap_or(false)
-                && w.state::<Arc<Rig>>().config.lock().unwrap().tray
+            if matches!(event, tauri::WindowEvent::Resized(_)) && w.is_minimized().unwrap_or(false)
             {
-                let _ = w.hide();
+                let rig = w.state::<Arc<Rig>>();
+                rig.wallet_epoch.fetch_add(1, Ordering::Relaxed);
+                if rig.config.lock().unwrap().tray {
+                    let _ = w.hide();
+                }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let rig = w.state::<Arc<Rig>>();
                 if rig.config.lock().unwrap().tray {
                     api.prevent_close();
+                    rig.wallet_epoch.fetch_add(1, Ordering::Relaxed);
                     let _ = w.hide();
                 } else {
                     api.prevent_close();
@@ -568,6 +574,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            wallet_screen::protect_wallet_screen,
             configuration,
             integrity,
             save,

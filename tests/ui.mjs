@@ -133,12 +133,17 @@ function fixtures(qr) {
     async invoke(cmd, args) {
       window.calls.push(cmd);
       switch (cmd) {
+        case "protect_wallet_screen":
+          if (window.failProtection && args.enabled) throw "Unavailable";
+          window.protectedView = args.enabled;
+          return;
         case "snapshot": {
           const phase = window.phase;
           const syncing = phase === "Synchronizing";
           const mining = phase === "Mining";
           const active = !["Idle", "Error", "Recovering"].includes(phase);
           return {
+            walletEpoch: window.walletEpoch || 0,
             capacity: 8,
             workload: settings.load,
             scheduled: settings.schedule.enabled,
@@ -271,7 +276,7 @@ function fixtures(qr) {
           };
           return window.lastTransfer;
         case "local_accounts":
-          return [];
+          return window.localCreated ? [address] : [];
         case "new_phrase":
           return "abandon ".repeat(11) + "about";
         case "preview_phrase":
@@ -279,6 +284,7 @@ function fixtures(qr) {
         case "save_local_account":
           if (args.phrase !== "abandon ".repeat(11) + "about")
             throw Error("Wrong backup");
+          window.localCreated = true;
           return args.expected;
         case "change_local_password":
           if (
@@ -505,7 +511,18 @@ try {
     await check(title);
     await page.getByTitle(title).click();
   }
+  await page.evaluate(() => {
+    window.failProtection = true;
+  });
   await go("My wallet");
+  await page
+    .getByText(/capture protection unavailable/)
+    .waitFor({ timeout: 3000 });
+  assert.equal(await page.locator(".walletAside code").count(), 0);
+  await page.evaluate(() => {
+    window.failProtection = false;
+  });
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await page.locator(".walletAside code").waitFor({ timeout: 4000 });
   await page.getByRole("button", { name: "Receive", exact: true }).click();
   await page
@@ -617,6 +634,17 @@ try {
   assert.equal(await page.getByLabel("Wallet address").inputValue(), other);
   await page.getByLabel("Wallet address").selectOption({ index: 0 });
   await go("Manage");
+  const unlockView = async () => {
+    await walletButton("Unlock view").waitFor({ timeout: 4000 });
+    assert.equal(
+      await page.locator(".walletAside code, .walletBalance, .receipt").count(),
+      0,
+    );
+    await page.getByLabel("Local password").fill("fixture password");
+    await walletButton("Unlock view").click();
+    await walletButton("Lock now").waitFor({ timeout: 3000 });
+  };
+  await unlockView();
   await walletButton("Rename").click();
   await page.getByLabel("Wallet name").fill("Mining wallet");
   await walletButton("Save name").click();
@@ -631,6 +659,29 @@ try {
     /Mining wallet/,
   );
   await capture("WalletHome");
+  await walletButton("Lock now").click();
+  await page.getByLabel("Local password").fill("invalid fixture");
+  await walletButton("Unlock view").click();
+  await page
+    .getByText(/Could not verify this wallet/)
+    .waitFor({ timeout: 3000 });
+  await capture("Locked");
+  await unlockView();
+  await page.evaluate(() => {
+    window.walletEpoch = 1;
+  });
+  await unlockView();
+  await page.evaluate(() => {
+    const original = Date.now;
+    Date.now = () => original() + 301000;
+    window.dispatchEvent(new Event("focus"));
+    Date.now = original;
+    window.dispatchEvent(new Event("focus"));
+  });
+  await unlockView();
+  await page.getByTitle("Privacy mode").click();
+  await page.getByTitle("Privacy mode").click();
+  await unlockView();
   await walletButton("Mining controls →").click();
   await page
     .getByRole("heading", { name: "Mining control", exact: true })
@@ -707,6 +758,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await walletButton("Create account").waitFor({ timeout: 3000 });
   await go("Analytics");
+  await page.waitForFunction(() => window.protectedView === false);
   await page.getByText("Average by mode").waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Energy", exact: true }).click();
   await page.getByText("140.0 W", { exact: true }).waitFor({ timeout: 3000 });

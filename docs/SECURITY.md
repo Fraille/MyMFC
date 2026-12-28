@@ -1,5 +1,11 @@
 # Security and controls
 
+## Wallet view lock and capture protection
+
+The local account view starts locked and uses the existing Rust password verification command. Successful verification grants only a temporary UI view for the selected address. No signing session is created. The main wallet view resets on lock, including forms, password inputs and pending review components. It does not cancel already submitted transactions or stop mining. Local address selectors, payout settings, activity visible elsewhere and watch-only accounts are public data. The view lock does not defend against code running inside the WebView or a user who controls the OS.
+
+The WebView listens for visibility changes and inactivity. On minimize or close to tray Rust also advances an epoch in the periodic snapshot to invalidate the current view. The native fallback takes effect when the UI receives that snapshot. The Windows adapter requests WDA_EXCLUDEFROMCAPTURE on the main HWND before rendering Wallet, then requests WDA_NONE on departure. See [Microsoft's limits](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity). This is best effort and does not extend to separate OS dialogs.
+
 ## Encrypted backup format v1
 
 The Rust backend opens the native Windows picker on a blocking thread. The WebView does not choose arbitrary paths or receive file contents. Export checks the selected account password, then encrypts the wallet entropy with a separate password. It creates a new file exclusively, flushes, reads back and verifies the derived address. A failed write may leave an incomplete file. Never rely on a copy that failed verification.

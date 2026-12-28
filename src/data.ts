@@ -68,6 +68,7 @@ export type Snapshot = {
   capacity: number;
   workload: number;
   scheduled: boolean;
+  walletEpoch: number;
   consoleRequest: number;
   live: Live;
   devices: Card[];

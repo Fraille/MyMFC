@@ -6,6 +6,10 @@ The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It 
 
 For manual Windows acceptance use an isolated empty test profile. Cancel both dialogs, save to a new path, try the same filename, check the backup against its original address and import on a separate empty profile. Confirm that mining payout is unchanged. Never delete a live account to test recovery.
 
+## Wallet screen checks (0.5.1)
+
+Edge fixtures cover capture-policy failure and retry, wrong passwords, manual lock, a simulated five-minute timeout, clock reversal, privacy changes, account switching, tray epoch changes and leaving Wallet. The native Windows flag was set and read back on a separate hidden test window. Manual desktop acceptance with an empty test profile should check actual capture tools, tray transitions and a running transfer review. Never use a funded account for these checks.
+
 ## Wallet management (0.5.1)
 
 The offline Rust test password_change_is_atomic uses an isolated database and public fixture. It checks rejection of incorrect, repeated and short passwords, forces a corrupted replacement before readback, verifies rollback, and reopens the database after a successful change to check the old and new credentials. Edge tests exercise the Manage and My wallet screens, local nickname, password controls, sidebar switching, watch-only privacy, QR and transfers through mocked IPC. No real account is required.

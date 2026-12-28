@@ -1,8 +1,26 @@
 # Roadmap
 
+## Planned milestones toward 1.0
+
+| Target | Scope |
+| --- | --- |
+| 0.6.0 | Address book, maximum spendable amount, transaction filters, notifications and Russian / English localization |
+| 0.7.0 | Signed updates, installers, independent security review and user documentation |
+| 0.8.0 | Linux preview, starting with x86-64 |
+| 0.9.0 | macOS preview, starting with Apple Silicon |
+| 1.0.0 | Stable release after public testing with a published platform and hardware support matrix |
+
+### Linux and macOS ports
+
+Start platform separation during 0.5.1. Keep the wallet format, transaction checks, analytics and UI shared. Isolate process supervision, native payment confirmation, file pickers, local time, sensors and energy metering behind platform interfaces. Preserve Windows behavior and fail closed if native approval is unavailable.
+
+For each port, verify node and miner availability, provenance and packaging before enabling mining. Test the wallet and analytics first, then CPU mining. Evaluate NVIDIA CUDA on Linux and a Metal backend on macOS separately. Enable GPU, Hybrid and multi-GPU modes only on verified configurations.
+
+Test native installation, upgrades, backups restored across all three systems with disposable accounts, payment cancellation, scheduling, emergency stop and worker cleanup. Plan signed Linux packages and a signed, notarized macOS build. Publish limitations with each preview.
+
 ## 0.5.1 · Wallet Security & Trust
 
-In development. My wallet groups send, receive and activity. Manage groups address selection, local names, account creation, recovery and security. The side panel keeps mining controls within reach. Local password changes check the replacement before commit. Encrypted single-account backup, address preview and restore are available. Process isolation and independent review remain open.
+In development. My wallet groups send, receive and activity. Manage groups address selection, local names, account creation, recovery and security. The side panel keeps mining controls within reach. Local password changes check the replacement before commit. Encrypted single-account backup, address preview and restore are available. The local view now locks automatically and Wallet requests Windows capture exclusion through a separate platform adapter. Process isolation and independent review remain open.
 
 ## 0.5.0 · Wallet
 
