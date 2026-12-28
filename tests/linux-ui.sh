@@ -6,6 +6,10 @@ if [[ $EUID == 0 || $# != 1 ]]; then
   echo "Run as an ordinary user: bash tests/linux-ui.sh path/to/MyMFC_amd64.deb" >&2
   exit 1
 fi
+if [[ -d /usr/lib/mymfc/mining/1.10.2 ]]; then
+  echo "Use a clean test environment without installed mining components to avoid hardware queries." >&2
+  exit 1
+fi
 work=$(mktemp -d /tmp/mymfc-ui.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 dpkg-deb -x "$1" "$work/pkg"
@@ -98,6 +102,12 @@ try:
     shot("initial")
     profile = Path.home() / ".local/share/com.fraille.mymfc"
     assert (profile.stat().st_mode & 0o777) == 0o700
+    for page in ["Mining setup", "Hardware", "Node", "Logs", "Settings"]:
+        click(page)
+        xd("mousemove", "2", "2")
+        shot(page)
+    find("Verify files")
+    click("My wallet")
     click("Watch address")
     fill("Public wallet address", address[:-1] + "a")
     click("Add address")

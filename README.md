@@ -1,10 +1,10 @@
 # MyMFC for MFCoin 2.0
 
-Independent desktop app by [Fraille](https://fraille.com). Development version 0.8.0-dev.2 supports Windows 11 x64 and an [Ubuntu x86-64 wallet preview](docs/LINUX.md).
+Independent desktop app by [Fraille](https://fraille.com). Development version 0.8.0-dev.3 supports Windows 11 x64 and an [Ubuntu x86-64 preview](docs/LINUX.md).
 
 ## Ubuntu preview
 
-The unsigned Ubuntu build supports encrypted local accounts, backup and recovery, watch addresses, contacts and network views. Mainnet payments require a native GTK confirmation. Linux does not block screen capture or support mining yet. Use disposable accounts while testing. The remaining feature descriptions apply to Windows.
+The unsigned Ubuntu build supports encrypted local accounts, backup and recovery, watch addresses, contacts and network views. Mainnet payments require a native GTK confirmation. The [optional mining package](docs/LINUX.md#optional-mining-components) adds the local node, CPU, NVIDIA CUDA and Hybrid modes. Live mining on Ubuntu awaits validation. Linux does not block screen capture. Use disposable accounts while testing. The remaining feature descriptions apply to Windows.
 
 ## Wallet (0.6.0 development)
 
@@ -131,7 +131,7 @@ Install the first updater-enabled setup manually. Portable copies need manual up
 
 ## Run an existing Windows build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.8.0-dev.2_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.8.0-dev.3_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Interactive setup selects Mining components by default. Clear it for wallet-only use. The desktop shortcut is opt-in. Silent updates skip the optional download. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
 

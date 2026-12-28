@@ -7,8 +7,8 @@
       "icons/icon.png"
     ],
     "category": "Finance",
-    "shortDescription": "MFCoin Mainnet wallet and network activity",
-    "longDescription": "Manage encrypted local accounts and backups, watch public addresses and review Mainnet transfers with a native GTK confirmation.",
+    "shortDescription": "MFCoin Mainnet wallet and optional local mining",
+    "longDescription": "Manage encrypted local accounts and backups, watch public addresses and review Mainnet transfers with a native GTK confirmation. CPU, CUDA and Hybrid mining require the optional mymfc-mining package.",
     "linux": {
       "deb": {
         "depends": [

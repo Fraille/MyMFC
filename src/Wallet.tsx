@@ -79,7 +79,6 @@ function Receive({ address }: { address: string }) {
 }
 
 function Details({
-  linux,
   local,
   address,
   active,
@@ -197,15 +196,13 @@ function Details({
                 </small>
               )}
             </section>
-            {!linux && (
-              <section>
-                <small>
-                  {current
-                    ? "Current mining payout address"
-                    : "Not used for mining"}
-                </small>
-              </section>
-            )}
+            <section>
+              <small>
+                {current
+                  ? "Current mining payout address"
+                  : "Not used for mining"}
+              </small>
+            </section>
           </>,
           side,
         )}
@@ -256,47 +253,40 @@ function Details({
                 </button>
               </form>
             )}
-            {(!linux || !local) && (
-              <div className="walletSetting">
-                <div>
-                  {linux ? "Watch list" : "Mining payout"}
-                  {linux ? (
-                    <small>Saved on this computer</small>
-                  ) : (
-                    <small>
-                      {current
-                        ? "Current payout address"
-                        : "Not used for mining"}
-                    </small>
-                  )}
-                </div>
-                <div className="walletActions">
-                  {!linux && !current && (
-                    <>
-                      <button
-                        disabled={active || busy}
-                        onClick={() => setConfirmation("payout")}
-                      >
-                        Use for mining
-                      </button>
-                    </>
-                  )}
-                  {!local && (
+
+            <div className="walletSetting">
+              <div>
+                Mining payout{" "}
+                <small>
+                  {current ? "Current payout address" : "Not used for mining"}
+                </small>
+              </div>
+              <div className="walletActions">
+                {!current && (
+                  <>
                     <button
-                      className="link"
-                      disabled={busy}
-                      onClick={() => setConfirmation("remove")}
+                      disabled={active || busy}
+                      onClick={() => setConfirmation("payout")}
                     >
-                      Remove
+                      Use for mining
                     </button>
-                  )}
-                </div>
-                {message && <small role="status">{message}</small>}
-                {active && !current && (
-                  <small>Stop mining before changing the payout address.</small>
+                  </>
+                )}
+                {!local && (
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() => setConfirmation("remove")}
+                  >
+                    Remove
+                  </button>
                 )}
               </div>
-            )}
+              {message && <small role="status">{message}</small>}
+              {active && !current && (
+                <small>Stop mining before changing the payout address.</small>
+              )}
+            </div>
             {confirmation && (
               <div className="walletConfirm">
                 <span>

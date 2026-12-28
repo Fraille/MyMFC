@@ -184,6 +184,11 @@ struct Rig {
 }
 impl Rig {
     fn components(&self) -> PathBuf {
+        #[cfg(target_os = "linux")]
+        {
+            PathBuf::from(platform::COMPONENT_DIR)
+        }
+        #[cfg(not(target_os = "linux"))]
         self.root.join("components/1.10.2")
     }
     fn cancelled(&self) -> bool {
@@ -533,17 +538,23 @@ fn main() {
                 job: Mutex::default(),
             });
             app.manage(rig.clone());
-            // Linux preview has no tray or mining services. Close must always exit.
-            if cfg!(target_os = "linux") {
-                return Ok(());
+            if !cfg!(target_os = "linux") {
+                notifications::start(rig.clone());
             }
-            notifications::start(rig.clone());
             thread::spawn(move || {
                 loop {
-                    rig.monitor();
+                    if !cfg!(target_os = "linux")
+                        || rig.components().is_dir()
+                        || rig.live.lock().unwrap().active()
+                    {
+                        rig.monitor();
+                    }
                     thread::sleep(Duration::from_secs(2))
                 }
             });
+            if cfg!(target_os = "linux") {
+                return Ok(());
+            }
             let start_item = tauri::menu::MenuItem::with_id(
                 app,
                 "start",

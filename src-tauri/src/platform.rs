@@ -1,5 +1,7 @@
 //! Shared types and the compile-time desktop backend. Keep native handles out of IPC.
 use serde::Serialize;
+#[cfg(any(windows, target_os = "linux"))]
+mod nvidia;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

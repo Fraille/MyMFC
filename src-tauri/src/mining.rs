@@ -1034,9 +1034,13 @@ mod tests {
     }
     #[test]
     fn node_argv_and_payout() {
-        for cpu in [true, false] {
+        for (cpu, hybrid) in [(true, false), (false, false), (false, true)] {
             let c = Config {
                 cpu,
+                devices: crate::Selection {
+                    hybrid,
+                    ..Default::default()
+                },
                 threads: 3,
                 address: "mfcx1qr0q6mcy33zau35pvz8qnt87z02mzmrp04ehd7n0d4m67rg8c4axwm22jed".into(),
                 ..Default::default()
@@ -1051,7 +1055,10 @@ mod tests {
             .unwrap();
             let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
             let get = |flag: &str| args[args.iter().position(|a| *a == flag).unwrap() + 1];
-            assert_eq!(get("--pow-mining-threads"), if cpu { "3" } else { "0" });
+            assert_eq!(
+                get("--pow-mining-threads"),
+                if cpu || hybrid { "3" } else { "0" }
+            );
             assert_eq!(get("--rpc-methods"), "safe");
             assert!(!args.iter().any(|a| a.contains("external")));
             assert_eq!(

@@ -1,5 +1,5 @@
 use super::Gpu;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 mod dialogs;
 pub(crate) use dialogs::*;
 pub(crate) mod desktop;
@@ -18,7 +18,7 @@ use std::{
     process::{Child, Command, Stdio},
     ptr::null,
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE},
@@ -72,53 +72,11 @@ pub fn verify(dir: &Path) -> Result<Vec<File>> {
         .collect()
 }
 
-fn parse(line: &str) -> Option<Gpu> {
-    let f: Vec<_> = line.split(',').map(str::trim).collect();
-    if f.len() != 10 || !f[1].starts_with("GPU-") {
-        return None;
-    }
-    Some(Gpu {
-        index: f[0].parse().ok()?,
-        uuid: f[1].into(),
-        name: f[2].into(),
-        temp: f[3].parse().ok(),
-        watts: f[4].parse().ok(),
-        usage: f[5].parse().ok(),
-        used: f[6].parse().ok(),
-        total: f[7].parse().ok(),
-        driver: f[8].into(),
-        compute: f[9].into(),
-    })
-}
 pub fn devices() -> Result<Vec<Gpu>> {
     // FreeConsole after a node stop can leave the GUI's inherited stdin invalid.
-    let mut child = Command::new(r"C:\Windows\System32\nvidia-smi.exe")
-      .args(["--query-gpu=index,uuid,name,temperature.gpu,power.draw,utilization.gpu,memory.used,memory.total,driver_version,compute_cap","--format=csv,noheader,nounits"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| anyhow::anyhow!("Cannot start NVIDIA driver utility: {error}"))?;
-    let start = Instant::now();
-    while child.try_wait()?.is_none() {
-        if start.elapsed() > Duration::from_secs(4) {
-            let _ = child.kill();
-            let _ = child.wait();
-            bail!("GPU monitor timed out")
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    let out = child.wait_with_output()?;
-    let cards: Vec<_> = String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter_map(parse)
-        .collect();
-    ensure!(
-        out.status.success() && !cards.is_empty(),
-        "No NVIDIA GPU detected"
-    );
-    Ok(cards)
+    super::nvidia::query(
+        Command::new(r"C:\Windows\System32\nvidia-smi.exe").creation_flags(CREATE_NO_WINDOW),
+    )
 }
 
 struct Owned(HANDLE);
@@ -272,7 +230,8 @@ mod tests {
     }
     #[test]
     fn sensor_unavailable() {
-        let g = parse("0, GPU-x, Card, N/A, 14.2, 0, 12, 3000, v1, 8.9").unwrap();
+        let g = crate::platform::nvidia::parse("0, GPU-x, Card, N/A, 14.2, 0, 12, 3000, v1, 8.9")
+            .unwrap();
         assert_eq!(g.temp, None);
         assert_eq!(g.watts, Some(14.2))
     }
@@ -289,7 +248,7 @@ mod tests {
         thread::sleep(Duration::from_millis(250));
         assert!(child.try_wait().unwrap().is_none());
         // Windows may report success for kill-on-close. Verify actual process lifetime.
-        let at = Instant::now();
+        let at = std::time::Instant::now();
         drop(job);
         child.wait().unwrap();
         assert!(at.elapsed() < Duration::from_secs(3));

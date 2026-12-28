@@ -1,12 +1,7 @@
-//! Linux wallet and shared Unix profile rules. Mining remains unavailable.
-use super::{Gpu, LocalTime};
-use anyhow::{Result, bail};
-use std::{
-    fs::File,
-    os::unix::fs::OpenOptionsExt,
-    path::Path,
-    process::{Child, Command},
-};
+//! Linux wallet and shared Unix profile rules. Linux mining uses separately verified native helpers.
+use super::LocalTime;
+use anyhow::Result;
+use std::{fs::File, os::unix::fs::OpenOptionsExt, path::Path};
 
 #[cfg(target_os = "linux")]
 pub fn linux_command(command: &str) -> bool {
@@ -14,6 +9,13 @@ pub fn linux_command(command: &str) -> bool {
         command,
         "configuration"
             | "snapshot"
+            | "integrity"
+            | "save"
+            | "start"
+            | "stop"
+            | "clear_logs"
+            | "local_analytics"
+            | "export_analytics"
             | "history"
             | "public_data"
             | "external"
@@ -71,36 +73,48 @@ pub fn restrict_new_files() {
     }
 }
 
-pub const MINING_AVAILABLE: bool = false;
-const MINING_ERROR: &str = "Mining components are unavailable on this platform.";
-pub const NODE: &str = "mfc-node";
-pub const CUDA: &str = "MFCCudaMiner";
-
-pub fn verify(_: &Path) -> Result<Vec<File>> {
-    bail!(MINING_ERROR)
-}
-pub fn devices() -> Result<Vec<Gpu>> {
-    bail!("GPU monitoring unavailable on this platform.")
-}
+#[cfg(target_os = "linux")]
+mod mining;
+#[cfg(target_os = "linux")]
+pub(crate) use mining::*;
 pub fn idle_seconds() -> Option<u32> {
     None
 }
+#[cfg(not(target_os = "linux"))]
+mod unavailable {
+    use super::*;
+    use crate::platform::Gpu;
+    use anyhow::bail;
+    use std::process::{Child, Command};
+    pub const MINING_AVAILABLE: bool = false;
+    const MINING_ERROR: &str = "Mining components are unavailable on this platform.";
+    pub const NODE: &str = "mfc-node";
+    pub const CUDA: &str = "MFCCudaMiner";
 
-pub struct Job(());
-impl Job {
-    pub fn new() -> Result<Self> {
+    pub fn verify(_: &Path) -> Result<Vec<File>> {
         bail!(MINING_ERROR)
     }
-    pub fn spawn(&self, _: &mut Command) -> Result<Child> {
-        bail!(MINING_ERROR)
+    pub fn devices() -> Result<Vec<Gpu>> {
+        bail!("GPU monitoring unavailable on this platform.")
     }
-    pub fn terminate(&self) {}
-}
-pub fn stop(child: &mut Child, _: bool) {
-    let _ = child.kill();
-    let _ = child.wait();
-}
 
+    pub struct Job(());
+    impl Job {
+        pub fn new() -> Result<Self> {
+            bail!(MINING_ERROR)
+        }
+        pub fn spawn(&self, _: &mut Command) -> Result<Child> {
+            bail!(MINING_ERROR)
+        }
+        pub fn terminate(&self) {}
+    }
+    pub fn stop(child: &mut Child, _: bool) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+#[cfg(not(target_os = "linux"))]
+pub(crate) use unavailable::*;
 pub struct Meter;
 impl Meter {
     pub fn new() -> Self {
@@ -130,7 +144,7 @@ pub fn local_time() -> Option<LocalTime> {
 }
 
 #[cfg(not(test))]
-pub fn configure_worker(_: &mut Command) {}
+pub fn configure_worker(_: &mut std::process::Command) {}
 
 #[cfg(target_os = "linux")]
 mod dialogs;
@@ -183,8 +197,12 @@ mod tests {
     use super::*;
     #[cfg(target_os = "linux")]
     #[test]
-    fn linux_ipc_allows_wallet_but_blocks_mining_and_updates() {
+    fn linux_ipc_allows_wallet_and_mining_but_blocks_updates() {
         for name in [
+            "start",
+            "stop",
+            "save",
+            "integrity",
             "wallet_contacts",
             "watch_accounts",
             "receive_qr",
@@ -204,7 +222,7 @@ mod tests {
         ] {
             assert!(linux_command(name));
         }
-        for name in ["start", "install_update", "unrecognized"] {
+        for name in ["install_update", "unrecognized"] {
             assert!(!linux_command(name));
         }
     }
@@ -233,10 +251,9 @@ mod tests {
         fs::remove_dir(root).unwrap();
     }
     #[test]
-    fn no_native_helpers_or_fabricated_samples() {
+    fn no_unverified_helpers_or_fabricated_samples() {
         assert!(verify(Path::new(".")).is_err());
-        assert!(Job::new().is_err());
-        assert!(devices().is_err());
+
         assert!(idle_seconds().is_none());
         assert!(Meter::new().sample().is_none());
         assert!(desktop::show("Test", "").is_err());

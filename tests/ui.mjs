@@ -1292,14 +1292,9 @@ try {
   );
   await page.goto(server.resolvedUrls.local[0] + "?linux");
   await page.getByText("No wallets yet").waitFor({ timeout: 5000 });
-  assert.equal(
-    await page
-      .getByRole("button", {
-        name: /Start mining|Mining setup/,
-      })
-      .count(),
-    0,
-  );
+  await page
+    .getByRole("button", { name: "Mining setup", exact: true })
+    .waitFor();
   await page.getByRole("button", { name: "Watch address" }).click();
   await page
     .getByLabel("Public wallet address")
@@ -1313,7 +1308,21 @@ try {
   await page.getByTitle("Privacy mode").click();
   assert.equal(await page.locator(".receiveQR").count(), 0);
   await page.getByTitle("Privacy mode").click();
+  await go("Mining setup");
+  const selector = page.getByLabel("Mining device").first();
+  for (const mode of ["cpu", "hybrid", "gpu"]) {
+    await selector.selectOption(mode);
+    await page.waitForFunction(
+      (m) => document.querySelector("main select")?.value === m,
+      mode,
+      { timeout: 4000 },
+    );
+    await check("Linux " + mode);
+  }
   for (const p of [
+    "Hardware",
+    "Node",
+    "Logs",
     "Contacts",
     "Manage",
     "Overview",
@@ -1326,6 +1335,8 @@ try {
   }
   await page.getByText("Linux preview", { exact: true }).waitFor();
   const publicCommands = [
+    "save",
+    "integrity",
     "local_accounts",
     "configuration",
     "snapshot",

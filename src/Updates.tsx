@@ -123,7 +123,7 @@ export function Updates({
       }
     >
       <fieldset className="rows" disabled={!!s.busy}>
-        <small>Installed · 0.8.0-dev.2</small>
+        <small>Installed · 0.8.0-dev.3</small>
         <label className="pair">
           Update channel
           <select
