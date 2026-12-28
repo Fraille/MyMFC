@@ -240,11 +240,30 @@ function fixtures(qr) {
             },
           };
         }
+        case "wallet_contacts": {
+          window.contacts ??= [];
+          if (args.action === "add")
+            window.contacts.push({ address: args.address, name: args.name });
+          if (args.action === "rename")
+            window.contacts.find((c) => c.address === args.address).name =
+              args.name;
+          if (args.action === "remove")
+            window.contacts = window.contacts.filter(
+              (c) => c.address !== args.address,
+            );
+          return structuredClone(window.contacts);
+        }
         case "transfer_status":
           return window.lastTransfer ?? null;
         case "review_transfer":
           if (args.from !== address || args.to === address)
             throw "Choose a different recipient.";
+          if (args.maximum)
+            return {
+              amount: "12327402.378956025",
+              fee: "1500000000",
+              remaining: "1000000000",
+            };
           if (!["0.000000000001", "1.2"].includes(args.amountText))
             throw "Unexpected amount.";
           window.txPreview = {
@@ -687,8 +706,38 @@ try {
     .getByRole("heading", { name: "Mining control", exact: true })
     .waitFor({ timeout: 3000 });
   await walletButton("Wallet details →").click();
+  await go("Contacts");
+  await walletButton("Add contact").click();
+  await page.getByLabel("Contact name").fill("Hardware wallet");
+  await page.getByLabel("Mainnet address", { exact: true }).fill(other);
+  await walletButton("Save contact").click();
+  await walletButton("Rename").click();
+  await page.getByLabel("Contact name").fill("Savings");
+  await walletButton("Save contact").click();
+  await page.getByLabel("Search contacts").fill("unmatched");
+  await page.getByText("No matching contacts.").waitFor({ timeout: 2500 });
+  await page.getByLabel("Search contacts").fill("");
+  assert.equal(
+    await page.locator(".walletAside .pair b").last().innerText(),
+    "1",
+  );
+  await capture("WalletContacts");
   await walletButton("Send").click();
-  await page.getByLabel("Recipient address").fill(other);
+  assert.equal(await page.getByLabel("Recipient address").inputValue(), other);
+  await walletButton("MAX").click();
+  await page.getByText(/Remaining · 0.001 MFC/).waitFor({ timeout: 3000 });
+  assert.equal(
+    await page.getByLabel("Amount in MFC").inputValue(),
+    "12327402.378956025",
+  );
+  assert.equal(
+    await page.evaluate(() => window.calls.includes("confirm_transfer")),
+    false,
+  );
+  await capture("WalletMax");
+  await page.getByLabel("Saved contact").selectOption("");
+  assert.equal(await page.getByLabel("Amount in MFC").inputValue(), "");
+  await page.getByLabel("Saved contact").selectOption(other);
   await walletButton("Smallest unit").click();
   assert.equal(
     await page.getByLabel("Amount in MFC").inputValue(),
@@ -748,6 +797,10 @@ try {
     .getByText("Finalized · #398,490", { exact: true })
     .waitFor({ timeout: 3000 });
   await page.getByText("Paid fee · 0.0015 MFC").waitFor({ timeout: 3000 });
+  await go("Contacts");
+  await walletButton("Remove").click();
+  await walletButton("Confirm removal").click();
+  await page.getByText("No contacts yet.").waitFor({ timeout: 3000 });
   await go("Manage");
   await walletButton("Restore from phrase").click();
   await page.getByLabel("English recovery phrase").fill(recovery);
@@ -834,6 +887,7 @@ try {
     "Analytics",
     "History",
     "My wallet",
+    "Contacts",
     "Manage",
     "Overview",
     "Miners",

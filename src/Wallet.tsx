@@ -6,6 +6,7 @@ import { Panel, Empty } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
 import { Backup } from "./Backup";
+import { Contacts, type Contact } from "./Contacts";
 import { Send } from "./Send";
 import { LocalAccount, type Action } from "./LocalAccount";
 
@@ -24,6 +25,7 @@ type Activity = {
   }[];
 };
 type Props = {
+  contactsPage: boolean;
   manage: boolean;
   side: HTMLDivElement | null;
   navigate: (manage: boolean) => void;
@@ -86,7 +88,11 @@ function Details({
   name,
   rename,
   accountActions,
+  contacts,
+  prefill,
 }: {
+  contacts: Contact[];
+  prefill: string;
   name: string;
   rename: (name: string) => boolean;
   accountActions: React.ReactNode;
@@ -304,7 +310,12 @@ function Details({
               </small>
             </div>
             {local ? (
-              <Send address={address} receive={receiving ? null : receive} />
+              <Send
+                contacts={contacts}
+                prefill={prefill}
+                address={address}
+                receive={receiving ? null : receive}
+              />
             ) : (
               !receiving && <div className="walletActions">{receive}</div>
             )}
@@ -581,6 +592,11 @@ function WalletView({
   setSelected: (a: string) => void;
   lock: () => void;
 }) {
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [prefill, setPrefill] = useState("");
+  useEffect(() => {
+    if (!props.contactsPage) setPrefill("");
+  }, [props.contactsPage]);
   const [verified, setVerified] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -627,6 +643,17 @@ function WalletView({
   }, [props.privacy, props.manage]);
   useEffect(() => {
     let current = true;
+    invoke<Contact[]>("wallet_contacts", {
+      action: "list",
+      name: "",
+      address: "",
+    })
+      .then((rows) => {
+        if (current) setContacts(rows);
+      })
+      .catch(() => {
+        if (current) setError("Contacts unavailable.");
+      });
     invoke<string[]>("local_accounts")
       .then((a) => {
         if (current) {
@@ -765,8 +792,44 @@ function WalletView({
           unlock={() => setVerified(address)}
         />
       )}
-      {address && !locked && (
+      {props.contactsPage &&
+        !locked &&
+        props.side &&
+        createPortal(
+          <>
+            <small>{owned ? "Sending account" : "Watch only"}</small>
+            {address && (
+              <section>
+                <small>{names[address] || "Public address"}</small>
+                <code>{address}</code>
+              </section>
+            )}
+            <section>
+              <div className="pair">
+                Network<b>Mainnet</b>
+              </div>
+              <div className="pair">
+                Contacts<b>{contacts.length}</b>
+              </div>
+            </section>
+          </>,
+          props.side,
+        )}
+      {props.contactsPage && !locked && (
+        <Contacts
+          contacts={contacts}
+          update={setContacts}
+          sender={owned ? address : ""}
+          send={(to) => {
+            setPrefill(to);
+            props.navigate(false);
+          }}
+        />
+      )}
+      {address && !locked && !props.contactsPage && (
         <Details
+          contacts={contacts}
+          prefill={prefill}
           {...props}
           local={owned}
           key={address + props.manage}

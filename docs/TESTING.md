@@ -6,6 +6,10 @@ The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It 
 
 For manual Windows acceptance use an isolated empty test profile. Cancel both dialogs, save to a new path, try the same filename, check the backup against its original address and import on a separate empty profile. Confirm that mining payout is unchanged. Never delete a live account to test recovery.
 
+## Contacts and MAX (0.6.0)
+
+Rust fixtures exercise contact validation, duplicate refusal, rename and removal, insufficient funds, fee changes and SCALE width boundaries. Edge fixtures cover search, direct Send, manual selection, MAX, recipient changes and removal confirmation. The optional read-only public_fee test uses a synthetic budget for MAX with public addresses and dummy signatures.
+
 ## Wallet worker checks
 
 Rust unit tests use the same serialization and dispatcher in memory, including the offline synthetic payment signature and database rollback checks. After building the EXE, run `node scripts/check-wallet-worker.mjs <absolute-path-to-mymfc.exe>` with a trusted new build. The script starts one child per operation with synthetic data. It checks generation, restore, rotation, verification, backup integrity, malformed and oversized messages, sender mismatch and a signature at a fictional checkpoint. No installed wallet or network access is needed. The smoke test does not drive Windows payment dialogs or broadcast.

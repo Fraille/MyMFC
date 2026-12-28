@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod analytics;
+mod contacts;
 mod energy;
 mod mining;
 mod network;
@@ -596,6 +597,7 @@ fn main() {
             vault::backup::inspect_backup,
             vault::backup::restore_backup,
             vault::backup::forget_backup,
+            contacts::wallet_contacts,
             wallet::watch_accounts,
             wallet::receive_qr,
             wallet::wallet_activity,

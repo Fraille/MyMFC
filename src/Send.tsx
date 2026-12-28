@@ -29,15 +29,27 @@ const pending = (r: Receipt | null) =>
 function revoke(token: string) {
   void invoke("cancel_transfer", { token }).catch(() => {});
 }
+import type { Contact } from "./Contacts";
 export function Send({
+  contacts,
+  prefill,
   address,
   receive,
 }: {
   address: string;
   receive: ReactNode;
+  contacts: Contact[];
+  prefill: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [to, setTo] = useState("");
+  const [open, setOpen] = useState(!!prefill);
+  const [to, setTo] = useState(prefill);
+  const [estimate, setEstimate] = useState<{
+    amount: string;
+    fee: string;
+    remaining: string;
+  }>();
+  const [calculating, setCalculating] = useState(false);
+  const recipients = contacts.filter((c) => c.address !== address);
   const [amount, setAmount] = useState("");
   const [review, setReview] = useState<Quote>();
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -71,6 +83,7 @@ export function Send({
         });
         if (!live) return;
         setReceipt(r);
+        if (pending(r)) setOpen(false);
         setReady(true);
         setOffline(!!r?.offline);
         if (!pending(r)) return;
@@ -99,9 +112,49 @@ export function Send({
       window.removeEventListener("blur", expire);
     };
   }, [review, busy]);
+  async function maximum() {
+    if (!ready || offline || locked.current || pending(receipt) || !to) return;
+    locked.current = true;
+    setBusy(true);
+    setCalculating(true);
+    setError("");
+    setEstimate(undefined);
+    setAmount("");
+    try {
+      const result = await invoke<{
+        amount: string;
+        fee: string;
+        remaining: string;
+      }>("review_transfer", {
+        from: address,
+        to,
+        amountText: "",
+        maximum: true,
+      });
+      if (active.current) {
+        setAmount(result.amount);
+        setEstimate(result);
+      }
+    } catch (e) {
+      setError(
+        typeof e === "string" ? e : "Could not calculate MAX. Try again.",
+      );
+    } finally {
+      locked.current = false;
+      setBusy(false);
+      setCalculating(false);
+    }
+  }
+  function recipient(value: string) {
+    setTo(value);
+    if (estimate) setAmount("");
+    setEstimate(undefined);
+    setError("");
+  }
   async function run(confirm: boolean) {
     if (locked.current || pending(receipt) || !ready) return;
     locked.current = true;
+    setEstimate(undefined);
     setBusy(true);
     setError("");
     try {
@@ -226,6 +279,25 @@ export function Send({
                 void run(false);
               }}
             >
+              {recipients.length > 0 && (
+                <label>
+                  Saved contact
+                  <select
+                    className="contactPicker"
+                    disabled={busy}
+                    value={recipients.some((c) => c.address === to) ? to : ""}
+                    onChange={(e) => recipient(e.target.value)}
+                  >
+                    <option value="">Enter address manually</option>
+                    {recipients.map((c) => (
+                      <option key={c.address} value={c.address}>
+                        {c.name} · {c.address.slice(0, 10)}…
+                        {c.address.slice(-8)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Recipient address
                 <input
@@ -236,7 +308,7 @@ export function Send({
                   autoComplete="off"
                   spellCheck={false}
                   value={to}
-                  onChange={(e) => setTo(e.target.value.trim())}
+                  onChange={(e) => recipient(e.target.value.trim())}
                 />
               </label>
               <label>
@@ -248,14 +320,33 @@ export function Send({
                   autoComplete="off"
                   placeholder="0.00"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value.trim())}
+                  onChange={(e) => {
+                    setEstimate(undefined);
+                    setAmount(e.target.value.trim());
+                  }}
                 />
               </label>
+              {estimate && (
+                <small role="status">
+                  Estimated fee · {coins(estimate.fee)} MFC · Remaining ·{" "}
+                  {coins(estimate.remaining)} MFC
+                </small>
+              )}
               <div className="walletActions">
                 <button
                   type="button"
+                  disabled={!to || offline || !ready || busy}
+                  onClick={() => void maximum()}
+                >
+                  {calculating ? "Calculating…" : "MAX"}
+                </button>
+                <button
+                  type="button"
                   disabled={busy}
-                  onClick={() => setAmount("0.000000000001")}
+                  onClick={() => {
+                    setEstimate(undefined);
+                    setAmount("0.000000000001");
+                  }}
                 >
                   Smallest unit
                 </button>
@@ -264,15 +355,16 @@ export function Send({
                 </small>
               </div>
               <small>
-                Reviewing sends the addresses and amount to the Mainnet node for
-                a fee estimate. Development preview. Use test accounts only.
+                MAX reserves 0.001 MFC and the estimated fee. MAX and review
+                send the addresses and amount to the Mainnet node for a fee
+                estimate. Development preview. Use test accounts only.
               </small>
               <div className="walletActions">
                 <button
                   className="primary"
                   disabled={!ready || offline || busy || !amount || !to}
                 >
-                  {busy ? "Checking…" : "Review transfer"}
+                  {busy && !calculating ? "Checking…" : "Review transfer"}
                 </button>
                 <button
                   type="button"

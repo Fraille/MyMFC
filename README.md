@@ -1,8 +1,8 @@
 # MyMFC for MFCoin 2.0
 
-Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.5.1 in development. The 0.4.0 Windows preview was verified offline. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
+Independent Windows 11 x64 desktop utility by [Fraille](https://fraille.com), version 0.6.0 in development. The 0.4.0 Windows preview was verified offline. The CUDA self-test passed on one RTX 4060 Ti. See docs/TESTING.md for live trial scope.
 
-## Wallet (0.5.1 development)
+## Wallet (0.6.0 development)
 
 Open Wallet → My wallet to receive native MFC at an existing Mainnet address. The watch-only view starts with the configured payout address. Use Receive to show the QR code. In Wallet → Manage, choose Watch address to add a public mfcx address. Rename saves an optional local nickname in the app WebView storage. Check the full address before any payment. Wallet details can be switched to mining controls without closing the wallet. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
 
@@ -30,6 +30,12 @@ Key derivation, decryption and signing run in a separate short-lived process. Re
 4. To import on a new installation, choose a new local password different from the backup password and confirm Restore account. The address is looked up at mf.life after import. Mining payout settings are unchanged.
 
 Each file backs up one local Mainnet account. Names, watch lists, receipts, pending payment tracking and mining settings are excluded. Check Mainnet history before retrying any previous payment on another installation. Anyone with the file and backup password can spend the funds. Changing a local password cannot revoke a backup.
+
+### Contacts and MAX
+
+Wallet → Contacts stores public Mainnet addresses and names on this computer. Search by name or address. Rename changes only the label. Add a new contact to use another address. Removing a contact does not remove a wallet or change mining payouts. Contacts are shared by this profile and excluded from encrypted backups. Never put secrets in contact names.
+
+Select Send on a contact with a local wallet open or choose Saved contact in the transfer form. Check the full recipient address. MAX fills the amount using a fresh spendable balance, estimated fee and a 0.001 MFC reserve. Changing recipient clears the MAX estimate. Calculation sends fee queries to the Mainnet RPC and does not authorize a transfer. Review the exact amount and remaining balance again before approval. The actual fee can change.
 
 ### Send MFC
 
@@ -105,7 +111,7 @@ npm run tauri build
 
 ## Run an existing build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.5.1_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.6.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Mining is off at launch. Network statistics work without an address or mining binaries. For NVIDIA monitoring install a compatible NVIDIA Windows driver with nvidia-smi. Never disable Windows security to run the application.
 

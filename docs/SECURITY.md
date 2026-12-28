@@ -34,6 +34,12 @@ The separate wallet-v1.sqlite file stores the public address, format version, 16
 
 Debug builds use a development subdirectory for app data and share the instance lock with packaged builds. This separates the development server from the packaged profile during normal use. It is not an OS sandbox. Never import a production phrase into a development build.
 
+## Contacts and MAX in 0.6.0
+
+Contact names and public addresses are stored in plaintext in a separate table in wallet-v1.sqlite. They are shared across accounts and accessible with a watch-only view. A saved name cannot prove ownership. The full recipient is shown at review and in the native confirmation. Mining payouts are independent.
+
+MAX uses the same pinned chain and runtime as review. It checks the amount encoding widths from largest to smallest and re-queries the fee for the selected amount at the same block. The calculation creates no usable review token. The estimate can become stale and does not cap fees. Normal review and confirmation remain required.
+
 ## Native transfers
 
 Rust connects to wss://mf.life/mainnet-ws and checks the Mainnet genesis, runtime 125, transaction version 1 and the SHA-256 digest of the v14 metadata. Unknown layouts stop transfer review. The call is balances.transferKeepAlive with a 64-block mortal era and no tip. The RPC receives the proposed transfer with a dummy signature for payment_queryInfo. The estimate is not an on-chain fee cap. The one-use review token expires after two minutes. Leaving review requests token revocation. Confirmation requires a focused main window and a native Windows prompt that defaults to No. The Rust backend constructs this prompt from the one-use quote. See the [security review](WALLET-AUDIT.md) for limitations. After approval the app recomputes the quote, unlocks only the sender, checks the signature locally and stores the transaction hash before submitting once. No automatic retry is made.

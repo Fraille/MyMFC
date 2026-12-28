@@ -340,10 +340,45 @@ fn quote(node: &mut impl Node, tx: Transfer) -> Result<Quote> {
         token: hex::encode(token),
         created: Instant::now(),
     };
-    let info = node.call("payment_queryInfo", json!([wire(q.signed([1; 64])?), h]))?;
-    q.fee = network::amount(&info["partialFee"])?;
-    ensure!(q.fee > 0, "Unknown fee");
+    q.fee = fee(node, &q)?;
     Ok(q)
+}
+fn fee(node: &mut impl Node, q: &Quote) -> Result<u128> {
+    let info = node.call(
+        "payment_queryInfo",
+        json!([wire(q.signed([1; 64])?), wire(q.head)]),
+    )?;
+    let price = network::amount(&info["partialFee"])?;
+    ensure!(price > 0, "Unknown fee");
+    Ok(price)
+}
+// Search SCALE compact encoding widths from largest to smallest. A fee jump
+// at a width boundary can make the previous tier's last unit the maximum.
+fn maximize(q: &mut Quote, mut price: impl FnMut(&Quote) -> Result<u128>) -> Result<()> {
+    let budget = q.free.checked_sub(ED).context("Insufficient funds")?;
+    let mut upper = budget;
+    while upper > 0 {
+        let width = Compact(upper).encode().len();
+        let lower = match width {
+            1 => 1,
+            2 => 1 << 6,
+            4 => 1 << 14,
+            5 => 1 << 30,
+            _ => 1u128 << ((width - 2) * 8),
+        };
+        q.tx.value = upper;
+        let estimate = price(q)?;
+        ensure!(estimate > 0, "Unknown fee");
+        let candidate = budget.saturating_sub(estimate).min(upper);
+        if candidate >= lower {
+            q.tx.value = candidate;
+            q.fee = price(q)?;
+            ensure!(q.fee == estimate && q.remaining().is_some(), "Fee changed");
+            return Ok(());
+        }
+        upper = lower - 1;
+    }
+    bail!("Insufficient funds")
 }
 #[derive(Serialize, Deserialize, Clone)]
 struct Receipt {
@@ -485,6 +520,7 @@ pub async fn review_transfer(
     from: String,
     to: String,
     amount_text: String,
+    maximum: Option<bool>,
 ) -> Result<Value, String> {
     let root = rig.root.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
@@ -493,8 +529,15 @@ pub async fn review_transfer(
         if from == to {
             return Err("Choose a different recipient.".into());
         }
-        let value = amount(&amount_text)
-            .map_err(|_| "Use a positive amount with up to 12 decimal places.")?;
+        let maximum = maximum.unwrap_or(false);
+        // Bootstrap at the reserve amount so that new recipients are checked
+        // against the computed value rather than an arbitrary small probe.
+        let value = if maximum {
+            ED
+        } else {
+            amount(&amount_text)
+                .map_err(|_| "Use a positive amount with up to 12 decimal places.")?
+        };
         let db = store(&root).map_err(|_| "Local storage unavailable.")?;
         if !db
             .query_row(
@@ -510,7 +553,7 @@ pub async fn review_transfer(
             return Err("Wait for the previous transaction to settle.".into());
         }
         let mut node = Rpc::connect().map_err(|_| OFFLINE)?;
-        let q = quote(&mut node, Transfer { from, to, value }).map_err(|e| {
+        let mut q = quote(&mut node, Transfer { from, to, value }).map_err(|e| {
             match e.to_string().as_str() {
                 "Recipient needs minimum deposit" => {
                     "The recipient needs at least 0.001 MFC to open an account."
@@ -519,6 +562,28 @@ pub async fn review_transfer(
                 _ => OFFLINE,
             }
         })?;
+        if maximum {
+            maximize(&mut q, |candidate| fee(&mut node, candidate)).map_err(|e| {
+                if e.to_string() == "Insufficient funds" {
+                    "Insufficient funds after fee and reserve."
+                } else {
+                    OFFLINE
+                }
+            })?;
+            if q.tx.value < ED {
+                let recipient = id(&q.tx.to).map_err(|_| OFFLINE)?;
+                let (_, funds) =
+                    balance(&mut node, &recipient, &wire(q.head)).map_err(|_| OFFLINE)?;
+                if funds == 0 {
+                    return Err("The recipient needs at least 0.001 MFC to open an account.".into());
+                }
+            }
+            return Ok(json!({
+                "amount": display_mfc(q.tx.value),
+                "fee": q.fee.to_string(),
+                "remaining": q.remaining().map(|n| n.to_string())
+            }));
+        }
         if q.remaining().is_none() {
             return Err(
                 "Insufficient spendable funds for amount, fee and the 0.001 MFC reserve.".into(),
@@ -727,6 +792,29 @@ mod tests {
         }
     }
     #[test]
+    fn maximum_reserves_fee_and_handles_compact_boundaries() {
+        let mut q = fixture();
+        q.free = ED + 10;
+        assert!(maximize(&mut q, |_| Ok(10)).is_err());
+        for threshold in [64u128, 1 << 14, 1 << 30, 1 << 32, 1 << 64, 1 << 120] {
+            q.free = ED + threshold + 10;
+            maximize(&mut q, |x| Ok(if x.tx.value >= threshold { 11 } else { 9 })).unwrap();
+            assert_eq!(q.tx.value, threshold - 1);
+            assert_eq!(q.remaining(), Some(ED + 2));
+        }
+        q.free = 2 * UNIT;
+        maximize(&mut q, |_| Ok(123)).unwrap();
+        assert_eq!(q.remaining(), Some(ED));
+        let mut n = 0;
+        assert!(
+            maximize(&mut q, |_| {
+                n += 1;
+                Ok(n)
+            })
+            .is_err()
+        );
+    }
+    #[test]
     fn exact_amounts() {
         for invalid in [
             "",
@@ -896,7 +984,12 @@ mod tests {
     #[test]
     #[ignore = "read-only Mainnet fee query with public vector, no signing or submission"]
     fn public_fee() {
-        let q = quote(&mut Rpc::connect().unwrap(), fixture().tx).unwrap();
+        let mut node = Rpc::connect().unwrap();
+        let mut q = quote(&mut node, fixture().tx).unwrap();
         assert!(q.fee > 0);
+        // Synthetic spendable budget. Only the unsigned fee probes use live RPC.
+        q.free = UNIT;
+        maximize(&mut q, |candidate| fee(&mut node, candidate)).unwrap();
+        assert_eq!(q.remaining(), Some(ED));
     }
 }

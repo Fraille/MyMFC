@@ -250,3 +250,24 @@
 .walletBalance .sendBody > .walletActions > .primary:enabled:hover {
   background: var(--accent);
 }
+
+.contactPicker {
+  width: 100%;
+  max-width: 100%;
+  display: block;
+  margin-top: 7px;
+}
+.contactRow code {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font:
+    13px/1.6 "JetBrains Mono",
+    monospace;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.contactRow > div:first-child {
+  min-width: 0;
+  flex: 1 1 320px;
+}

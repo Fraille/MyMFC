@@ -96,8 +96,8 @@ nav button[aria-current]:before {
   justify-content: center;
 }
 .rail nav button:nth-of-type(6),
-.rail nav button:nth-of-type(8),
-.rail nav button:nth-of-type(11) {
+.rail nav button:nth-of-type(9),
+.rail nav button:nth-of-type(12) {
   margin-top: 16px;
 }
 .control {
@@ -524,8 +524,8 @@ button.eventLine,
     justify-content: center;
   }
   .concept nav button:nth-of-type(6),
-  .concept nav button:nth-of-type(7),
-  .concept nav button:nth-of-type(10) {
+  .concept nav button:nth-of-type(9),
+  .concept nav button:nth-of-type(12) {
     margin-top: 12px;
   }
 }

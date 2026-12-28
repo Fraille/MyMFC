@@ -4,7 +4,7 @@
 
 | Target | Scope |
 | --- | --- |
-| 0.6.0 | Address book, maximum spendable amount, transaction filters, notifications and Russian / English localization |
+| 0.6.0 | Address book, maximum spendable amount, transaction filters and notifications. English interface |
 | 0.7.0 | Signed updates, installers, independent security review and user documentation |
 | 0.8.0 | Linux preview, starting with x86-64 |
 | 0.9.0 | macOS preview, starting with Apple Silicon |
@@ -17,6 +17,10 @@ Start platform separation during 0.5.1. Keep the wallet format, transaction chec
 For each port, verify node and miner availability, provenance and packaging before enabling mining. Test the wallet and analytics first, then CPU mining. Evaluate NVIDIA CUDA on Linux and a Metal backend on macOS separately. Enable GPU, Hybrid and multi-GPU modes only on verified configurations.
 
 Test native installation, upgrades, backups restored across all three systems with disposable accounts, payment cancellation, scheduling, emergency stop and worker cleanup. Plan signed Linux packages and a signed, notarized macOS build. Publish limitations with each preview.
+
+## 0.6.0 · Wallet tools
+
+In development. Local Mainnet contacts with search, rename, removal and transfer prefilling are available. MAX uses integer base units, estimates fees at a pinned block and leaves the account reserve. Transaction filters and notifications remain open.
 
 ## 0.5.1 · Wallet Security & Trust
 

@@ -13,6 +13,7 @@ import { Wallet } from "./Wallet";
 import {
   ChartNoAxesColumn,
   WalletCards,
+  ContactRound,
   SlidersHorizontal,
 } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -95,6 +96,7 @@ const pages = {
   Analytics: ChartNoAxesColumn,
   History: HistoryIcon,
   Wallet: WalletCards,
+  Contacts: ContactRound,
   Manage: SlidersHorizontal,
   Network,
   Miners: Users,
@@ -171,6 +173,7 @@ const labels: Record<Page, string> = {
   Analytics: "Analytics",
   History: "History",
   Wallet: "My wallet",
+  Contacts: "Contacts",
   Manage: "Manage",
   Network: "Overview",
   Miners: "Miners",
@@ -190,7 +193,8 @@ function App() {
   });
   const [found, setFound] = useState(false);
   const [page, setPage] = useState<Page>("Overview");
-  const walletPage = page === "Wallet" || page === "Manage";
+  const walletPage =
+    page === "Wallet" || page === "Manage" || page === "Contacts";
   const [walletPanel, setWalletPanel] = useState<HTMLDivElement | null>(null);
   const [miningPanel, setMiningPanel] = useState(false);
   const details = walletPage && !miningPanel;
@@ -487,13 +491,14 @@ function App() {
           title="View changes"
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.5.1</span> DEV
+          <span>v0.6.0</span> DEV
         </button>
         <dialog ref={changes}>
           <header>
             <h2>MyMFC · Development build</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
+          <p>0.6.0 · Local contacts and fee-aware MAX transfers.</p>
           <p>
             0.5.1 · Wallet auto-lock, capture protection, encrypted backups, My
             wallet and Manage, wallet names, contextual controls and local
@@ -870,6 +875,7 @@ function App() {
           {walletPage && (
             <Wallet
               key={snap.walletEpoch}
+              contactsPage={page === "Contacts"}
               manage={page === "Manage"}
               navigate={(manage) => go(manage ? "Manage" : "Wallet")}
               side={walletPanel}
@@ -1107,7 +1113,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.5.1{" "}
+                    MyMFC for MFCoin 2.0 · 0.6.0{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>
