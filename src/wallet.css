@@ -216,6 +216,26 @@
   display: block;
 }
 
+.activityFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.activityFilters .segments {
+  flex-wrap: wrap;
+}
+.activityFilters select {
+  max-width: min(100%, 160px);
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.activityFilters small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
 .walletActivity {
   list-style: none;
   margin: 6px 0 0;

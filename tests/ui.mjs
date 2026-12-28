@@ -706,6 +706,19 @@ try {
     .getByRole("heading", { name: "Mining control", exact: true })
     .waitFor({ timeout: 3000 });
   await walletButton("Wallet details →").click();
+  const filters = page.getByRole("group", { name: "Activity filters" });
+  const rows = page.locator(".walletActivity li");
+  await filters.getByText("Incoming").click();
+  assert.equal(await rows.count(), 2);
+  await page.getByLabel("Activity status").selectOption("pending");
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.innerText(), /Received/);
+  await filters.getByText("Outgoing").click();
+  await walletButton("Clear filters").click();
+  assert.equal(await rows.count(), 3);
+  await filters.getByText("Outgoing").click();
+  assert.match(await rows.innerText(), /Sent/);
+  await filters.getByRole("button", { name: "All", exact: true }).click();
   await go("Contacts");
   await walletButton("Add contact").click();
   await page.getByLabel("Contact name").fill("Hardware wallet");

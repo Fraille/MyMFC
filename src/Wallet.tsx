@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 import { LockKeyhole, Copy, Plus, ArrowDownLeft, Check } from "lucide-react";
-import { Panel, Empty } from "./panels";
+import { Panel, Empty, Segments } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
 import { Backup } from "./Backup";
@@ -116,6 +116,28 @@ function Details({
   const [busy, setBusy] = useState(false);
   const request = usePoll<Activity>("wallet_activity", 60, address);
   const value = request?.value?.address === address ? request.value : undefined;
+  const [direction, setDirection] = useState("All");
+  const [status, setStatus] = useState("");
+  const events = value?.events ?? [];
+  const statuses = [
+    ...new Set(
+      events
+        .map((e) => e.status.toLowerCase())
+        .concat(status)
+        .filter(Boolean),
+    ),
+  ].sort();
+  const visibleEvents = events.filter(
+    (e) =>
+      (direction === "All" ||
+        direction ===
+          (e.direction === "In"
+            ? "Incoming"
+            : e.direction === "Out"
+              ? "Outgoing"
+              : "Self")) &&
+      (!status || e.status.toLowerCase() === status),
+  );
   const current = payout === address;
   async function copy() {
     try {
@@ -357,6 +379,34 @@ function Details({
               </small>
             }
           >
+            {events.length > 0 && (
+              <div
+                className="activityFilters"
+                role="group"
+                aria-label="Activity filters"
+              >
+                <Segments
+                  options={["All", "Incoming", "Outgoing", "Self"]}
+                  current={direction}
+                  onChange={setDirection}
+                />
+                <select
+                  aria-label="Activity status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="">All statuses</option>
+                  {statuses.map((s) => (
+                    <option key={s} value={s}>
+                      {s[0].toUpperCase() + s.slice(1)}
+                    </option>
+                  ))}
+                </select>
+                <small aria-live="polite">
+                  {visibleEvents.length} of {events.length}
+                </small>
+              </div>
+            )}
             {!value ? (
               <Empty>
                 {request?.error
@@ -365,9 +415,21 @@ function Details({
               </Empty>
             ) : !value.events.length ? (
               <Empty>No recent native MFC activity.</Empty>
+            ) : !visibleEvents.length ? (
+              <Empty>
+                No matching activity.{" "}
+                <button
+                  onClick={() => {
+                    setDirection("All");
+                    setStatus("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              </Empty>
             ) : (
               <ul className="walletActivity">
-                {value.events.map((e, i) => (
+                {visibleEvents.map((e, i) => (
                   <li key={i}>
                     <div>
                       <span>
