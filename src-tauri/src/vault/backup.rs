@@ -18,7 +18,7 @@ const BUSY_MSG: &str = "Another wallet operation is in progress.";
 const EXPIRED: &str = "Backup expired. Choose the file again.";
 const DUPLICATE: &str = "This account already exists. Nothing was replaced.";
 
-fn encode(entropy: &[u8], pass: &str) -> Result<Vec<u8>> {
+pub(super) fn encode(entropy: &[u8], pass: &str) -> Result<Vec<u8>> {
     let salt = random::<16>()?;
     let nonce = random::<24>()?;
     let sealed = cipher(pass, &salt)?.encrypt(
@@ -38,7 +38,7 @@ fn validate(data: &[u8]) -> Result<()> {
     );
     Ok(())
 }
-fn decode(data: &[u8], pass: &str) -> Result<Zeroizing<Vec<u8>>> {
+pub(super) fn decode(data: &[u8], pass: &str) -> Result<Zeroizing<Vec<u8>>> {
     validate(data)?;
     let key = cipher(pass, &data[MAGIC.len()..PREFIX - 24])?;
     Ok(Zeroizing::new(key.decrypt(
@@ -68,7 +68,7 @@ fn save_file(path: &Path, data: &[u8], pass: &str, expected: &str) -> Result<()>
     file.rewind()?;
     let stored = read_file(&mut file)?;
     ensure!(
-        stored == data && address(&decode(&stored, pass)?)? == expected,
+        stored == data && inspect(stored, pass)? == expected,
         "Readback failed"
     );
     Ok(())
@@ -146,9 +146,22 @@ fn prepare(db: &Connection, account: &str, password: &str, pass: &str) -> Result
     if pass == password {
         return Err("Choose a separate backup password.".into());
     }
-    let entropy = unlock(db, account, password).map_err(|_| FAILED)?;
-    encode(&entropy, pass)
-        .map_err(|_| "Could not encrypt backup. Check your backup password.".into())
+    let row = record(db, account).map_err(|_| FAILED)?;
+    match call(Request::Export(
+        row,
+        account.into(),
+        Secret::new(password),
+        Secret::new(pass),
+    )) {
+        Ok(Reply::Backup(bytes)) => Ok(bytes),
+        _ => Err(FAILED.into()),
+    }
+}
+fn inspect(data: Vec<u8>, password: &str) -> Result<String> {
+    match call(Request::Inspect(data, Secret::new(password)))? {
+        Reply::Address(a) => Ok(a),
+        _ => anyhow::bail!("Invalid backup"),
+    }
 }
 
 #[tauri::command]
@@ -247,9 +260,7 @@ pub async fn inspect_backup(token: String, password: String) -> Result<String, S
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
         let data = selected(&token, false)?;
-        decode(&data, &pass)
-            .and_then(|s| address(&s))
-            .map_err(|_| BAD.into())
+        inspect(data, &pass).map_err(|_| BAD.into())
     })
     .await
     .map_err(|_| BAD)?
@@ -264,10 +275,16 @@ fn restore(
     if backup == local {
         return Err("Choose a separate local password.".into());
     }
-    let entropy = decode(data, backup).map_err(|_| BAD)?;
-    if address(&entropy).map_err(|_| BAD)? != expected {
-        return Err("Address mismatch. Nothing was imported.".into());
-    }
+    let Reply::Sealed(sealed) = call(Request::Restore(
+        data.to_vec(),
+        expected.into(),
+        Secret::new(backup),
+        Secret::new(local),
+    ))
+    .map_err(|_| BAD)?
+    else {
+        return Err(BAD.into());
+    };
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(|_| STORAGE)?;
@@ -278,7 +295,7 @@ fn restore(
     {
         return Err(DUPLICATE.into());
     }
-    insert(&tx, &entropy, expected, local).map_err(|_| STORAGE)?;
+    store_record(&tx, expected, sealed).map_err(|_| STORAGE)?;
     verify(&tx, expected, local).map_err(|_| STORAGE)?;
     tx.commit().map_err(|_| STORAGE.to_owned())
 }

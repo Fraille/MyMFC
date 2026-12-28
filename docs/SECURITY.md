@@ -1,5 +1,13 @@
 # Security and controls
 
+## Wallet process boundary in 0.5.1
+
+Production starts the current executable in a one-request worker mode before Tauri initialization. The parent uses private standard I/O pipes, clears the child environment and limits requests and responses to 16 KiB. No listener, secret command-line arguments or plaintext temporary files are needed. An unsuccessful child exit, invalid reply or 30-second timeout fails the operation. There is no production fallback to in-process signing.
+
+The child handles generation, derivation, local encryption, password checks and rotation, encrypted backup conversion and signing. It receives encrypted records instead of database paths. The parent owns SQLite transactions, native dialogs, review and expiry checks, backup files and RPC submission. The signing request accepts structured native payment fields. The worker builds the pinned Mainnet payload. The parent verifies the signature against its own payload and sender before submission. The worker does not independently verify UI consent or chain state.
+
+This separates derived keys and decrypted stored entropy from the main process memory. The worker runs as the same OS user without an AppContainer sandbox. A compromised parent can still see passwords and recovery words entered or generated in the UI and can control worker requests. Local administrators, malware and a replaced executable remain outside this boundary. Do not treat IPC as a hardware wallet or independent trusted display.
+
 ## Wallet view lock and capture protection
 
 The local account view starts locked and uses the existing Rust password verification command. Successful verification grants only a temporary UI view for the selected address. No signing session is created. The main wallet view resets on lock, including forms, password inputs and pending review components. It does not cancel already submitted transactions or stop mining. Local address selectors, payout settings, activity visible elsewhere and watch-only accounts are public data. The view lock does not defend against code running inside the WebView or a user who controls the OS.

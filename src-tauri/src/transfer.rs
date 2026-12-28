@@ -182,11 +182,52 @@ fn balance(node: &mut impl Node, account: &[u8; 32], head: &str) -> Result<(u32,
         free.saturating_sub(frozen),
     ))
 }
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Transfer {
     from: String,
     to: String,
     value: u128,
+}
+// The worker accepts only the fields of one native keep-alive payment.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Payment {
+    tx: Transfer,
+    nonce: u32,
+    number: u32,
+    head: [u8; 32],
+    #[cfg(test)]
+    testnet: bool,
+}
+impl Payment {
+    pub(crate) fn payload(&self, sender: &str) -> Result<Vec<u8>> {
+        ensure!(
+            sender == self.tx.from
+                && self.tx.to != sender
+                && self.tx.value > 0
+                && self.number > 0
+                && self.number < u32::MAX - 64,
+            "Invalid transfer"
+        );
+        id(sender)?;
+        #[cfg(test)]
+        let chain = if self.testnet { testnet::TEST } else { MAIN };
+        #[cfg(not(test))]
+        let chain = MAIN;
+        Quote {
+            tx: self.tx.clone(),
+            nonce: self.nonce,
+            number: self.number,
+            head: self.head,
+            chain,
+            fee: 0,
+            free: 0,
+            token: String::new(),
+            created: Instant::now(),
+        }
+        .payload()
+    }
 }
 struct Quote {
     chain: Chain,
@@ -603,13 +644,26 @@ fn execute(
         db,
         &fresh.tx.from,
         password,
-        &fresh.payload().map_err(|_| STALE)?,
+        Payment {
+            tx: fresh.tx.clone(),
+            nonce: fresh.nonce,
+            number: fresh.number,
+            head: fresh.head,
+            #[cfg(test)]
+            testnet: fresh.chain == testnet::TEST,
+        },
     )
     .map_err(|_| "Could not unlock the account. Review and check your password.")?;
 
     if !q.matches(&fresh) {
         return Err(STALE.into());
     }
+    let public = schnorrkel::PublicKey::from_bytes(&id(&fresh.tx.from).map_err(|_| STALE)?)
+        .map_err(|_| STALE)?;
+    let proof = schnorrkel::Signature::from_bytes(&signature).map_err(|_| STALE)?;
+    public
+        .verify_simple(b"substrate", &fresh.payload().map_err(|_| STALE)?, &proof)
+        .map_err(|_| STALE)?;
     let signed = fresh.signed(signature).map_err(|_| STALE)?;
     let receipt = submit(db, node, &fresh, &signed)
         .map_err(|_| "Could not record the transfer. Nothing was submitted.")?;
@@ -784,7 +838,19 @@ mod tests {
             vault::insert(&db, &[0u8; 16], FROM, password).unwrap();
             // Fictional checkpoint prevents this fixture from being a valid live transfer.
             let payload = q.payload().unwrap();
-            let signature = vault::sign_transfer(&db, FROM, password, &payload).unwrap();
+            let signature = vault::sign_transfer(
+                &db,
+                FROM,
+                password,
+                Payment {
+                    tx: q.tx.clone(),
+                    nonce: q.nonce,
+                    number: q.number,
+                    head: q.head,
+                    testnet: false,
+                },
+            )
+            .unwrap();
             let encoded = q.signed(signature).unwrap();
             let key = schnorrkel::PublicKey::from_bytes(&encoded[4..36]).unwrap();
             let sig = schnorrkel::Signature::from_bytes(&encoded[37..101]).unwrap();

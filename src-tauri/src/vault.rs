@@ -1,5 +1,8 @@
 //! Local Mainnet seed custody. Only reviewed native transfers can request a signature.
 pub mod backup;
+pub(crate) mod worker;
+use worker::{Reply, Request, Secret, call};
+type Record = ([u8; 16], [u8; 24], Vec<u8>);
 use crate::{App, network};
 use anyhow::{Context, Result, ensure};
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -68,20 +71,24 @@ fn cipher(password: &str, salt: &[u8]) -> Result<XChaCha20Poly1305> {
 fn aad(addr: &str) -> String {
     format!("MyMFC:mainnet:sr25519:v1:{addr}")
 }
+#[cfg(test)]
 pub(crate) fn insert(
     db: &Connection,
     entropy: &[u8],
     expected: &str,
     password: &str,
 ) -> Result<()> {
-    let (salt, nonce, ciphertext) = seal(entropy, expected, password)?;
+    store_record(db, expected, seal(entropy, expected, password)?)
+}
+fn store_record(db: &Connection, expected: &str, record: Record) -> Result<()> {
+    let (salt, nonce, ciphertext) = record;
     db.execute(
         "INSERT INTO accounts VALUES(?1,1,?2,?3,?4)",
         params![expected, salt.as_slice(), nonce.as_slice(), ciphertext],
     )?;
     Ok(())
 }
-fn seal(entropy: &[u8], expected: &str, password: &str) -> Result<([u8; 16], [u8; 24], Vec<u8>)> {
+fn seal(entropy: &[u8], expected: &str, password: &str) -> Result<Record> {
     ensure!(address(entropy)? == expected, "Address mismatch");
     let salt = random::<16>()?;
     let nonce = random::<24>()?;
@@ -95,7 +102,7 @@ fn seal(entropy: &[u8], expected: &str, password: &str) -> Result<([u8; 16], [u8
     )?;
     Ok((salt, nonce, ciphertext))
 }
-fn unlock(db: &Connection, addr: &str, password: &str) -> Result<Zeroizing<Vec<u8>>> {
+fn record(db: &Connection, addr: &str) -> Result<Record> {
     network::account(addr)?;
     let (salt, nonce, sealed): (Vec<u8>, Vec<u8>, Vec<u8>) = db.query_row(
         "SELECT salt,nonce,sealed FROM accounts WHERE address=?1 AND version=1",
@@ -106,6 +113,14 @@ fn unlock(db: &Connection, addr: &str, password: &str) -> Result<Zeroizing<Vec<u
         nonce.len() == 24 && (32..=48).contains(&sealed.len()),
         "Invalid record"
     );
+    Ok((
+        salt.try_into().map_err(|_| anyhow::anyhow!("Salt"))?,
+        nonce.try_into().map_err(|_| anyhow::anyhow!("Nonce"))?,
+        sealed,
+    ))
+}
+fn unlock(record: Record, addr: &str, password: &str) -> Result<Zeroizing<Vec<u8>>> {
+    let (salt, nonce, sealed) = record;
     let enc = cipher(password, &salt)?;
     let secret = Zeroizing::new(enc.decrypt(
         XNonce::from_slice(&nonce),
@@ -118,17 +133,41 @@ fn unlock(db: &Connection, addr: &str, password: &str) -> Result<Zeroizing<Vec<u
     Ok(secret)
 }
 fn verify(db: &Connection, addr: &str, password: &str) -> Result<()> {
-    unlock(db, addr, password).map(drop)
+    ensure!(
+        matches!(
+            call(Request::Verify(
+                record(db, addr)?,
+                addr.into(),
+                Secret::new(password)
+            ))?,
+            Reply::Verified
+        ),
+        "Verification failed"
+    );
+    Ok(())
 }
 pub(crate) fn sign_transfer(
     db: &Connection,
     addr: &str,
     password: &str,
-    payload: &[u8],
+    payment: crate::transfer::Payment,
 ) -> Result<[u8; 64]> {
     let _guard = BUSY.try_lock().ok().context("Wallet busy")?;
-    let secret = unlock(db, addr, password)?;
-    let pair = substrate_bip39::mini_secret_from_entropy(&secret, "")
+    let Reply::Signature(bytes) = call(Request::Sign(
+        record(db, addr)?,
+        addr.into(),
+        Secret::new(password),
+        payment,
+    ))?
+    else {
+        anyhow::bail!("Signing failed")
+    };
+    bytes
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("Invalid signature"))
+}
+fn sign(secret: &[u8], payload: &[u8]) -> Result<[u8; 64]> {
+    let pair = substrate_bip39::mini_secret_from_entropy(secret, "")
         .map_err(|_| anyhow::anyhow!("Invalid account"))?
         .expand_to_keypair(ExpansionMode::Ed25519);
     let signature = pair.sign_simple(b"substrate", payload);
@@ -154,22 +193,23 @@ pub fn local_accounts(rig: App) -> Result<Vec<String>, String> {
         .map_err(|_| STORAGE.into())
 }
 #[tauri::command]
-pub fn new_phrase() -> Result<String, String> {
-    let entropy = Zeroizing::new(random::<16>().map_err(|_| "Random source unavailable")?);
-    Mnemonic::from_entropy(&*entropy)
-        .map(|m| m.to_string())
-        .map_err(|_| "Could not create phrase".into())
+pub async fn new_phrase() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| match call(Request::Generate) {
+        Ok(Reply::Phrase(mut words)) => Ok(std::mem::take(&mut words.0)),
+        _ => Err("Could not create phrase".into()),
+    })
+    .await
+    .map_err(|_| STORAGE)?
 }
 #[tauri::command]
 pub async fn preview_phrase(phrase: String) -> Result<String, String> {
-    let phrase = Zeroizing::new(phrase);
-    tauri::async_runtime::spawn_blocking(move || {
-        let entropy = parse(&phrase)?;
-        address(&entropy)
+    let phrase = Secret(phrase);
+    tauri::async_runtime::spawn_blocking(move || match call(Request::Preview(phrase)) {
+        Ok(Reply::Address(a)) => Ok(a),
+        _ => Err(INVALID.into()),
     })
     .await
     .map_err(|_| INVALID)?
-    .map_err(|_| INVALID.into())
 }
 #[tauri::command]
 pub async fn save_local_account(
@@ -185,16 +225,24 @@ pub async fn save_local_account(
         let _guard = BUSY
             .try_lock()
             .map_err(|_| "Another wallet operation is in progress.")?;
-        let entropy = parse(&phrase).map_err(|_| INVALID)?;
-        if address(&entropy).map_err(|_| INVALID)? != expected {
-            return Err("Recovery phrase does not match the preview.");
-        }
+        let Reply::Sealed(sealed) = call(Request::Import(
+            Secret::new(&phrase),
+            expected.clone(),
+            Secret::new(&password),
+        ))
+        .map_err(|_| INVALID)?
+        else {
+            return Err(INVALID);
+        };
         let db = open(&root).map_err(|_| STORAGE)?;
         if list(&db).map_err(|_| STORAGE)?.contains(&expected) {
             return Err("This local account already exists. Its password was not changed.");
         }
-        insert(&db, &entropy, &expected, &password)
+        let tx = db.unchecked_transaction().map_err(|_| STORAGE)?;
+        store_record(&tx, &expected, sealed)
             .map_err(|_| "Could not encrypt or store the account.")?;
+        verify(&tx, &expected, &password).map_err(|_| STORAGE)?;
+        tx.commit().map_err(|_| STORAGE)?;
         Ok(expected)
     })
     .await
@@ -220,8 +268,15 @@ pub async fn check_local_account(
 fn rotate(db: &mut Connection, address: &str, current: &str, new: &str) -> Result<()> {
     ensure!(current != new, "Password unchanged");
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let entropy = unlock(&tx, address, current)?;
-    let (salt, nonce, sealed) = seal(&entropy, address, new)?;
+    let Reply::Sealed((salt, nonce, sealed)) = call(Request::Rotate(
+        record(&tx, address)?,
+        address.into(),
+        Secret::new(current),
+        Secret::new(new),
+    ))?
+    else {
+        anyhow::bail!("Rotation failed")
+    };
     ensure!(
         tx.execute(
             "UPDATE accounts SET salt=?1,nonce=?2,sealed=?3 WHERE address=?4 AND version=1",

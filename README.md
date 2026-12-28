@@ -20,6 +20,8 @@ Use only empty development accounts. Do not import a funded account or send fund
 
 Create account generates 12 English words locally. Write them down offline, confirm the complete phrase, check the address and choose a unique password. Restore from phrase accepts an English BIP39 phrase for a standard Sr25519 account without a derivation path or extra passphrase. Compare the displayed address with the original before saving. Verify password checks the encrypted copy and leaves the account locked. The local password is separate from the recovery phrase. Keep the phrase safe because the application cannot display it again. The native MFC transfer flow is experimental.
 
+Key derivation, decryption and signing run in a separate short-lived process. Recovery words and passwords still pass through the application. See [the wallet process boundary](docs/SECURITY.md) before testing.
+
 ### Encrypted backups
 
 1. In Wallet → Manage, select a local account and check the full address. Choose Back up wallet. Enter the current local password and a separate strong backup password twice. Select Save backup and use a new .mymfc filename in the Windows dialog.
