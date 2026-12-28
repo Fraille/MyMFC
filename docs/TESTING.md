@@ -6,6 +6,10 @@ The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It 
 
 For manual Windows acceptance use an isolated empty test profile. Cancel both dialogs, save to a new path, try the same filename, check the backup against its original address and import on a separate empty profile. Confirm that mining payout is unchanged. Never delete a live account to test recovery.
 
+## Windows update discovery (after 0.7.0 dev.1)
+
+Run `cargo test --locked updates::tests` for version ordering and asset validation. The optional `cargo test --locked updates::tests::github -- --ignored --exact` reads the public release list without authentication. Edge fixtures simulate a newer preview and check the startup preference and release link. Keep CURRENT in src-tauri/src/updates.rs synchronized with the preview tag before packaging.
+
 ## Windows setup (0.7.0)
 
 After a trusted Tauri NSIS build, run `./scripts/test-installer.ps1 -Target src-tauri/target` from the repository root with PowerShell 7. Supply `-PreviousExe` with a trusted 0.6.0 executable to test replacement of its actual bytes. The test recompiles the rendered wizard with a unique Windows identity, temporary profile and redirected shortcut folders, then checks silent install, shortcut targets, registration, lock refusal, downgrade refusal, rollback with a busy uninstaller, upgrade, uninstall and reinstall. The fixture uses a synthetic wallet marker and requires WebView2. No application or mining executable runs.

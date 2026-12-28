@@ -119,6 +119,10 @@ $env:CARGO_BUILD_JOBS = '2'
 npm run tauri build
 ```
 
+## Checking for updates (dev builds after 0.7.0 dev.1)
+
+Settings → Updates checks the public Fraille/MyMFC release list on GitHub. Startup checks are off by default. Each request checks up to 30 entries for published Windows installers, including previews. No wallet, mining data or credentials are sent. View releases opens the project release page. Version checks do not authenticate binaries, download installers or run updates.
+
 ## Run an existing build
 
 Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.7.0_x64-setup.exe`. The unsigned installer targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.

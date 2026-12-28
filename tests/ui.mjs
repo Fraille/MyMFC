@@ -137,6 +137,8 @@ function fixtures(qr) {
           if (window.failProtection && args.enabled) throw "Unavailable";
           window.protectedView = args.enabled;
           return;
+        case "check_updates":
+          return "v0.7.0-dev.2";
         case "preferences":
           return (
             window.notificationPrefs ?? {
@@ -935,6 +937,12 @@ try {
     await capture(p);
     await check(p);
   }
+  await page.getByRole("button", { name: "Check now", exact: true }).click();
+  await page.getByText("Available · v0.7.0-dev.2").waitFor({ timeout: 3000 });
+  await page.getByLabel("Check GitHub at startup").check();
+  await page.getByRole("button", { name: "View releases" }).click();
+  assert.equal(await page.evaluate(() => window.site), "releases");
+  await page.getByLabel("Check GitHub at startup").uncheck();
   const alerts = page.locator(".notificationPanel");
   const toggles = alerts.getByRole("checkbox");
   await toggles.last().waitFor();

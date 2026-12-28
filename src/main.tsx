@@ -9,6 +9,7 @@ import {
   combined,
 } from "./Devices";
 import { Analytics } from "./Analytics";
+import { Updates, useUpdates } from "./Updates";
 import { Notifications } from "./Notifications";
 import { Wallet } from "./Wallet";
 import {
@@ -184,6 +185,7 @@ const labels: Record<Page, string> = {
   Settings: "Settings",
 };
 function App() {
+  const updates = useUpdates();
   const [rail, setRail] = useState(false),
     [slim, setSlim] = useState(false),
     [privacy, setPrivacy] = useState(false);
@@ -489,17 +491,26 @@ function App() {
         )}
         <button
           className="version"
-          title="View changes"
+          title={
+            updates.result
+              ? "Update available · " + updates.result
+              : "View changes"
+          }
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.7.0</span> DEV
+          <span>v0.7.0</span> {updates.result ? "NEW" : "DEV"}
         </button>
         <dialog ref={changes}>
           <header>
             <h2>MyMFC · Development build</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
-          <p>0.7.0 · Windows setup and upgrades.</p>
+          {updates.result && (
+            <button className="link" onClick={() => external("releases")}>
+              View {updates.result} on GitHub
+            </button>
+          )}
+          <p>0.7.0 · Windows setup and update checks.</p>
           <p>
             0.6.0 · Contacts, MAX, activity filters and Windows notifications.
           </p>
@@ -1006,6 +1017,7 @@ function App() {
                 </div>
               </Panel>
               <Notifications privacy={privacy} />
+              <Updates state={updates} open={() => external("releases")} />
               <Panel title="Mining preferences">
                 {active && (
                   <p className="note">

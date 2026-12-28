@@ -11,6 +11,7 @@ mod schedule;
 mod smart;
 mod storage;
 mod transfer;
+mod updates;
 mod vault;
 mod wallet;
 mod wallet_screen;
@@ -392,6 +393,7 @@ fn stop(rig: App, urgent: bool, again: bool) {
 fn external(rig: App, site: String) -> Result<(), String> {
     let base = "https://mf.life/mainnet-explorer/";
     let url = match site.as_str() {
+        "releases" => "https://github.com/Fraille/MyMFC/releases".to_string(),
         "fraille" => "https://fraille.com".to_string(),
         "explorer" => {
             let c = rig.config.lock().unwrap();
@@ -592,6 +594,7 @@ fn main() {
             wallet_screen::protect_wallet_screen,
             configuration,
             integrity,
+            updates::check_updates,
             save,
             transfer::review_transfer,
             transfer::cancel_transfer,
