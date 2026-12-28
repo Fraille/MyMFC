@@ -16,7 +16,7 @@ The installer fixture replaces the restart command with a marker and runs /S /UP
 
 ## Windows setup (0.7.0)
 
-After a trusted Tauri NSIS build, run `./scripts/test-installer.ps1 -Target src-tauri/target` from the repository root with PowerShell 7. Supply `-PreviousExe` with a trusted 0.6.0 executable to test replacement of its actual bytes. The test recompiles the rendered wizard with a unique Windows identity, temporary profile and redirected shortcut folders, then checks silent install, shortcut targets, registration, lock refusal, downgrade refusal, rollback with a busy uninstaller, upgrade, uninstall and reinstall. The fixture uses a synthetic wallet marker and requires WebView2. No application or mining executable runs.
+After a trusted Tauri NSIS build, run `./scripts/test-installer.ps1 -Target src-tauri/target` from the repository root with PowerShell 7. Supply `-PreviousExe` with a trusted 0.6.0 or 0.7.0-dev.3 executable to test replacement of its actual bytes. The test recompiles the rendered wizard with a unique Windows identity, temporary profile and redirected shortcut folders, then checks silent install, shortcut targets, registration, lock refusal, downgrade refusal, rollback with a busy uninstaller, upgrade, uninstall and reinstall. The fixture uses a synthetic wallet marker and requires WebView2. No application or mining executable runs.
 
 Before distribution, check the interactive wizard at 100% and 150% on a clean Windows 11 VM as a standard user. Test WebView2 installation, network interruption, optional component verification, setup cancellation and the start menu. Use disposable accounts for profile checks. Check that launch is optional, no mining starts and uninstall preserves the profile.
 

@@ -63,11 +63,13 @@ Set-ItemProperty $key -Name DisplayVersion -Value $version
 $busy = [IO.File]::Open($uninstall,'Open','Read','None')
 try { Invoke-FixtureSetup -Blocked } finally { $busy.Dispose() }
 Assert-Fixture
+$previousVersion = '0.6.0'
 if ($PreviousExe) {
-    if ((Get-Item -LiteralPath $PreviousExe).VersionInfo.ProductVersion -ne '0.6.0') { throw 'Expected 0.6.0 fixture' }
+    $previousVersion = (Get-Item -LiteralPath $PreviousExe).VersionInfo.ProductVersion
+    if ($previousVersion -notin '0.6.0','0.7.0-dev.3') { throw 'Unexpected previous build' }
     Copy-Item -LiteralPath $PreviousExe -Destination $exe -Force
 }
-Set-ItemProperty $key -Name DisplayVersion -Value '0.6.0'
+Set-ItemProperty $key -Name DisplayVersion -Value $previousVersion
 Invoke-FixtureSetup -Update
 Assert-Fixture
 if (!(Test-Path "$dir\restart.ini")) { throw 'Update did not request a restart' }
