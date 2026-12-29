@@ -230,6 +230,7 @@ function App() {
     const t = setTimeout(() => setFound(false), 3000);
     return () => clearTimeout(t);
   }, [found]);
+  const trayAvailable = !linux || (!!snap?.trayAvailable && !data?.error);
   const progress = useSync(l, data?.time, data?.error);
   const active = l && l.phase !== "Idle" && l.phase !== "Error";
   const stats = usePoll<History>(
@@ -579,12 +580,11 @@ function App() {
               aria-pressed={privacy}
               onClick={() => {
                 setPrivacy(!privacy);
-                if (!linux)
-                  void invoke("notification_privacy", {
-                    enabled: !privacy,
-                  }).catch(() =>
-                    setError("Could not change Windows notification privacy."),
-                  );
+                void invoke("notification_privacy", {
+                  enabled: !privacy,
+                }).catch(() =>
+                  setError("Could not change notification privacy."),
+                );
               }}
             >
               {privacy ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -735,18 +735,21 @@ function App() {
                         ))}
                       </select>
                     </label>
-                    {!linux && (
-                      <label className="pair">
-                        Keep running in the tray on minimize or close
-                        <input
-                          disabled={active}
-                          type="checkbox"
-                          checked={c.tray}
-                          onChange={(e) =>
-                            save({ ...c, tray: e.target.checked })
-                          }
-                        />
-                      </label>
+                    <label className="pair">
+                      Keep running in the tray on minimize or close
+                      <input
+                        disabled={active || (!trayAvailable && !c.tray)}
+                        type="checkbox"
+                        checked={c.tray}
+                        onChange={(e) => save({ ...c, tray: e.target.checked })}
+                      />
+                    </label>
+                    {!trayAvailable && (
+                      <small>
+                        System tray unavailable. Closing MyMFC stops mining and
+                        exits. Enable AppIndicator support on your desktop to
+                        use the tray.
+                      </small>
                     )}
                     {active && (
                       <small>
@@ -762,7 +765,7 @@ function App() {
                 </Panel>
                 {!c.cpu && <Schedule config={c} save={save} />}
               </div>
-              {!linux && !c.cpu && <SmartMining config={c} save={save} />}
+              {!c.cpu && <SmartMining config={c} save={save} linux={linux} />}
               <div className="account-line">
                 {active && page === "Mining" && (
                   <button
@@ -1050,7 +1053,10 @@ function App() {
                     </div>
                     <p>
                       CPU, NVIDIA CUDA and Hybrid require the optional mining
-                      package. Closing MyMFC stops mining.
+                      package.{" "}
+                      {trayAvailable && c.tray
+                        ? "Closing hides MyMFC in the tray. Choose Stop and quit to exit."
+                        : "Closing MyMFC stops mining."}
                     </p>
                     <button
                       className="link"
@@ -1101,15 +1107,13 @@ function App() {
                   </div>
                 </div>
               </Panel>
+              <Notifications privacy={privacy} linux={linux} />
               {!linux && (
-                <>
-                  <Notifications privacy={privacy} />
-                  <Updates
-                    active={!!active}
-                    state={updates}
-                    open={() => external("releases")}
-                  />
-                </>
+                <Updates
+                  active={!!active}
+                  state={updates}
+                  open={() => external("releases")}
+                />
               )}
               <Panel
                 title="Mining components"

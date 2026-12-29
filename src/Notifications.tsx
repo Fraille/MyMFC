@@ -23,7 +23,13 @@ const groups = [
 ] as const;
 type Preferences = Record<(typeof groups)[number][1][number][0], boolean>;
 
-export function Notifications({ privacy }: { privacy: boolean }) {
+export function Notifications({
+  privacy,
+  linux,
+}: {
+  privacy: boolean;
+  linux: boolean;
+}) {
   const [settings, setSettings] = useState<Preferences>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -46,7 +52,11 @@ export function Notifications({ privacy }: { privacy: boolean }) {
         setMessage("Saved");
       } else {
         await invoke("test_notification");
-        setMessage("Test sent to Windows. Check Notification Center.");
+        setMessage(
+          linux
+            ? "Test accepted by the desktop notification service."
+            : "Test sent to Windows. Check Notification Center.",
+        );
       }
     } catch (e) {
       setError(String(e));
@@ -65,7 +75,9 @@ export function Notifications({ privacy }: { privacy: boolean }) {
       }
     >
       <small>
-        Windows notifications work while MyMFC is open, including in the tray.
+        {linux
+          ? "Desktop notifications work while MyMFC is open. Your desktop settings may silence them."
+          : "Windows notifications work while MyMFC is open, including in the tray."}{" "}
         Changes save automatically.
       </small>
       {settings &&
@@ -95,7 +107,9 @@ export function Notifications({ privacy }: { privacy: boolean }) {
               <small>
                 {privacy
                   ? "Privacy mode is on. New alerts always hide amounts."
-                  : "Windows may show notifications on the lock screen and keep them in Notification Center."}
+                  : linux
+                    ? "Your desktop may show alerts on the lock screen and keep them in notification history."
+                    : "Windows may show notifications on the lock screen and keep them in Notification Center."}
               </small>
             )}
           </fieldset>

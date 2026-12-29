@@ -1,18 +1,12 @@
 //! Ubuntu amd64. Only launch helpers from the system-owned component package.
 use crate::platform::{Gpu, nvidia};
-use anyhow::{Context, Result, ensure};
-use sha2::{Digest, Sha256};
+use anyhow::{Result, ensure};
 use std::{
-    fs::File,
-    io::{self, Read},
+    io,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::{
-            fs::{MetadataExt, OpenOptionsExt},
-            process::CommandExt,
-        },
+        unix::process::CommandExt,
     },
-    path::Path,
     process::{Child, Command, Stdio},
     sync::Mutex,
     thread,
@@ -20,73 +14,6 @@ use std::{
 };
 
 pub const MINING_AVAILABLE: bool = cfg!(target_arch = "x86_64");
-pub const COMPONENT_DIR: &str = "/usr/lib/mymfc/mining/1.10.2";
-pub const NODE: &str = "mfc-node";
-pub const CUDA: &str = "MFCCudaMiner";
-const PINS: [(&str, &str); 3] = [
-    (
-        NODE,
-        "4881272b432799789d08ea931d8f130fcebfb114e25d627109d1d0d65d0985b8",
-    ),
-    (
-        CUDA,
-        "5319c10cdc617c75064be8cd64e6b6100788aaab3937100af8cd432277c43225",
-    ),
-    (
-        "chain-spec.raw.json",
-        "2c74a788aabd72f069a0fa6157a0b9ff0154c48cd2e132972d827106ca706dda",
-    ),
-];
-
-fn check(mut file: File, expected: &str) -> Result<File> {
-    let mut hash = Sha256::new();
-    let mut buf = [0; 65536];
-    loop {
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buf[..n]);
-    }
-    ensure!(
-        hex::encode(hash.finalize()) == expected,
-        "Component checksum mismatch"
-    );
-    Ok(file)
-}
-pub fn verify(dir: &Path) -> Result<Vec<File>> {
-    ensure!(
-        MINING_AVAILABLE && dir == Path::new(COMPONENT_DIR),
-        "Linux amd64 components required"
-    );
-    for parent in dir.ancestors() {
-        let meta = parent
-            .symlink_metadata()
-            .context("Install mymfc-mining 1.10.2")?;
-        ensure!(
-            meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o022 == 0,
-            "Unsafe component directory"
-        );
-    }
-    PINS.iter()
-        .map(|&(name, expected)| {
-            let f = File::options()
-                .read(true)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .open(dir.join(name))
-                .with_context(|| format!("Missing {name}"))?;
-            let meta = f.metadata()?;
-            ensure!(
-                meta.is_file()
-                    && meta.uid() == 0
-                    && meta.mode() & 0o6022 == 0
-                    && (name.ends_with(".json") || meta.mode() & 1 != 0),
-                "Unsafe permissions for {name}"
-            );
-            check(f, expected).with_context(|| format!("Integrity check failed for {name}"))
-        })
-        .collect()
-}
 pub fn devices() -> Result<Vec<Gpu>> {
     nvidia::query(Command::new("/usr/bin/nvidia-smi").env("LC_ALL", "C"))
 }
@@ -180,12 +107,7 @@ pub fn stop(child: &mut Child, immediate: bool) {
 mod tests {
     use super::*;
     #[test]
-    fn pins_and_integrity() {
-        let script = include_str!("../../../../scripts/build-linux-components.sh");
-        for (name, hash) in PINS {
-            assert!(script.contains(&format!("{hash}  {name}")));
-        }
-        assert!(check(File::open("/dev/null").unwrap(), PINS[0].1).is_err());
+    fn missing_temperature_is_unknown() {
         assert!(
             nvidia::parse("0, GPU-x, Test, N/A, 10, 0, 12, 3000, v1, 8.9")
                 .unwrap()
@@ -204,5 +126,20 @@ mod tests {
         job.terminate();
         assert!(spawn().is_err());
         assert!(!gpu.wait().unwrap().success());
+    }
+
+    #[test]
+    fn dropping_job_kills_all_survivors_after_one_exit() {
+        use std::os::unix::process::ExitStatusExt;
+        let job = Job::new().unwrap();
+        let mut exited = job.spawn(&mut Command::new("/usr/bin/true")).unwrap();
+        let mut survivors = (0..3)
+            .map(|_| job.spawn(Command::new("/usr/bin/sleep").arg("5")).unwrap())
+            .collect::<Vec<_>>();
+        assert!(exited.wait().unwrap().success());
+        drop(job);
+        for child in &mut survivors {
+            assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGKILL));
+        }
     }
 }

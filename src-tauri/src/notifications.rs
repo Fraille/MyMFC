@@ -178,10 +178,12 @@ pub fn notification_privacy(rig: App, enabled: bool) {
 }
 #[tauri::command]
 pub async fn test_notification() -> Result<(), String> {
-    thread::spawn(|| desktop::show("MyMFC", "Test notification. No wallet data included."))
-        .join()
-        .map_err(|_| "Notification unavailable.")?
-        .map_err(|_| desktop::HELP.into())
+    tauri::async_runtime::spawn_blocking(|| {
+        desktop::show("MyMFC", "Test notification. No wallet data included.")
+    })
+    .await
+    .map_err(|_| "Notification unavailable.")?
+    .map_err(|_| desktop::HELP.into())
 }
 
 #[derive(Default)]

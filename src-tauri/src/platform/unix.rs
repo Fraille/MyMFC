@@ -3,11 +3,15 @@ use super::LocalTime;
 use anyhow::Result;
 use std::{fs::File, os::unix::fs::OpenOptionsExt, path::Path};
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", test))]
 pub fn linux_command(command: &str) -> bool {
     matches!(
         command,
         "configuration"
+            | "preferences"
+            | "save_notifications"
+            | "notification_privacy"
+            | "test_notification"
             | "snapshot"
             | "integrity"
             | "save"
@@ -73,10 +77,19 @@ pub fn restrict_new_files() {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
+mod components;
 #[cfg(target_os = "linux")]
 mod mining;
 #[cfg(target_os = "linux")]
+pub(crate) use components::*;
+#[cfg(target_os = "linux")]
 pub(crate) use mining::*;
+#[cfg(any(target_os = "linux", test))]
+mod idle;
+#[cfg(target_os = "linux")]
+pub(crate) use idle::idle_seconds;
+#[cfg(not(target_os = "linux"))]
 pub fn idle_seconds() -> Option<u32> {
     None
 }
@@ -185,6 +198,14 @@ pub fn protect_screen(_: &tauri::WebviewWindow, enabled: bool) -> Result<(), Str
     }
 }
 
+#[cfg(target_os = "linux")]
+pub mod desktop;
+#[cfg(all(test, not(target_os = "linux")))]
+#[path = "unix/desktop.rs"]
+mod desktop_tests;
+#[cfg(any(target_os = "linux", test))]
+pub mod tray;
+#[cfg(not(target_os = "linux"))]
 pub mod desktop {
     pub const HELP: &str = "Desktop notifications unavailable on this platform.";
     pub fn show(_: &str, _: &str) -> anyhow::Result<()> {
@@ -195,10 +216,13 @@ pub mod desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_os = "linux")]
     #[test]
-    fn linux_ipc_allows_wallet_and_mining_but_blocks_updates() {
+    fn linux_ipc_allows_preferences_but_blocks_updates_and_arbitrary_alerts() {
         for name in [
+            "preferences",
+            "save_notifications",
+            "notification_privacy",
+            "test_notification",
             "start",
             "stop",
             "save",
@@ -222,7 +246,12 @@ mod tests {
         ] {
             assert!(linux_command(name));
         }
-        for name in ["install_update", "unrecognized"] {
+        for name in [
+            "install_update",
+            "check_updates",
+            "show_notification",
+            "unrecognized",
+        ] {
             assert!(!linux_command(name));
         }
     }
@@ -254,8 +283,10 @@ mod tests {
     fn no_unverified_helpers_or_fabricated_samples() {
         assert!(verify(Path::new(".")).is_err());
 
+        #[cfg(not(target_os = "linux"))]
         assert!(idle_seconds().is_none());
         assert!(Meter::new().sample().is_none());
+        #[cfg(not(target_os = "linux"))]
         assert!(desktop::show("Test", "").is_err());
     }
 }

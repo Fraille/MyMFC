@@ -8,9 +8,11 @@ const profiles = [
   { name: "Performance", active: 75, minutes: 1, margin: 5 },
 ];
 export function SmartMining({
+  linux,
   config,
   save,
 }: {
+  linux: boolean;
   config: Config;
   save: (c: Config) => void;
 }) {
@@ -115,7 +117,10 @@ export function SmartMining({
           {draft.enabled
             ? "Cooling lowers load in 25-point steps. The cooling threshold follows your safety limit, currently " +
               config.limit +
-              " °C. Windows provides idle time only."
+              " °C. " +
+              (linux
+                ? "If desktop idle time is unavailable, the PC use limit stays in effect."
+                : "Windows provides idle time only.")
             : "Reduce GPU load during PC use or when the GPU heats up. Manual load or the schedule sets the maximum."}
         </small>
         {(changed || draft.enabled) && (

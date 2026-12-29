@@ -162,6 +162,7 @@ function fixtures(qr) {
           window.notificationPrefs = structuredClone(args.settings);
           return;
         case "test_notification":
+          if (window.noAlerts) throw "Notification service unavailable.";
           window.notificationTest = true;
           return;
         case "notification_privacy":
@@ -173,6 +174,7 @@ function fixtures(qr) {
           const mining = phase === "Mining";
           const active = !["Idle", "Error", "Recovering"].includes(phase);
           return {
+            trayAvailable: !linux || !!window.trayReady,
             walletEpoch: window.walletEpoch || 0,
             capacity: 8,
             workload: settings.load,
@@ -487,7 +489,7 @@ const server = await preview({
 let browser;
 try {
   browser = await chromium.launch({
-    channel: "msedge",
+    channel: process.platform === "darwin" ? "chrome" : "msedge",
     headless: true,
     args: ["--disable-gpu"],
   });
@@ -1317,8 +1319,36 @@ try {
       mode,
       { timeout: 4000 },
     );
+    assert.equal(
+      await page.getByLabel("Adapt GPU workload").count(),
+      mode === "cpu" ? 0 : 1,
+    );
     await check("Linux " + mode);
   }
+  await page.getByLabel("Adapt GPU workload").check();
+  await page.getByText(/desktop idle time is unavailable/).waitFor();
+  await page.getByRole("button", { name: "Silent", exact: true }).click();
+  await page.getByText("Apply Smart Mining").click();
+  await page.waitForFunction(
+    () => window.saved?.smart?.enabled && window.saved.smart.active === 25,
+  );
+  await check("Linux Smart Mining");
+  const trayOption = page.getByLabel(/Keep running in the tray/);
+  assert(await trayOption.isDisabled());
+  await page.getByText(/System tray unavailable/).waitFor();
+  await page.evaluate(() => {
+    window.trayReady = true;
+  });
+  await trayOption.check({ timeout: 5000 });
+  await page.waitForFunction(() => window.saved?.tray === true);
+  await page.evaluate(() => {
+    window.trayReady = false;
+  });
+  await page.getByText(/System tray unavailable/).waitFor({ timeout: 5000 });
+  assert(await trayOption.isChecked());
+  await trayOption.uncheck();
+  await page.waitForFunction(() => !window.saved.tray);
+  assert(await trayOption.isDisabled());
   for (const p of [
     "Hardware",
     "Node",
@@ -1334,7 +1364,36 @@ try {
     await check("Linux " + p);
   }
   await page.getByText("Linux preview", { exact: true }).waitFor();
+  await toggles.last().waitFor();
+  assert.equal(await toggles.count(), 7);
+  assert.equal(await alerts.locator("input:checked").count(), 1);
+  assert(await toggles.last().isChecked());
+  assert.equal(await alerts.getByText(/Windows/).count(), 0);
+  await alerts.getByLabel("Block found").check();
+  await page.waitForFunction(() => window.notificationPrefs?.block);
+  await page.getByTitle("Privacy mode").click();
+  await alerts.getByText(/New alerts always hide amounts/).waitFor();
+  assert.equal(await page.evaluate(() => window.notificationPrivacy), true);
+  await page.getByTitle("Privacy mode").click();
+  await page.evaluate(() => {
+    window.noAlerts = true;
+  });
+  await alerts.getByText("Send test").click();
+  await alerts.getByText("Notification service unavailable.").waitFor();
+  await page.evaluate(() => {
+    window.noAlerts = false;
+  });
+  await alerts.getByText("Send test").click();
+  await alerts.getByText(/Test accepted by the desktop/).waitFor();
+  await go("Dashboard");
+  await go("Settings");
+  await alerts.getByLabel("Block found").waitFor();
+  assert(await alerts.getByLabel("Block found").isChecked());
   const publicCommands = [
+    "preferences",
+    "save_notifications",
+    "test_notification",
+    "notification_privacy",
     "save",
     "integrity",
     "local_accounts",

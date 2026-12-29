@@ -27,13 +27,19 @@ fn cards() -> [Gpu; 2] {
 fn group_health() {
     let mut g = cards();
     let mut c = group();
-    assert!(selected(&g[..1], &c).is_err());
+    assert!(selected(&g[..1], Duration::ZERO, &c).is_err());
+    let stale = Duration::from_secs(8);
+    let error = selected(&g, stale, &c).unwrap_err();
+    assert!(error.downcast_ref::<Fault>().is_none());
     g.swap(0, 1);
-    assert_eq!(selected(&g, &c).unwrap()[1].uuid, SECOND);
+    assert_eq!(
+        selected(&g, Duration::from_millis(7999), &c).unwrap()[1].uuid,
+        SECOND
+    );
     g[0].temp = Some(c.limit);
-    assert!(selected(&g, &c).is_err());
+    assert!(selected(&g, Duration::ZERO, &c).is_err());
     g[0].temp = None;
-    assert!(selected(&g, &c).is_err());
+    assert!(selected(&g, Duration::ZERO, &c).is_err());
     c.devices.hybrid = false;
     let mut live = Live::default();
     live.begin(&c).unwrap();
@@ -41,7 +47,7 @@ fn group_health() {
     assert_eq!(c.node_threads(), 0);
     c.cpu = true;
     assert_eq!(c.gpu_ids().count(), 0);
-    assert!(selected(&g, &c).unwrap().is_empty());
+    assert!(selected(&[], stale, &c).unwrap().is_empty());
 }
 #[derive(Default)]
 struct TestGate(u32);

@@ -65,6 +65,7 @@ export type Live = {
   error: string | null;
 };
 export type Snapshot = {
+  trayAvailable: boolean;
   capacity: number;
   workload: number;
   scheduled: boolean;

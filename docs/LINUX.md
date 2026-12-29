@@ -7,7 +7,7 @@ Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development pack
 - Create a local wallet or import a recovery phrase. Choose a local password. To transfer accounts between profiles, use Manage to export a password-encrypted .mymfc file, then Restore from backup with a new local password. New files are owner-only and existing files cannot be overwritten. Public watch addresses are still supported. Check the entire address before sharing the receive QR. Watch access does not establish ownership.
 - The selected address is queried at mf.life. The app shows available, reserved and total balances, recent activity, contacts and public network data. Privacy mode hides the wallet UI. Linux screen capture is not blocked.
 - Rust checks the WebView command allowlist before dispatch. The isolated wallet worker handles key operations. Review the Mainnet transaction details in the native GTK dialog. Cancel is the default. Closing the dialog or losing access to the parent before prompting cannot approve a payment. Windows updates remain disabled.
-- The default data directory is ~/.local/share/com.fraille.mymfc. The watch list is in history.sqlite and contacts are in wallet-v1.sqlite. Nicknames use local WebView storage. Closing exits. There is no tray or background mining.
+- The default data directory is ~/.local/share/com.fraille.mymfc. The watch list is in history.sqlite and contacts are in wallet-v1.sqlite. Nicknames use local WebView storage. Closing exits by default. Tray mode is opt-in and requires a registered indicator.
 - The profile must be a real directory owned by the user and not writable by other users. Start without sudo. WebKit can pre-create the directory, so startup restricts the creation mask and tightens owner-controlled profile permissions before opening SQLite.
 
 ## Optional mining components
@@ -21,7 +21,35 @@ sudo apt install ./mymfc-mining_1.10.2-1_amd64.deb
 
 Settings → Mining components → Verify files checks the root-owned directory /usr/lib/mymfc/mining/1.10.2 and each file. The same checks run before starting a session. The application does not install a service or start mining on launch. Choose a public Mainnet payout address in Settings or Manage. Select CPU, NVIDIA CUDA or Hybrid in Mining setup. Start mining explicitly. A local node synchronizes first. The existing supervisor checks Mainnet genesis, sync and peers before allowing work. Node data stays in the private profile across restarts.
 
-CPU mode needs no NVIDIA driver. CUDA and Hybrid require a compatible NVIDIA driver with /usr/bin/nvidia-smi, compute capability 7.5 or newer and a valid temperature. Missing sensors or overheating stop GPU sessions. Linux has no idle-based Smart Mining, Windows energy counters, desktop alerts or tray. Close requests a normal stop. Emergency stop signals tracked workers using Linux pidfds. Use a native Ubuntu desktop for hardware acceptance.
+CPU mode needs no NVIDIA driver. CUDA and Hybrid require a compatible NVIDIA driver with /usr/bin/nvidia-smi, compute capability 7.5 or newer and a valid temperature. Missing sensors or overheating stop GPU sessions. Windows energy counters are unavailable on Linux. Quitting requests a normal stop. Emergency stop signals tracked workers using Linux pidfds. Use a native Ubuntu desktop for hardware acceptance.
+
+## Smart Mining on dev
+
+In Mining setup, choose GPU or Hybrid and enable Adapt GPU workload. Apply a profile or adjust the active cap, idle interval and cooling margin. The policy defaults to off. It affects GPU duty cycles only. A session still requires a manual start.
+
+The Linux adapter requests elapsed milliseconds from GNOME Mutter over the session bus. A missing service, denied request, invalid response or timeout applies the PC use cap. No previous idle result is reused. Thermal control and per-device limits can reduce load further. Native GNOME Wayland and X11 checks remain pending.
+
+## Tray and notifications
+
+- **Mining setup → Keep running in the tray on minimize or close** is off by default. Ubuntu needs the Ayatana library and a running StatusNotifier host, such as the AppIndicator extension on GNOME. Allow a few seconds for registration. If unavailable, minimize works normally and closing exits. A saved preference takes effect again when the indicator returns.
+- **Show MyMFC** restores the window. **Open mining logs** also opens the console. The menu shows current session status and offers manual start, normal stop, emergency stop and **Stop and quit**. Hiding locks the wallet view and leaves active sessions running. If the host disappears or stops responding while the app is hidden, the window should reopen automatically.
+- **Settings → Notifications** has separate switches for incoming, finalized, failed or expired transfers, local blocks, mining stops and lost connections. All alerts start off. Amounts start hidden and Privacy mode overrides visible amounts. Incoming monitoring queries mf.life for all saved wallet addresses, including watch-only addresses, even with the wallet locked. See [notification privacy](SECURITY.md#desktop-notifications).
+- **Send test** sends only a fixed test message. Acceptance by the desktop service does not guarantee a banner. Check notification settings, lock-screen visibility and Do Not Disturb.
+
+### Native desktop checklist
+
+Use an empty profile on a disposable Ubuntu desktop without the optional mining package. Repeat under GNOME Wayland and X11. Record the session type, desktop version and AppIndicator extension state. No node, hardware, keys or payments are needed.
+
+1. Build as below. Without installing the deb, run the following from the checkout to keep the real session bus and use temporary app data.
+
+   ~~~sh
+   profile=$(mktemp -d)
+   XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache" ./src-tauri/target/release/mymfc
+   ~~~
+
+2. With a working host, check the idle menu. Enable tray mode, minimize, restore with Show MyMFC, close, then reopen with Open mining logs. Check that the same window returns. Do not select Start mining.
+3. With the window hidden, disable the host. Expect automatic restoration within several seconds. Close while unavailable and check the process exits. Relaunch with the same temporary profile, enable the host again and check the saved preference. Use Stop and quit to exit.
+4. Check the seven notification switches, Send test, Privacy mode and persistence after reopening. With notifications silenced, distinguish service acceptance from a visible banner. With the service absent, expect an error and a working Settings page. Leave incoming monitoring off during offline checks.
 
 ## Build and check
 

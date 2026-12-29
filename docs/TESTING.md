@@ -24,6 +24,10 @@ After a trusted Tauri NSIS build, run `./scripts/test-installer.ps1 -Target src-
 
 Before distribution, check the interactive wizard at 100% and 150% on a clean Windows 11 VM as a standard user. Test WebView2 installation, network interruption, optional component verification, setup cancellation and the start menu. Use disposable accounts for profile checks. Check that launch is optional, no mining starts and uninstall preserves the profile.
 
+## Linux desktop integration
+
+The offline tests cover host and item matching, stale registration, restoration of hidden windows, nonzero notification IDs and the IPC allowlist. Linux-only tests construct D-Bus values without requesting a real notification. Browser fixtures simulate registration, loss, saved preferences, privacy, a failed notification test and recovery. For real panel and notification behavior use the [native desktop checklist](LINUX.md#native-desktop-checklist).
+
 ## Windows notifications (0.6.0)
 
 Offline Rust tests cover independent settings, SQLite persistence, masking, integer formatting, first observation, repeated polls, finality and loss of connectivity. Edge mocks cover all seven controls, persistence across navigation, privacy mode and Send test. To request a single native test toast with no account data, run `cargo test --locked notifications::tests::desktop_smoke -- --ignored --exact` from src-tauri. This registers the per-user MyMFC identity and checks Windows API acceptance. Check Notification Center separately for visibility.
@@ -107,7 +111,7 @@ The offline suite covers state, loss of sync, fake process failure and shutdown,
 
 ## Dev UI regression testing
 
-Run `npm run test:ui` with Microsoft Edge installed. The script builds the frontend, serves it on loopback and injects a test-only IPC replacement into a headless browser. All screenshot values are fixtures. No native application is launched. The test fails on unhandled browser errors, unexpected control commands or horizontal overflow of the main panels.
+Run `npm run test:ui` with Microsoft Edge on Windows or Google Chrome on macOS. The script builds the frontend, serves it on loopback and injects a test-only IPC replacement into a headless browser. All screenshot values are fixtures. No native application is launched. The test fails on unhandled browser errors, unexpected control commands or horizontal overflow of the main panels.
 
 The suite visits five pages and all seven supervisor phases. It checks the available CSS viewport at 100%, 125% and 150% equivalents of 1216×814, 1366×768, 1920×1080 and 2560×1440. This does not change Windows settings or test native monitor DPI transitions. Review the captures in `src-tauri/target/parity/screens`.
 

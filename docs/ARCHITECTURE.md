@@ -21,9 +21,15 @@ Rust owns the trust boundary.
 
 The UI polls local state each second, GPU sensors update approximately every two seconds, samples persist every five seconds during a session. Mainnet refresh defaults to 30 seconds. Wallet requests run every minute. Analytics are cached for five minutes. HTTP timeouts are 8 seconds for general data, 30 for analytics and 2 per local RPC request. Logs are memory-only.
 
+## Linux desktop integration
+
+Windows and Linux share the Tauri menu and mining commands. Linux uses a disabled menu row for status because the GTK tray backend ignores tooltips. The [Ayatana indicator](https://github.com/AyatanaIndicators/libayatana-appindicator/blob/main/src/app-indicator.c) uses a process-specific ID. The session watcher must report a host and the app's item. Check the path convention against the pinned tray-icon crate and [GNOME watcher](https://github.com/ubuntu/gnome-shell-extension-appindicator/blob/master/statusNotifierWatcher.js) when changing dependencies. The worker probes every two seconds. Failure clears readiness. A separate GTK timer restores a tray-hidden window if confirmation expires after six seconds. The WebView sees only the availability flag.
+
+The existing event queue applies event preferences and amount masking before delivery. Linux calls [freedesktop Notify](https://specifications.freedesktop.org/notification/latest/protocol.html) on the session bus with no actions or hints. A nonzero notification ID indicates acceptance. Windows keeps its WinRT adapter. Neither platform requires the tray for notifications.
+
 ## Adaptive GPU workload
 
-The supervisor reads the current schedule and Smart Mining policy together. Only the GPU path with an enabled policy queries the last input timestamp through platform.rs. smart.rs combines the base value with an activity ceiling and a temperature ceiling. The latter steps down at the configured threshold and steps up once the reading is at least 3 °C below it. Thermal changes are spaced by 15 seconds. The hard temperature check and device verification run independently. Only the resulting duty cycle enters the existing gate and rate filter.
+The supervisor reads the current schedule and Smart Mining policy together. Only the GPU path with an enabled policy requests idle duration through platform.rs. Linux uses the Mutter IdleMonitor session service without auto-start. A single worker isolates bus connection delays. Each request has its own reply channel and the supervisor waits up to 200 ms. Unknown activity uses the active cap. smart.rs combines the base value with an activity ceiling and a temperature ceiling. The latter steps down at the configured threshold and steps up once the reading is at least 3 °C below it. Thermal changes are spaced by 15 seconds. The hard temperature check and device verification run independently. Only the resulting duty cycle enters the existing gate and rate filter.
 
 The smart_policy table stores a single validated preference record alongside the original settings transaction. An absent row keeps adaptation disabled. Idle timestamps stay out of storage, logs and IPC.
 

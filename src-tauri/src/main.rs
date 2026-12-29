@@ -165,6 +165,8 @@ impl Config {
     }
 }
 struct Rig {
+    #[cfg(target_os = "linux")]
+    tray: Mutex<platform::tray::Status>,
     alerts: notifications::Alerts,
     exiting: AtomicBool,
     console_request: AtomicU32,
@@ -183,6 +185,65 @@ struct Rig {
     restart: AtomicBool,
 }
 impl Rig {
+    fn new(root: PathBuf, lock: File, store: Store) -> Result<Self> {
+        let c = store.config()?;
+        Ok(Self {
+            #[cfg(target_os = "linux")]
+            tray: Mutex::default(),
+            alerts: notifications::Alerts::new(&store),
+            exiting: AtomicBool::new(false),
+            console_request: AtomicU32::new(0),
+            wallet_epoch: AtomicU32::new(0),
+            _lock: lock,
+            root,
+            store: Mutex::new(store),
+            config: Mutex::new(c),
+            hardware: Mutex::new((Instant::now(), vec![], None)),
+            live: Mutex::default(),
+            http: network::client()?,
+            stop: AtomicBool::new(false),
+            emergency: AtomicBool::new(false),
+            thermal: AtomicBool::new(false),
+            restart: AtomicBool::new(false),
+            job: Mutex::default(),
+        })
+    }
+
+    fn tray_available(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.tray.lock().unwrap().available(Instant::now())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            true
+        }
+    }
+
+    fn use_tray(&self) -> bool {
+        !self.exiting.load(Ordering::Acquire)
+            && self.config.lock().unwrap().tray
+            && self.tray_available()
+    }
+
+    fn begin_quit(&self) -> bool {
+        if self.exiting.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        self.halt(false);
+        true
+    }
+
+    fn finish_quit(&self, polls: usize) {
+        for _ in 0..polls {
+            if !self.live.lock().unwrap().active() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        self.halt(true);
+    }
+
     fn components(&self) -> PathBuf {
         #[cfg(target_os = "linux")]
         {
@@ -241,7 +302,7 @@ fn snapshot(rig: App) -> Value {
     let hw = rig.hardware.lock().unwrap();
     let (workload, scheduled) = rig.config.lock().unwrap().base_load();
     let l = rig.live.lock().unwrap();
-    json!({"walletEpoch":rig.wallet_epoch.load(Ordering::Relaxed),"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":hw.1,"sensorError":hw.2})
+    json!({"trayAvailable":rig.tray_available(),"walletEpoch":rig.wallet_epoch.load(Ordering::Relaxed),"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":hw.1,"sensorError":hw.2})
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
@@ -419,25 +480,24 @@ fn external(rig: App, site: String) -> Result<(), String> {
 
 fn quit(app: &tauri::AppHandle) {
     let rig = app.state::<Arc<Rig>>().inner().clone();
-    if rig.exiting.swap(true, Ordering::AcqRel) {
+    if !rig.begin_quit() {
         return;
     }
-    rig.halt(false);
     let handle = app.clone();
     thread::spawn(move || {
-        for _ in 0..200 {
-            if !rig.live.lock().unwrap().active() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-        rig.halt(true);
+        rig.finish_quit(200);
         handle.exit(0);
     });
 }
 fn show(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
+        if w.show().is_err() {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            app.state::<Arc<Rig>>().tray.lock().unwrap().hidden = false;
+        }
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
@@ -493,6 +553,112 @@ fn tray_state(l: &Live, cards: &[Gpu]) -> (String, bool, bool) {
     }
     (text, !l.active(), l.active() && l.phase != Phase::Stopping)
 }
+fn install_tray(app: &tauri::AppHandle) -> Result<()> {
+    let start_item = tauri::menu::MenuItem::with_id(
+        app,
+        "start",
+        "Start mining",
+        platform::MINING_AVAILABLE,
+        None::<&str>,
+    )?;
+    let stop_item =
+        tauri::menu::MenuItem::with_id(app, "normal", "Stop mining", false, None::<&str>)?;
+    let menu = MenuBuilder::new(app);
+    #[cfg(target_os = "linux")]
+    let status_item = tauri::menu::MenuItem::new(app, "MyMFC", false, None::<&str>)?;
+    #[cfg(target_os = "linux")]
+    let menu = menu.item(&status_item).separator();
+    let menu = menu
+        .text("show", "Show MyMFC")
+        .text("logs", "Open mining logs")
+        .separator()
+        .item(&start_item)
+        .item(&stop_item)
+        .text("stop", "Emergency stop")
+        .separator()
+        .text("exit", "Stop and quit")
+        .build()?;
+    #[cfg(target_os = "linux")]
+    let builder = TrayIconBuilder::with_id(platform::tray::id());
+    #[cfg(not(target_os = "linux"))]
+    let builder = TrayIconBuilder::new();
+    let tray = builder
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                tauri::tray::TrayIconEvent::Click {
+                    button: tauri::tray::MouseButton::Left,
+                    button_state: tauri::tray::MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                show(tray.app_handle())
+            }
+        })
+        .icon(
+            app.default_window_icon()
+                .ok_or_else(|| anyhow::anyhow!("Missing tray icon"))?
+                .clone(),
+        )
+        .tooltip("MyMFC")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show(app),
+            "logs" => {
+                app.state::<Arc<Rig>>()
+                    .console_request
+                    .fetch_add(1, Ordering::Relaxed);
+                show(app);
+            }
+            "start" => {
+                if let Err(error) = start(app.state::<Arc<Rig>>()) {
+                    let rig = app.state::<Arc<Rig>>();
+                    let mut live = rig.live.lock().unwrap();
+                    if !live.active() {
+                        live.finish(Some(error))
+                    }
+                    drop(live);
+                    show(app);
+                }
+            }
+            "normal" => app.state::<Arc<Rig>>().halt(false),
+            "stop" => app.state::<Arc<Rig>>().halt(true),
+            "exit" => quit(app),
+            _ => {}
+        })
+        .build(app)?;
+    let state = app.state::<Arc<Rig>>().inner().clone();
+    thread::spawn(move || {
+        #[cfg(target_os = "linux")]
+        let _tray = tray;
+        let mut previous = None;
+        while !state.exiting.load(Ordering::Acquire) {
+            let current = {
+                let hw = state.hardware.lock().unwrap();
+                let live = state.live.lock().unwrap();
+                let cards = if hw.0.elapsed().as_secs() < 10 {
+                    hw.1.as_slice()
+                } else {
+                    &[]
+                };
+                tray_state(&live, cards)
+            };
+            if previous.as_ref() != Some(&current) {
+                #[cfg(target_os = "linux")]
+                let _ = status_item.set_text(current.0.replace('\n', " · "));
+                #[cfg(not(target_os = "linux"))]
+                let _ = tray.set_tooltip(Some(&current.0));
+                let _ = start_item.set_enabled(current.1 && platform::MINING_AVAILABLE);
+                let _ = stop_item.set_enabled(current.2);
+                previous = Some(current);
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    });
+    Ok(())
+}
+
 fn main() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--wallet-worker-v1")) {
         vault::worker::serve();
@@ -518,29 +684,9 @@ fn main() {
             #[cfg(debug_assertions)]
             platform::prepare_profile(&root)?;
             let store = Store::open(&root.join("history.sqlite"))?;
-            let c = store.config()?;
-            let rig = Arc::new(Rig {
-                alerts: notifications::Alerts::new(&store),
-                exiting: AtomicBool::new(false),
-                console_request: AtomicU32::new(0),
-                wallet_epoch: AtomicU32::new(0),
-                _lock: lock,
-                root,
-                store: Mutex::new(store),
-                config: Mutex::new(c),
-                hardware: Mutex::new((Instant::now(), vec![], None)),
-                live: Mutex::default(),
-                http: network::client()?,
-                stop: AtomicBool::new(false),
-                emergency: AtomicBool::new(false),
-                thermal: AtomicBool::new(false),
-                restart: AtomicBool::new(false),
-                job: Mutex::default(),
-            });
+            let rig = Arc::new(Rig::new(root, lock, store)?);
             app.manage(rig.clone());
-            if !cfg!(target_os = "linux") {
-                notifications::start(rig.clone());
-            }
+            notifications::start(rig.clone());
             thread::spawn(move || {
                 loop {
                     if !cfg!(target_os = "linux")
@@ -552,112 +698,34 @@ fn main() {
                     thread::sleep(Duration::from_secs(2))
                 }
             });
-            if cfg!(target_os = "linux") {
-                return Ok(());
-            }
-            let start_item = tauri::menu::MenuItem::with_id(
-                app,
-                "start",
-                "Start mining",
-                platform::MINING_AVAILABLE,
-                None::<&str>,
-            )?;
-            let stop_item =
-                tauri::menu::MenuItem::with_id(app, "normal", "Stop mining", false, None::<&str>)?;
-            let menu = MenuBuilder::new(app)
-                .text("show", "Show MyMFC")
-                .text("logs", "Open mining logs")
-                .separator()
-                .item(&start_item)
-                .item(&stop_item)
-                .text("stop", "Emergency stop")
-                .separator()
-                .text("exit", "Stop and quit")
-                .build()?;
-            let tray = TrayIconBuilder::new()
-                .show_menu_on_left_click(false)
-                .on_tray_icon_event(|tray, event| {
-                    if matches!(
-                        event,
-                        tauri::tray::TrayIconEvent::Click {
-                            button: tauri::tray::MouseButton::Left,
-                            button_state: tauri::tray::MouseButtonState::Up,
-                            ..
-                        }
-                    ) {
-                        show(tray.app_handle())
-                    }
-                })
-                .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("MyMFC")
-                .menu(&menu)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => show(app),
-                    "logs" => {
-                        app.state::<Arc<Rig>>()
-                            .console_request
-                            .fetch_add(1, Ordering::Relaxed);
-                        show(app);
-                    }
-                    "start" => {
-                        if let Err(error) = start(app.state::<Arc<Rig>>()) {
-                            let rig = app.state::<Arc<Rig>>();
-                            let mut live = rig.live.lock().unwrap();
-                            if !live.active() {
-                                live.finish(Some(error))
-                            }
-                            drop(live);
-                            show(app);
-                        }
-                    }
-                    "normal" => app.state::<Arc<Rig>>().halt(false),
-                    "stop" => app.state::<Arc<Rig>>().halt(true),
-                    "exit" => quit(app),
-                    _ => {}
-                })
-                .build(app)?;
-            let state = app.state::<Arc<Rig>>().inner().clone();
-            thread::spawn(move || {
-                let mut previous = None;
-                loop {
-                    let current = {
-                        let hw = state.hardware.lock().unwrap();
-                        let live = state.live.lock().unwrap();
-                        let cards = if hw.0.elapsed().as_secs() < 10 {
-                            hw.1.as_slice()
-                        } else {
-                            &[]
-                        };
-                        tray_state(&live, cards)
-                    };
-                    if previous.as_ref() != Some(&current) {
-                        let _ = tray.set_tooltip(Some(&current.0));
-                        let _ = start_item.set_enabled(current.1 && platform::MINING_AVAILABLE);
-                        let _ = stop_item.set_enabled(current.2);
-                        previous = Some(current);
-                    }
-                    thread::sleep(Duration::from_secs(1));
-                }
-            });
+            #[cfg(target_os = "linux")]
+            platform::tray::start(app.handle());
+            #[cfg(not(target_os = "linux"))]
+            install_tray(app.handle())?;
             Ok(())
         })
         .on_window_event(|w, event| {
+            #[cfg(not(target_os = "linux"))]
             if matches!(event, tauri::WindowEvent::Resized(_)) && w.is_minimized().unwrap_or(false)
             {
                 let rig = w.state::<Arc<Rig>>();
                 rig.wallet_epoch.fetch_add(1, Ordering::Relaxed);
-                if !cfg!(target_os = "linux") && rig.config.lock().unwrap().tray {
+                if rig.use_tray() {
                     let _ = w.hide();
                 }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let rig = w.state::<Arc<Rig>>();
-                if !cfg!(target_os = "linux") && rig.config.lock().unwrap().tray {
-                    api.prevent_close();
+                api.prevent_close();
+                if rig.use_tray() {
                     rig.wallet_epoch.fetch_add(1, Ordering::Relaxed);
-                    let _ = w.hide();
+                    if w.hide().is_ok() {
+                        #[cfg(target_os = "linux")]
+                        {
+                            rig.tray.lock().unwrap().hidden = true;
+                        }
+                    }
                 } else {
-                    api.prevent_close();
                     quit(w.app_handle());
                 }
             }
@@ -717,6 +785,32 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(unix)]
+    fn quit_cancels_restart_and_escalates_only_for_active_workers() {
+        for finished in [true, false] {
+            let rig = Rig::new(
+                PathBuf::new(),
+                File::open("/dev/null").unwrap(),
+                Store::open(std::path::Path::new(":memory:")).unwrap(),
+            )
+            .unwrap();
+            rig.live.lock().unwrap().begin(&Config::default()).unwrap();
+            rig.request_stop(false, true);
+            assert!(rig.restart.load(Ordering::Acquire));
+            assert!(rig.begin_quit());
+            assert!(!rig.begin_quit());
+            assert!(rig.cancelled());
+            assert!(!rig.restart.load(Ordering::Acquire));
+            assert!(!rig.emergency.load(Ordering::Acquire));
+            if finished {
+                rig.live.lock().unwrap().finish(None);
+            }
+            rig.finish_quit(0);
+            assert_eq!(rig.emergency.load(Ordering::Acquire), !finished);
+        }
+    }
+
     #[test]
     fn tray_controls() {
         let mut l = Live::default();

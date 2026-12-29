@@ -31,3 +31,17 @@ At this checkpoint 68 Windows and 65 Linux Rust tests passed, plus 8 frontend te
 4. After Linux acceptance, plan 0.9.0 macOS Apple Silicon. Verify native builds, wallet security and dialogs, packaging and available compute backends separately. No CUDA assumption. Independent wallet security review remains open.
 
 Record tests actually run, limitations and commit IDs at each handoff. Avoid broad redesigns, localization or speculative performance work.
+
+## Apple Silicon follow-up on dev, based on 531333f
+
+The working tree adds Unix component fixtures, CPU without sensors, the eight-second GPU freshness boundary, Hybrid failure classification, quit escalation and a Linux pidfd drop test. The supervisor rechecks sensors before launching each CUDA worker and checks workers and sensors again after blocking calls before adjusting gates. Smart Mining now uses the Linux Mutter adapter with an active-use fallback. No changes to wallet storage, component pins or manual start.
+
+On macOS arm64 with Rust 1.101.0 and Node 24.13.0, npm ci, lint, 8 frontend tests, build, mocked Chrome UI, platform graphs, rustfmt, locked Clippy with warnings denied and 67 Rust tests passed. Three opt-in tests stayed ignored. A temporary x86_64-unknown-linux-gnu check covered the component, NVIDIA, process and idle modules and their tests without native linking. This was not a Linux app build.
+
+Next run the locked suite on Ubuntu amd64, including pidfd tests. Check Mutter availability and fallback on GNOME Wayland and X11, then package lifecycle, tray and alerts. Native Linux and Windows checks were not repeated on this Mac. No node, CUDA, mining, hardware tests, payments or release actions.
+
+## Desktop integration follow-up on dev, based on 531333f
+
+The working tree now includes Linux tray and desktop notifications. See the [Ubuntu checklist](LINUX.md#native-desktop-checklist). The owner will run native Linux checks. The tray requires the Ayatana runtime and a registered item on a live desktop host. Check hiding, menu actions, host loss and restoration, then notification delivery and preferences on Wayland and X11. Keep the optional mining package absent during desktop-only verification.
+
+On Apple Silicon, 71 Rust tests passed with three opt-in tests skipped. Eight frontend tests, lint, typecheck, Vite build, mocked Chrome UI including Linux service loss and recovery, rustfmt, platform graphs and locked Clippy passed. Clippy also checked all targets for x86_64-unknown-linux-gnu and x86_64-pc-windows-msvc from macOS. Cross-checks used external SQLite discovery, Linux GTK documentation mode and cross-platform headers without linking the apps. No Linux or Windows executable, desktop service or deb was tested in this follow-up. The source version remains 0.8.0-dev.3. No node, mining, hardware test, real transfer or publication.

@@ -1,8 +1,8 @@
 # Security and controls
 
-## Windows notifications
+## Desktop notifications
 
-Delivery uses the current user's MyMFC AppUserModelId and a local Windows toast. No address, transaction hash, user label, log message or key is included. Windows may retain alerts after the app closes. Hiding amounts applies to future notifications only. Incoming monitoring is opt-in and periodically queries mf.life for all public local and watch-only wallet addresses, even when locked. This may link those addresses to the same IP. Outgoing monitoring reuses read-only receipt reconciliation. Neither task needs a password or unlocks keys.
+Windows delivery uses the current user's MyMFC AppUserModelId and a local toast. On Linux the session notification daemon receives the same typed messages via D-Bus. The WebView can request a fixed test message and change preferences. It cannot submit notification text or actions. No address, transaction hash, user label, log message or key is included. The desktop may retain alerts after the app closes or show them on the lock screen. Hiding amounts applies to future notifications only. Incoming monitoring is opt-in and periodically queries mf.life for all public local and watch-only wallet addresses, even when locked. This may link those addresses to the same IP. Outgoing monitoring reuses read-only receipt reconciliation. Neither task needs a password or unlocks keys.
 
 ## Wallet process boundary in 0.5.1
 

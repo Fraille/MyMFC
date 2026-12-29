@@ -426,7 +426,11 @@ fn node_key(job: &Job, bin: &Path, spec: &Path, data: &Path, rig: &Rig) -> Resul
     Ok(())
 }
 
-fn selected(cards: &[Gpu], c: &Config) -> Result<Vec<Gpu>> {
+fn selected(cards: &[Gpu], age: Duration, c: &Config) -> Result<Vec<Gpu>> {
+    if c.cpu {
+        return Ok(Vec::new());
+    }
+    ensure!(age < Duration::from_secs(8), "GPU monitor unresponsive");
     c.gpu_ids()
         .map(|id| {
             let g = cards
@@ -448,12 +452,8 @@ fn selected(cards: &[Gpu], c: &Config) -> Result<Vec<Gpu>> {
         .collect()
 }
 fn sensor(rig: &Rig, c: &Config) -> Result<Vec<Gpu>> {
-    if c.cpu {
-        return Ok(Vec::new());
-    }
     let hw = rig.hardware.lock().unwrap();
-    ensure!(hw.0.elapsed().as_secs() < 8, "GPU monitor unresponsive");
-    selected(&hw.1, c)
+    selected(&hw.1, hw.0.elapsed(), c)
 }
 struct Node<'a> {
     url: String,
@@ -685,6 +685,8 @@ fn run(
                             if rig.cancelled() {
                                 break;
                             }
+                            // RPC and public head checks can outlive a sensor sample.
+                            sensor(rig, config)?;
                             let gate = &gates[i + usize::from(config.uses_cpu())];
                             cuda.push(launch(
                                 &job,
@@ -708,14 +710,16 @@ fn run(
             if rig.cancelled() {
                 break;
             }
-            let cards = sensor(rig, config)?;
             let (base, policy, caps) = {
                 let c = rig.config.lock().unwrap();
                 (c.workload(), c.smart.clone(), c.devices.caps.clone())
             };
-            let idle = (!cards.is_empty() && policy.enabled)
+            let idle = (!config.cpu && policy.enabled)
                 .then(platform::idle_seconds)
                 .flatten();
+            // Recheck after RPC and desktop waits, before opening any gates.
+            check_workers(&mut node, &mut cuda)?;
+            let cards = sensor(rig, config)?;
             watchdog.progress(
                 Instant::now(),
                 state.height,
@@ -927,6 +931,28 @@ mod tests {
             self.forced = immediate
         }
     }
+    #[test]
+    fn hybrid_failure_stops_the_entire_group() {
+        for failed in 0..3 {
+            let child = |index| FakeChild {
+                running: index != failed,
+                forced: false,
+            };
+            let mut node = child(0);
+            let mut cuda = [child(1), child(2)];
+            let fault = check_workers(&mut node, &mut cuda).unwrap_err();
+            let expected = if failed == 0 {
+                Fault::NodeExit
+            } else {
+                Fault::CudaExit
+            };
+            assert_eq!(fault.downcast_ref::<Fault>(), Some(&expected));
+            stop_workers(&mut node, &mut cuda, false);
+            assert!(!node.running && !node.forced);
+            assert!(cuda.iter().all(|w| !w.running && w.forced));
+        }
+    }
+
     #[test]
     fn shutdown_and_crash() {
         let fake = || FakeChild {

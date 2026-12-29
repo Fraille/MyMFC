@@ -4,7 +4,7 @@ Independent desktop app by [Fraille](https://fraille.com). Development version 0
 
 ## Ubuntu preview
 
-The unsigned Ubuntu build supports encrypted local accounts, backup and recovery, watch addresses, contacts and network views. Mainnet payments require a native GTK confirmation. The [optional mining package](docs/LINUX.md#optional-mining-components) adds the local node, CPU, NVIDIA CUDA and Hybrid modes. Live mining on Ubuntu awaits validation. Linux does not block screen capture. Use disposable accounts while testing. The remaining feature descriptions apply to Windows.
+The unsigned Ubuntu build supports encrypted local accounts, backup and recovery, watch addresses, contacts and network views. Mainnet payments require a native GTK confirmation. The [optional mining package](docs/LINUX.md#optional-mining-components) adds the local node, CPU, NVIDIA CUDA and Hybrid modes. The development branch includes Smart Mining for GPU and Hybrid with an active-use cap when idle detection is unavailable. Linux also supports [AppIndicator tray controls and desktop notifications](docs/LINUX.md#tray-and-notifications). Native desktop acceptance and live mining on Ubuntu await validation. Linux does not block screen capture. Use disposable accounts while testing. The remaining feature descriptions apply to Windows.
 
 ## Wallet (0.6.0 development)
 
@@ -35,15 +35,15 @@ Key derivation, decryption and signing run in a separate short-lived process. Re
 
 Each file backs up one local Mainnet account. Names, watch lists, receipts, pending payment tracking and mining settings are excluded. Check Mainnet history before retrying any previous payment on another installation. Anyone with the file and backup password can spend the funds. Changing a local password cannot revoke a backup.
 
-### Windows notifications
+### Desktop notifications
 
-Open Settings → Notifications. Enable each alert separately. Settings save immediately, including during active mining. Send test requests a generic Windows notification without wallet data. Windows notification settings and Do Not Disturb control presentation. MyMFC must stay open, including in the tray.
+Open Settings → Notifications. Enable each alert separately. Settings save immediately, including during active mining. Send test requests a generic notification without wallet data. Desktop notification settings and Do Not Disturb control presentation. MyMFC must stay open, including in the tray.
 
 Incoming alerts use public addresses for local and watch-only accounts at mf.life, including while the wallet view is locked. The first successful check per account establishes a baseline. Subsequent checks run about once a minute and sum finalized incoming transfers and deposits per account from the latest 30 Explorer entries. Older events or events during downtime can be missed. Outgoing alerts track pending MyMFC receipts until finalized, failed or expired. They never submit a payment.
 
 Block alerts report local observations before reward verification. Stop alerts cover emergency stops, safety stops and fatal session errors. Connection alerts require a previous connection, then 15 seconds without peers or RPC, or an unexpected node exit. They reset on reconnect.
 
-All alerts default to off. Amounts default to hidden. Privacy mode overrides visible amounts for new alerts. Windows can retain earlier notifications and show them on the lock screen.
+All alerts default to off. Amounts default to hidden. Privacy mode overrides visible amounts for new alerts. The desktop can retain earlier notifications and show them on the lock screen.
 
 ### Contacts and MAX
 
@@ -97,7 +97,7 @@ Smart Mining is off by default. Under Mining setup, select Adapt GPU workload, c
 | Balanced | 50% | 3 min | 10 °C below |
 | Performance | 75% | 1 min | 5 °C below |
 
-Edit individual values to customize a profile. The active cap can never raise the base. Input inactivity is measured in the current Windows session without recording input events. If idle time is unavailable, the active cap applies. Cooling reduces load in 25 percentage point steps down to 25%. The separate GPU safety stop remains in force. CPU mining ignores these preferences. Smart Mining cannot start a session.
+Edit individual values to customize a profile. The active cap can never raise the base. The app requests elapsed idle time from Windows or the GNOME Mutter idle monitor on Linux. It does not record input events. If idle time is unavailable, the active cap applies. Cooling reduces load in 25 percentage point steps down to 25%. The separate GPU safety stop remains in force. CPU mining ignores these preferences. Smart Mining cannot start a session.
 
 ## Stability & Recovery
 
