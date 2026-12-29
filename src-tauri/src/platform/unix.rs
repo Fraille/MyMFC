@@ -31,6 +31,9 @@ pub fn macos_command(command: &str) -> bool {
         || matches!(
             command,
             "configuration"
+                | "check_updates"
+                | "download_update"
+                | "install_update"
                 | "save_tray"
                 | "integrity"
                 | "save"
@@ -60,6 +63,9 @@ pub fn linux_command(command: &str) -> bool {
         || matches!(
             command,
             "configuration"
+                | "check_updates"
+                | "download_update"
+                | "install_update"
                 | "save_tray"
                 | "preferences"
                 | "save_notifications"
@@ -395,12 +401,15 @@ mod tests {
         ] {
             assert!(macos_command(name) && linux_command(name));
         }
-        for name in ["install_update", "show_notification", "unknown"] {
+        for name in ["check_updates", "download_update", "install_update"] {
+            assert!(macos_command(name) && linux_command(name));
+        }
+        for name in ["show_notification", "unknown"] {
             assert!(!macos_command(name));
         }
     }
     #[test]
-    fn linux_ipc_allows_preferences_but_blocks_updates_and_arbitrary_alerts() {
+    fn linux_ipc_allows_preferences_but_blocks_arbitrary_alerts() {
         for name in [
             "preferences",
             "save_notifications",
@@ -429,12 +438,7 @@ mod tests {
         ] {
             assert!(linux_command(name));
         }
-        for name in [
-            "install_update",
-            "check_updates",
-            "show_notification",
-            "unrecognized",
-        ] {
+        for name in ["show_notification", "unrecognized"] {
             assert!(!linux_command(name));
         }
     }

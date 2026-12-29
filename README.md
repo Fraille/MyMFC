@@ -1,6 +1,6 @@
 # MyMFC for MFCoin 2.0
 
-Independent desktop app by [Fraille](https://fraille.com). Windows 11 x64 uses version 0.8.0-dev.3. The [Ubuntu x86-64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md) development builds use 0.9.1-dev.3.
+Independent desktop app by [Fraille](https://fraille.com). Windows 11 x64 uses version 0.8.0-dev.3. The [Ubuntu x86-64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md) development builds use 0.9.1-dev.4.
 
 On Ubuntu and macOS, open Mining setup or Settings to keep MyMFC running when you minimize or close the window. The tray or menu bar shows session status and lets you reopen logs, manually start or stop mining, or stop and quit. Hiding locks the wallet view. Background mode is off by default and never starts mining.
 
@@ -129,11 +129,14 @@ $env:CARGO_BUILD_JOBS = '2'
 npm run tauri build
 ```
 
-## Checking for updates (dev builds after 0.7.0 dev.1)
+## Checking for updates
 
-Settings → Updates checks the public Fraille/MyMFC release list on GitHub. Select Stable or Preview. Startup checks, startup alerts and automatic downloads are opt-in. Each check considers up to 30 public releases. Only a versioned Windows installer from the project release can be staged. Tauri verifies the package signature and signed version before offering installation and checks both again before launching setup. Release notes are informational. Verified bytes stay in memory until exit.
+Open **Settings → Updates** and choose **Check now**. Stable includes final releases. Preview also includes development builds. Startup checks, startup notifications and automatic downloads are opt-in. MyMFC checks up to 30 public GitHub releases. Stop mining and finish wallet operations and pending transfers before installation. Keep an encrypted backup.
 
-Install the first updater-enabled setup manually. Portable copies need manual updates. For installed copies, stop mining, finish wallet operations and wait for pending transfers to resolve. Choose Install and restart, then confirm in Windows. Keep an encrypted wallet backup. Windows Authenticode signing is separate from this update mechanism.
+- **Ubuntu amd64 and Apple Silicon** require a first manual installation of 0.9.1-dev.4 or later. A newer release must include the matching package and its detached signature. Choose **Download and verify**, then confirm the native prompt. MyMFC opens the system installer or disk image and quits. Finish the upgrade and reopen MyMFC. See [Ubuntu](docs/LINUX.md#signed-updates) and [macOS](docs/MACOS.md#signed-updates).
+- **Windows x64** requires the first updater-enabled setup to be installed manually. Portable copies update manually. Installed copies use **Install and restart** and a Windows confirmation. Tauri checks the installer signature and signed version before offering installation and again before setup. Windows Authenticode signing is separate.
+
+Release metadata is advisory. Verified packages remain in memory until handoff, replacement or exit. See [update security](docs/SECURITY.md#desktop-updates) and [release signing](docs/TESTING.md#unix-update-packages).
 
 ## Run an existing Windows build
 

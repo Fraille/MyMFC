@@ -16,6 +16,19 @@ The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It 
 
 For manual Windows acceptance use an isolated empty test profile. Cancel both dialogs, save to a new path, try the same filename, check the backup against its original address and import on a separate empty profile. Confirm that mining payout is unchanged. Never delete a live account to test recovery.
 
+## Unix update packages
+
+Run `cargo test --locked updates::tests` in src-tauri. Offline fixtures cover release filtering, changed bytes, version and filename, bounded reads, file permissions, active sessions and pending transfers. Run `npm run test:ui` for Windows, Ubuntu and macOS mocked flows. On isolated native desktops verify cancellation with Return, loss of focus, failed handoff, profile retention, a successful upgrade and manual reopen. Use a disposable profile and leave mining off.
+
+Build the reviewed package on the target platform. Verify the embedded version, architecture, package contents and provenance there. Record its SHA-256 on the trusted build host before transfer. On the Windows signing account use PowerShell 7 and the existing protected key. Replace the hash variable with the independently recorded digest for each package. Never copy the private key to a build machine.
+
+```powershell
+./scripts/sign-update.ps1 -UnixPackage ./MyMFC_0.9.1-dev.4_amd64.deb -ExpectedSha256 $UbuntuHash
+./scripts/sign-update.ps1 -UnixPackage ./MyMFC_0.9.1-dev.4_aarch64.dmg -ExpectedSha256 $MacHash
+```
+
+Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.1-dev.4. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
+
 ## Windows update discovery (after 0.7.0 dev.1)
 
 Run `cargo test --locked updates::tests` for version ordering and asset validation. The optional `cargo test --locked updates::tests::github -- --ignored --exact` reads the public release list without authentication. Edge fixtures simulate a newer preview and check the startup preference and release link. The version in Cargo.toml, package.json and tauri.conf.json must match the tag without its leading v.

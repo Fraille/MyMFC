@@ -145,11 +145,13 @@ function fixtures(qr) {
           window.protectedView = args.enabled;
           return;
         case "check_updates":
-          return args.preview ? "v0.8.0-dev.3" : null;
+          window.updateRequest = args;
+          return args.preview ? (linux || macos ? "v0.9.1-dev.5" : "v0.8.0-dev.3") : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
         case "install_update":
+          if (linux || macos) throw "Installation cancelled.";
           throw "Unexpected installation";
         case "save_tray":
           settings.tray = args.enabled;
@@ -1389,6 +1391,26 @@ try {
   );
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
+  const checkUnixUpdates = async (button) => {
+    await page.getByText("Installed · 0.9.1-dev.4").waitFor();
+    assert.equal(await page.getByText("Install and restart").count(), 0);
+    await page.getByLabel("Update channel").selectOption("Preview");
+    await page.getByRole("button", { name: "Check now", exact: true }).click();
+    await page.getByText("Available · v0.9.1-dev.5").waitFor();
+    await page.evaluate(() => (window.badSignature = true));
+    await page.getByText("Download and verify").click();
+    await page.getByText(/signature verification failed/).waitFor();
+    assert.equal(await page.getByText(button).count(), 0);
+    await page.evaluate(() => (window.badSignature = false));
+    await page.getByText("Download and verify").click();
+    await page.getByText(button).click();
+    await page.getByText("Installation cancelled.").waitFor();
+    await page.getByLabel("Update channel").selectOption("Stable");
+    assert.equal(await page.getByText(button).count(), 0);
+    await page.getByRole("button", { name: "Check now", exact: true }).click();
+    await page.getByText("No newer release on this channel.").waitFor();
+    await page.getByLabel("Update channel").selectOption("Preview");
+  };
   const checkBackground = async (option) => {
     await page.evaluate(() => {
       window.phase = "Mining";
@@ -1455,6 +1477,7 @@ try {
     await check("Linux " + p);
   }
   await page.getByText("Linux preview", { exact: true }).waitFor();
+  await checkUnixUpdates("Open installer and quit");
   await toggles.last().waitFor();
   assert.equal(await toggles.count(), 7);
   assert.equal(await alerts.locator("input:checked").count(), 1);
@@ -1481,6 +1504,7 @@ try {
   await alerts.getByLabel("Block found").waitFor();
   assert(await alerts.getByLabel("Block found").isChecked());
   const publicCommands = [
+    "check_updates", "download_update", "install_update",
     "save_tray",
     "preferences",
     "save_notifications",
@@ -1657,6 +1681,7 @@ try {
     await check("macOS " + p);
   }
   await page.getByText("macOS preview", { exact: true }).waitFor();
+  await checkUnixUpdates("Open disk image and quit");
   const menuBar = page.getByLabel(/Keep running in the menu bar/);
   await menuBar.check();
   await page.waitForFunction(() => window.menuBar);
@@ -1702,6 +1727,7 @@ try {
       window.calls.filter(
         (cmd) =>
           ![
+            "check_updates", "download_update", "install_update",
             "save_tray",
             "save",
             "history",
@@ -1778,6 +1804,23 @@ try {
   await walletButton("Encrypt and save").click();
   await walletButton("Send").waitFor();
   assert.equal(await walletButton("Use for mining").count(), 0);
+  for (const target of ["linux", "macos"]) {
+    await page.goto(server.resolvedUrls.local[0] + "?" + target);
+    await go("Settings");
+    assert.equal(await page.evaluate(() => window.calls.includes("check_updates")), false);
+    await page.getByLabel("Check GitHub at startup").check();
+    await page.getByLabel("Automatically download updates").check();
+    await page.getByLabel("Notify on startup when an update is available").check();
+    await page.reload();
+    await page.waitForFunction(() => window.calls.includes("download_update"), null, {timeout: 5000});
+    assert.deepEqual(await page.evaluate(() => window.updateRequest), {preview: true, notify: true});
+    await go("Settings");
+    await page.getByText(/Signature verified/).waitFor();
+    assert.equal(await page.evaluate(() => window.calls.includes("install_update")), false);
+    await page.getByLabel("Notify on startup when an update is available").uncheck();
+    await page.getByLabel("Automatically download updates").uncheck();
+    await page.getByLabel("Check GitHub at startup").uncheck();
+  }
   assert.deepEqual(errors, []);
   console.log("All views, phases and scaled viewport checks passed.");
 } finally {

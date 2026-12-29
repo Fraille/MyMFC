@@ -194,7 +194,7 @@ function App() {
   const [setup, setSetup] = useState<Setup>();
   const linux = setup?.linux === true;
   const macos = setup?.macos === true;
-  const updates = useUpdates(!!setup && !linux && !macos);
+  const updates = useUpdates(!!setup);
   const [rail, setRail] = useState(false),
     [slim, setSlim] = useState(false),
     [privacy, setPrivacy] = useState(false);
@@ -552,8 +552,8 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
-          {linux && <p>0.9.1 · Hardware monitoring, tray controls and background settings.</p>}
-          {macos && <p>0.9.1 · Hybrid CPU + Metal, Smart Mining, hardware monitoring and menu bar controls.</p>}
+          {linux && <p>0.9.1 · Signed updates, hardware monitoring and tray controls.</p>}
+          {macos && <p>0.9.1 · Signed updates, Hybrid CPU + Metal, Smart Mining and menu bar controls.</p>}
           <p>
             0.8.0 · Linux preview with local mining, encrypted wallets and
             Mainnet data.
@@ -1089,7 +1089,7 @@ function App() {
               {macos ? (<>
                 <Panel title="macOS preview">
                   <div className="rows">
-                    <div className="pair">MyMFC<b>0.9.1-dev.3 · Apple Silicon</b></div>
+                    <div className="pair">MyMFC<b>0.9.1-dev.4 · Apple Silicon</b></div>
                     {background}
                     <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. CPU and Metal mining require the bundled ARM64 components.</p>
                     <small>Screen capture is not blocked. Privacy mode hides wallet details in this window.</small>
@@ -1100,16 +1100,10 @@ function App() {
                 <Panel title="Linux preview">
                   <div className="rows">
                     <div className="pair">
-                      MyMFC<b>0.9.1-dev.3 · x86_64</b>
+                      MyMFC<b>0.9.1-dev.4 · x86_64</b>
                     </div>
                     {background}
                     <p>CPU, NVIDIA CUDA and Hybrid require the optional mining package.</p>
-                    <button
-                      className="link"
-                      onClick={() => external("releases")}
-                    >
-                      View releases <ExternalLink size={14} />
-                    </button>
                   </div>
                 </Panel>
               )}
@@ -1154,13 +1148,12 @@ function App() {
                 </div>
               </Panel>
               <Notifications privacy={privacy} linux={linux} macos={macos} />
-              {!linux && !macos && (
-                <Updates
-                  active={!!active}
-                  state={updates}
-                  open={() => external("releases")}
-                />
-              )}
+              <Updates
+                platform={macos ? "macOS" : linux ? "Linux" : "Windows"}
+                active={!!active}
+                state={updates}
+                open={() => external("releases")}
+              />
               <Panel
                 title="Mining components"
                 action={

@@ -93,3 +93,9 @@ Linux development builds read a single accessible package-0 powercap counter. ma
 Both Unix builds share the status menu, explicit hide and restore, log navigation, manual start, normal and emergency stop, and controlled quit. The dedicated save_tray command updates only the background preference during a session. Linux retains registration monitoring and window recovery. AppKit reports main-window minimization on macOS. Windows retains its existing tray gestures and version.
 
 On Apple Silicon, 89 Rust tests passed and three were ignored. Eight frontend tests, mocked UI, strict TypeScript, lint, rustfmt, Clippy, dependency checks, ARM64 packaging, signature and component verification and the isolated wallet worker passed. Native desktop interactions and Windows and Linux builds remain unverified. No node, mining or hardware tests ran.
+
+## Signed Ubuntu and Apple Silicon updates · 0.9.1-dev.4
+
+Unix Settings now share Stable and Preview channels, optional startup checks, notifications, and opt-in download with Windows. Discovery requires a matching package and detached signature. The Unix verifier checks the project key, signed filename, version and package bytes before offering a native, default-cancel handoff. The OS completes the upgrade. Windows keeps its existing updater, NSIS and latest.json. See [signing steps](TESTING.md#unix-update-packages).
+
+On Apple Silicon 93 Rust tests passed, three were ignored, and eight frontend tests passed. Mocked desktop checks covered signature failure, cancellation, channel switching and startup download without installation. Lint, type checking, formatting, Clippy and target dependency checks passed. Test the Windows signing script on the signing account and exercise native package handoff using isolated profiles before distribution. The first updater-enabled Unix build needs manual installation.

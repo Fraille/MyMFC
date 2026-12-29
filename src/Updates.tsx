@@ -108,7 +108,9 @@ export function Updates({
   state: s,
   open,
   active,
+  platform,
 }: {
+  platform: "Windows" | "macOS" | "Linux";
   state: ReturnType<typeof useUpdates>;
   open: () => void;
   active: boolean;
@@ -123,7 +125,7 @@ export function Updates({
       }
     >
       <fieldset className="rows" disabled={!!s.busy}>
-        <small>Installed · 0.8.0-dev.3</small>
+        <small>Installed · {platform === "Windows" ? "0.8.0-dev.3" : "0.9.1-dev.4"}</small>
         <label className="pair">
           Update channel
           <select
@@ -153,7 +155,11 @@ export function Updates({
         ))}
         <small>
           Preview includes pre-releases. Installation requires confirmation.
-          Portable copies update manually.
+          {platform === "Windows"
+            ? "Portable copies update manually."
+            : platform === "macOS"
+              ? "Only signed Apple Silicon updates are listed. After confirmation MyMFC quits. Drag MyMFC from the disk image to Applications, then reopen it."
+              : "Only signed Ubuntu amd64 updates are listed. After confirmation MyMFC quits. Finish installation in the system package manager, then reopen MyMFC."}
         </small>
         <div className="pair">
           <small role="status">
@@ -187,7 +193,11 @@ export function Updates({
               )}
               {active && <small>Stop mining before installation.</small>}
               <button className="primary" disabled={active} onClick={s.install}>
-                Install and restart
+                {platform === "Windows"
+                  ? "Install and restart"
+                  : platform === "macOS"
+                    ? "Open disk image and quit"
+                    : "Open installer and quit"}
               </button>
             </>
           ))}

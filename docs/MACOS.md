@@ -1,6 +1,10 @@
-# Apple Silicon preview · 0.9.1-dev.3
+# Apple Silicon preview · 0.9.1-dev.4
 
-The macOS overlay targets arm64 and leaves the shared Windows and Ubuntu version unchanged. This is a local, ad hoc signed development app. It has no Developer ID signature, notarization or automatic updates.
+The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
+
+## Signed updates
+
+Install the first updater-enabled app manually. In **Settings → Updates** choose Preview for development builds, then **Check now**. Only newer Apple Silicon disk images with a matching signature asset are listed. Choose **Download and verify**, finish all wallet and mining activity, then **Open disk image and quit**. Cancel is the default. After confirmation, drag MyMFC to Applications, replace the old copy, eject the image and reopen MyMFC. If Gatekeeper blocks installation, leave security protections enabled and wait for a notarized build.
 
 ## Build on an Apple Silicon Mac
 

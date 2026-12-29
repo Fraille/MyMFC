@@ -1,7 +1,7 @@
 //! GitHub discovery is advisory. Tauri authenticates installer bytes and version.
+use crate::release::{Release, key};
 use crate::{App, network};
 use anyhow::{Result, ensure};
-use serde::Deserialize;
 use serde_json::Value;
 use std::{
     io::Read,
@@ -13,40 +13,6 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 const RELEASES: &str = "https://api.github.com/repos/Fraille/MyMFC/releases?per_page=30";
 const CURRENT: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    assets: Vec<Asset>,
-}
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    state: String,
-    size: u64,
-}
-
-// Only accept this project's vX.Y.Z and vX.Y.Z-dev.N formats.
-// A stable build sorts after all previews of the same version.
-fn key(tag: &str) -> Option<([u32; 3], u64)> {
-    fn number(s: &str) -> Option<u32> {
-        let n = s.parse::<u32>().ok()?;
-        (s == n.to_string()).then_some(n)
-    }
-    let tag = tag.strip_prefix('v')?;
-    let (base, rank) = match tag.split_once("-dev.") {
-        Some((base, n)) => (base, u64::from(number(n)?)),
-        None => (tag, u64::MAX),
-    };
-    let mut parts = base.split('.');
-    let version = [
-        number(parts.next()?)?,
-        number(parts.next()?)?,
-        number(parts.next()?)?,
-    ];
-    parts.next().is_none().then_some((version, rank))
-}
 fn newest(data: Value, preview: bool) -> Result<Option<String>> {
     let releases: Vec<Release> = serde_json::from_value(data)?;
     let current = key(CURRENT).ok_or_else(|| anyhow::anyhow!("Invalid build version"))?;

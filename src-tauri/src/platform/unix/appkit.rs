@@ -50,17 +50,25 @@ fn approved(response: isize) -> bool {
 }
 
 pub fn confirm_payment(owner: DialogOwner, text: &str) -> bool {
+    confirm(owner, text, "MyMFC · Confirm Mainnet payment", "Send MFC")
+}
+
+pub fn confirm_update(owner: DialogOwner, text: &str) -> bool {
+    confirm(owner, text, "MyMFC · Open verified update", "Open update")
+}
+
+fn confirm(owner: DialogOwner, text: &str, title: &'static str, action: &'static str) -> bool {
     let text = text.to_owned();
     prompt(owner, move |mtm| {
         let alert = NSAlert::new(mtm);
-        alert.setMessageText(&NSString::from_str("MyMFC · Confirm Mainnet payment"));
+        alert.setMessageText(&NSString::from_str(title));
         alert.setInformativeText(&NSString::from_str(&text));
-        // The first button is the default. Return must never authorize a payment.
+        // The first button is the default. Return must always cancel.
         alert
             .addButtonWithTitle(&NSString::from_str("Cancel"))
             .setKeyEquivalent(&NSString::from_str("\r"));
         alert
-            .addButtonWithTitle(&NSString::from_str("Send MFC"))
+            .addButtonWithTitle(&NSString::from_str(action))
             .setKeyEquivalent(&NSString::from_str(""));
         approved(alert.runModal())
     })

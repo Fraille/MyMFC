@@ -2150,6 +2150,7 @@ version = "0.8.0-dev.3"
 dependencies = [
  "anyhow",
  "argon2",
+ "base64 0.23.1",
  "bech32",
  "bip39",
  "blake2",
@@ -2159,6 +2160,7 @@ dependencies = [
  "gtk",
  "hex",
  "libc",
+ "minisign-verify",
  "objc2-app-kit",
  "objc2-foundation",
  "open",
@@ -2175,6 +2177,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-updater",
+ "tempfile",
  "tungstenite",
  "windows",
  "windows-sys 0.61.2",

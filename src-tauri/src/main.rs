@@ -6,6 +6,7 @@ mod network;
 mod notifications;
 mod platform;
 mod recovery;
+mod release;
 mod schedule;
 mod smart;
 mod storage;

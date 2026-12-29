@@ -59,6 +59,26 @@ pub fn confirm_payment(owner: DialogOwner, text: &str) -> bool {
     })
     .unwrap_or(false)
 }
+pub fn confirm_update(owner: DialogOwner, text: &str) -> bool {
+    let text = text.to_owned();
+    prompt(owner, move |parent| {
+        let d = gtk::MessageDialog::new(
+            Some(parent),
+            DialogFlags::MODAL | DialogFlags::DESTROY_WITH_PARENT,
+            gtk::MessageType::Question,
+            gtk::ButtonsType::None,
+            &text,
+        );
+        d.set_title("MyMFC · Open verified update");
+        d.add_button("Cancel", ResponseType::Cancel);
+        d.add_button("Open update", ResponseType::Accept);
+        d.set_default_response(ResponseType::Cancel);
+        let approved = d.run() == ResponseType::Accept;
+        d.close();
+        approved
+    })
+    .unwrap_or(false)
+}
 pub fn choose_backup_path(owner: DialogOwner, save: bool) -> Result<Option<PathBuf>, String> {
     let selected = prompt(owner, move |parent| {
         let (title, action, button) = if save {
