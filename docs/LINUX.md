@@ -2,6 +2,12 @@
 
 Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
 
+## Download a test installer
+
+On Ubuntu Desktop 26.04 amd64, sign in to GitHub and open a successful [Ubuntu desktop installer run](https://github.com/Fraille/MyMFC/actions/workflows/ubuntu-deb.yml). Download the standalone .deb under Artifacts. Open it with App Center and choose Install, then launch MyMFC from Applications. Use a clean test profile without the optional mining package. This unsigned preview does not include the node or CUDA helper.
+
+Maintainers can request a build by including `[ubuntu-deb]` in the head commit message of a push to dev. The workflow checks the package payload, simulates installation and keeps the installer for 30 days. It does not create a release.
+
 ## Scope
 
 - Create a local wallet or import a recovery phrase. Choose a local password. To transfer accounts between profiles, use Manage to export a password-encrypted .mymfc file, then Restore from backup with a new local password. New files are owner-only and existing files cannot be overwritten. Public watch addresses are still supported. Check the entire address before sharing the receive QR. Watch access does not establish ownership.

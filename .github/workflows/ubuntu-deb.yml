@@ -1,0 +1,67 @@
+name: Ubuntu desktop installer
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    if: contains(github.event.head_commit.message, '[ubuntu-deb]')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.101.0'
+      CARGO_BUILD_JOBS: '4'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libssl-dev libdbus-1-dev libxdo-dev file patchelf
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Check frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+      - name: Build application only
+        run: npm run tauri build -- --ci --bundles deb -- --locked
+      - name: Check installer and simulate installation
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          packages=(./src-tauri/target/release/bundle/deb/*_amd64.deb)
+          test "${#packages[@]}" -eq 1
+          deb=${packages[0]}
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb" | tee "$RUNNER_TEMP/payload"
+          grep -q ' ./usr/bin/mymfc$' "$RUNNER_TEMP/payload"
+          grep -q ' ./usr/share/applications/.*\.desktop$' "$RUNNER_TEMP/payload"
+          if grep -Eq '/(mfc-node|MFCCudaMiner|chain-spec\.raw\.json)$' "$RUNNER_TEMP/payload"; then
+            echo 'Unexpected mining components'
+            exit 1
+          fi
+          apt-get -s install "$deb"
+          echo "path=$deb" >> "$GITHUB_OUTPUT"
+          echo "Unsigned Ubuntu amd64 preview from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$deb" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload standalone installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
