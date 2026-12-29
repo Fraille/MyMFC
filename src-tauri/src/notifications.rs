@@ -164,7 +164,20 @@ pub fn preferences(rig: App) -> Preferences {
     rig.alerts.prefs()
 }
 #[tauri::command]
-pub fn save_notifications(rig: App, settings: Preferences) -> Result<(), String> {
+pub async fn save_notifications(rig: App<'_>, settings: Preferences) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let before = rig.alerts.prefs();
+        if (settings.incoming && !before.incoming)
+            || (settings.finalized && !before.finalized)
+            || (settings.failed && !before.failed)
+        {
+            tauri::async_runtime::spawn_blocking(desktop::authorize)
+                .await
+                .map_err(|_| desktop::HELP)?
+                .map_err(|_| desktop::HELP)?;
+        }
+    }
     let mut current = rig.alerts.settings.lock().unwrap();
     settings
         .save(&rig.store.lock().unwrap())
@@ -179,6 +192,8 @@ pub fn notification_privacy(rig: App, enabled: bool) {
 #[tauri::command]
 pub async fn test_notification() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(target_os = "macos")]
+        desktop::authorize()?;
         desktop::show("MyMFC", "Test notification. No wallet data included.")
     })
     .await

@@ -11,3 +11,4 @@ wallet-v1.sqlite*
 .env*
 
 docs/licenses/dependencies-linux.txt
+docs/licenses/dependencies-darwin.txt

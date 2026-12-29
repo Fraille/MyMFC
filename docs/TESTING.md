@@ -24,6 +24,10 @@ After a trusted Tauri NSIS build, run `./scripts/test-installer.ps1 -Target src-
 
 Before distribution, check the interactive wizard at 100% and 150% on a clean Windows 11 VM as a standard user. Test WebView2 installation, network interruption, optional component verification, setup cancellation and the start menu. Use disposable accounts for profile checks. Check that launch is optional, no mining starts and uninstall preserves the profile.
 
+## macOS desktop integration
+
+Follow the [native menu and alerts checklist](MACOS.md#menu-bar-and-notification-center) with the bundled app. Unit tests use an in-memory profile and a bare test executable to check fail-closed delivery, menu availability and persisted close behavior without prompting. UI fixtures simulate permission failure, acceptance, privacy and an unavailable menu.
+
 ## Linux desktop integration
 
 The offline tests cover host and item matching, stale registration, restoration of hidden windows, nonzero notification IDs and the IPC allowlist. Linux-only tests construct D-Bus values without requesting a real notification. Browser fixtures simulate registration, loss, saved preferences, privacy, a failed notification test and recovery. For real panel and notification behavior use the [native desktop checklist](LINUX.md#native-desktop-checklist).

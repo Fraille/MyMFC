@@ -109,11 +109,6 @@ pub fn choose_backup_path(owner: DialogOwner, save: bool) -> Result<Option<PathB
     }
     Ok(selected)
 }
-pub fn restrict_backup_read(o: &mut std::fs::OpenOptions) {
-    use std::os::unix::fs::OpenOptionsExt;
-    o.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

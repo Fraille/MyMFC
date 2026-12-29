@@ -171,7 +171,7 @@ pub async fn choose_backup(window: tauri::WebviewWindow) -> Result<Option<String
         };
         let mut options = File::options();
         options.read(true);
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         crate::platform::restrict_backup_read(&mut options);
         let data = options
             .open(path)

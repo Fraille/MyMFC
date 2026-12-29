@@ -108,7 +108,7 @@ const pages = {
   Settings,
 };
 type Page = keyof typeof pages;
-type Setup = { settings: Config; root: string; linux?: boolean };
+type Setup = { settings: Config; root: string; linux?: boolean; macos?: boolean };
 
 function DeviceMode({
   config,
@@ -188,7 +188,8 @@ const labels: Record<Page, string> = {
 function App() {
   const [setup, setSetup] = useState<Setup>();
   const linux = setup?.linux === true;
-  const updates = useUpdates(!!setup && !linux);
+  const macos = setup?.macos === true;
+  const updates = useUpdates(!!setup && !linux && !macos);
   const [rail, setRail] = useState(false),
     [slim, setSlim] = useState(false),
     [privacy, setPrivacy] = useState(false);
@@ -230,7 +231,8 @@ function App() {
     const t = setTimeout(() => setFound(false), 3000);
     return () => clearTimeout(t);
   }, [found]);
-  const trayAvailable = !linux || (!!snap?.trayAvailable && !data?.error);
+  const [savingTray, setSavingTray] = useState(false);
+  const trayAvailable = (!linux && !macos) || (!!snap?.trayAvailable && !data?.error);
   const progress = useSync(l, data?.time, data?.error);
   const active = l && l.phase !== "Idle" && l.phase !== "Error";
   const stats = usePoll<History>(
@@ -238,6 +240,7 @@ function App() {
     active ? 6 : 60,
     "",
     String(active),
+    !!setup && !macos,
   );
   const refresh = c?.refresh ?? 30;
   const net = usePoll<Status>("public_data", refresh, "status");
@@ -294,8 +297,8 @@ function App() {
   useEffect(() => {
     invoke<Setup>("configuration")
       .then((x) => {
-        if (x.linux) setPage("Wallet");
-        verify();
+        if (x.linux || x.macos) setPage("Wallet");
+        if (!x.macos) verify();
         setSetup(x);
         setDraft(x.settings);
       })
@@ -356,7 +359,10 @@ function App() {
   }
   async function save(config: Config) {
     try {
-      await invoke("save", { config });
+      if (macos) {
+        setSavingTray(true);
+        await invoke("save_tray", { enabled: config.tray });
+      } else await invoke("save", { config });
       setSetup({ ...setup!, settings: config });
       setDraft((previous) =>
         previous && walletPage && c?.address !== config.address
@@ -383,6 +389,8 @@ function App() {
       setMessage("Settings saved");
     } catch (e) {
       setError(String(e));
+    } finally {
+      if (macos) setSavingTray(false);
     }
   }
   async function stop(urgent = false, again = false) {
@@ -445,6 +453,7 @@ function App() {
     <div
       className={
         "shell concept" +
+        (macos && !walletPage ? " publicWide" : "") +
         (rail ? " rail" : "") +
         (slim ? " slim" : "") +
         (found ? " found" : "")
@@ -461,13 +470,14 @@ function App() {
         </div>
         <nav aria-label="Main navigation">
           {(Object.keys(pages) as Page[]).map((p) => {
+            if (macos && !["Wallet", "Contacts", "Manage", "Network", "Miners", "Blocks", "Settings"].includes(p)) return null;
             const Icon = pages[p];
             return (
               <Fragment key={p}>
                 {p === "Overview" && <small>Mining</small>}
                 {p === "Wallet" && <small>Wallet</small>}
                 {p === "Network" && <small>Network</small>}
-                {p === "Node" && <small>System</small>}
+                {(p === "Node" || (macos && p === "Settings")) && <small>System</small>}
                 <button
                   aria-label={labels[p]}
                   title={labels[p]}
@@ -502,7 +512,7 @@ function App() {
           }
           onClick={() => changes.current?.showModal()}
         >
-          <span>v0.8.0</span> {updates.result ? "NEW" : "DEV"}
+          <span>{macos ? "v0.9.0" : "v0.8.0"}</span> {updates.result ? "NEW" : "DEV"}
         </button>
         <dialog ref={changes}>
           <header>
@@ -514,6 +524,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
+          {macos && <p>0.9.0 · Apple Silicon preview with menu bar controls, wallet notifications, encrypted backups and Mainnet transfers.</p>}
           <p>
             0.8.0 · Linux preview with local mining, encrypted wallets and
             Mainnet data.
@@ -957,6 +968,7 @@ function App() {
             <Wallet
               key={snap.walletEpoch}
               linux={linux}
+              macos={macos}
               contactsPage={page === "Contacts"}
               manage={page === "Manage"}
               navigate={(manage) => go(manage ? "Manage" : "Wallet")}
@@ -1045,6 +1057,26 @@ function App() {
           )}
           {page === "Settings" && (
             <>
+              {macos ? (<>
+                <Panel title="macOS preview">
+                  <div className="rows">
+                    <div className="pair">MyMFC<b>0.9.0-dev.3 · Apple Silicon</b></div>
+                    <label className="pair">
+                      Keep running in the menu bar on close
+                      <input type="checkbox" checked={c.tray} disabled={savingTray || (!trayAvailable && !c.tray)}
+                        onChange={(e) => save({ ...c, tray: e.target.checked })} />
+                    </label>
+                    <small>{!trayAvailable
+                      ? "Menu bar unavailable. Closing MyMFC exits the app."
+                      : c.tray
+                        ? "Use Show MyMFC in the menu bar or click the Dock icon to reopen. Choose Quit MyMFC to exit."
+                        : "Closing MyMFC exits the app. Use Hide MyMFC in the menu bar to keep receiving alerts."}</small>
+                    <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. Mining is unavailable.</p>
+                    <small>Screen capture is not blocked. Privacy mode hides wallet details in this window.</small>
+                  </div>
+                </Panel>
+                <Notifications privacy={privacy} linux={false} macos />
+              </>) : (<>
               {linux && (
                 <Panel title="Linux preview">
                   <div className="rows">
@@ -1144,13 +1176,14 @@ function App() {
                   )}
                 </div>
               </Panel>
+              </>)}
               <Panel title="Local storage">
                 <div className="rows">
                   <code>
                     {setup.root}
-                    {linux ? "/" : "\\"}history.sqlite
+                    {linux || macos ? "/" : "\\"}history.sqlite
                   </code>
-                  {linux ? (
+                  {macos ? <small>Local keys are encrypted. Addresses and contacts are stored in plaintext. The selected address is queried at mf.life.</small> : linux ? (
                     <small>
                       Local keys and contacts are in wallet-v1.sqlite. Keep an
                       encrypted backup separately.
@@ -1191,7 +1224,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · 0.8.0{" "}
+                    MyMFC for MFCoin 2.0 · {macos ? "0.9.0" : "0.8.0"}{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>
@@ -1206,7 +1239,7 @@ function App() {
         </div>
       </main>
 
-      <aside className="control">
+      {(!macos || walletPage) && <aside className="control">
         <header>
           <h2>{details ? "Wallet details" : "Mining control"}</h2>
           <button
@@ -1219,6 +1252,7 @@ function App() {
         </header>
         {details && <div ref={setWalletPanel} className="walletAside" />}
 
+        {macos ? <small>Mainnet · Experimental</small> : (<>
         {walletPage && (
           <button
             className="link walletToggle"
@@ -1469,7 +1503,8 @@ function App() {
             </section>
           </>
         )}
-      </aside>
+        </>)}
+      </aside>}
     </div>
   );
 }

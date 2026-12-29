@@ -4,21 +4,21 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 export default defineConfig(({ isPreview }) => {
-  const linux = process.platform === "linux";
-  if (linux && !isPreview && !process.env.VITEST) {
+  const nativeNotices = ["linux", "darwin"].includes(process.platform);
+  if (nativeNotices && !isPreview && !process.env.VITEST) {
     execFileSync(process.execPath, ["scripts/notices.mjs"], {
       stdio: "inherit",
     });
   }
   return {
     resolve: {
-      alias: linux
+      alias: nativeNotices
         ? [
             {
               find: /^\.\.\/docs\/licenses\/dependencies\.txt(?=\?url$)/,
               replacement: fileURLToPath(
                 new URL(
-                  "./docs/licenses/dependencies-linux.txt",
+                  `./docs/licenses/dependencies-${process.platform}.txt`,
                   import.meta.url,
                 ),
               ),

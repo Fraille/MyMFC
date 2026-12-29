@@ -32,7 +32,9 @@ use std::{
     time::{Duration, Instant},
 };
 use storage::Store;
-use tauri::{Manager, State, menu::MenuBuilder, tray::TrayIconBuilder};
+use tauri::{Manager, State};
+#[cfg(not(target_os = "macos"))]
+use tauri::{menu::MenuBuilder, tray::TrayIconBuilder};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -167,6 +169,8 @@ impl Config {
 struct Rig {
     #[cfg(target_os = "linux")]
     tray: Mutex<platform::tray::Status>,
+    #[cfg(target_os = "macos")]
+    menu_ready: AtomicBool,
     alerts: notifications::Alerts,
     exiting: AtomicBool,
     console_request: AtomicU32,
@@ -190,6 +194,8 @@ impl Rig {
         Ok(Self {
             #[cfg(target_os = "linux")]
             tray: Mutex::default(),
+            #[cfg(target_os = "macos")]
+            menu_ready: AtomicBool::new(false),
             alerts: notifications::Alerts::new(&store),
             exiting: AtomicBool::new(false),
             console_request: AtomicU32::new(0),
@@ -214,7 +220,11 @@ impl Rig {
         {
             self.tray.lock().unwrap().available(Instant::now())
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.menu_ready.load(Ordering::Acquire)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             true
         }
@@ -306,7 +316,7 @@ fn snapshot(rig: App) -> Value {
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
-    json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root, "linux":cfg!(target_os="linux")})
+    json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root, "linux":cfg!(target_os="linux"), "macos":cfg!(target_os="macos")})
 }
 #[tauri::command]
 async fn integrity(rig: App<'_>) -> Result<(), String> {
@@ -502,6 +512,7 @@ fn show(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
+#[cfg(any(not(target_os = "macos"), test))]
 fn tray_state(l: &Live, cards: &[Gpu]) -> (String, bool, bool) {
     let mut text = format!("MyMFC · {:?}", l.phase);
     if l.phase == Phase::Synchronizing {
@@ -553,6 +564,7 @@ fn tray_state(l: &Live, cards: &[Gpu]) -> (String, bool, bool) {
     }
     (text, !l.active(), l.active() && l.phase != Phase::Stopping)
 }
+#[cfg(not(target_os = "macos"))]
 fn install_tray(app: &tauri::AppHandle) -> Result<()> {
     let start_item = tauri::menu::MenuItem::with_id(
         app,
@@ -686,7 +698,15 @@ fn main() {
             let store = Store::open(&root.join("history.sqlite"))?;
             let rig = Arc::new(Rig::new(root, lock, store)?);
             app.manage(rig.clone());
+            #[cfg(target_os = "macos")]
+            {
+                let ready = platform::desktop::install(app.handle()).is_ok();
+                rig.menu_ready.store(ready, Ordering::Release);
+            }
             notifications::start(rig.clone());
+            if cfg!(target_os = "macos") {
+                return Ok(());
+            }
             thread::spawn(move || {
                 loop {
                     if !cfg!(target_os = "linux")
@@ -700,7 +720,7 @@ fn main() {
             });
             #[cfg(target_os = "linux")]
             platform::tray::start(app.handle());
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
             install_tray(app.handle())?;
             Ok(())
         })
@@ -710,6 +730,7 @@ fn main() {
             {
                 let rig = w.state::<Arc<Rig>>();
                 rig.wallet_epoch.fetch_add(1, Ordering::Relaxed);
+                #[cfg(not(target_os = "macos"))]
                 if rig.use_tray() {
                     let _ = w.hide();
                 }
@@ -731,12 +752,19 @@ fn main() {
             }
         })
         .invoke_handler(|invoke| {
+            #[cfg(target_os = "macos")]
+            if !platform::macos_command(invoke.message.command()) {
+                invoke.resolver.reject("Unavailable in the macOS preview.");
+                return true;
+            }
             #[cfg(target_os = "linux")]
             if !platform::linux_command(invoke.message.command()) {
                 invoke.resolver.reject("Unavailable in the Linux preview.");
                 return true;
             }
             let handle: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+                #[cfg(target_os = "macos")]
+                platform::desktop::save_tray,
                 notifications::preferences,
                 notifications::save_notifications,
                 notifications::notification_privacy,
@@ -779,8 +807,14 @@ fn main() {
             ];
             handle(invoke)
         })
-        .run(tauri::generate_context!())
-        .expect("Unable to open MyMFC");
+        .build(tauri::generate_context!())
+        .expect("Unable to open MyMFC")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                show(_app);
+            }
+        });
 }
 #[cfg(test)]
 mod tests {

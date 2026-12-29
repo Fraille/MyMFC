@@ -127,9 +127,10 @@ function fixtures(qr) {
       })),
     },
   };
+  const macos = location.search === "?macos";
   const linux = location.search === "?linux";
-  window.phase = linux ? "Idle" : "Mining";
-  if (linux) settings.address = "";
+  window.phase = linux || macos ? "Idle" : "Mining";
+  if (linux || macos) settings.address = "";
   window.calls = [];
   window.__TAURI_INTERNALS__ = {
     async invoke(cmd, args) {
@@ -146,6 +147,10 @@ function fixtures(qr) {
           return [5242880, "Fixture notes"];
         case "install_update":
           throw "Unexpected installation";
+        case "save_tray":
+          settings.tray = args.enabled;
+          window.menuBar = args.enabled;
+          return;
         case "preferences":
           return (
             window.notificationPrefs ?? {
@@ -174,7 +179,9 @@ function fixtures(qr) {
           const mining = phase === "Mining";
           const active = !["Idle", "Error", "Recovering"].includes(phase);
           return {
-            trayAvailable: !linux || !!window.trayReady,
+            trayAvailable: macos
+              ? !window.trayMissing
+              : !linux || !!window.trayReady,
             walletEpoch: window.walletEpoch || 0,
             capacity: 8,
             workload: settings.load,
@@ -348,7 +355,8 @@ function fixtures(qr) {
         case "export_backup":
           if (
             args.account !== address ||
-            args.password !== "new fixture password" ||
+            args.password !==
+              (macos ? "fixture password" : "new fixture password") ||
             args.backupPassword !== "portable fixture password"
           )
             throw "Invalid export.";
@@ -451,7 +459,8 @@ function fixtures(qr) {
           return;
         case "configuration":
           return {
-            root: linux ? "/test/profile" : "C:/Test/MyMFC",
+            macos,
+            root: linux || macos ? "/test/profile" : "C:/Test/MyMFC",
             settings,
             linux,
           };
@@ -1413,6 +1422,147 @@ try {
     ),
     [],
   );
+  await page.goto(server.resolvedUrls.local[0] + "?macos");
+  await page.getByText("No wallets yet").waitFor({ timeout: 5000 });
+  assert.equal(await page.getByText("Create wallet").count(), 1);
+  assert.equal(await page.getByText("Mining control").count(), 0);
+  await page.getByRole("button", { name: "Watch address" }).click();
+  await page
+    .getByLabel("Public wallet address")
+    .fill("mfcx1qr0q6mcy33zau35pvz8qnt87z02mzmrp04ehd7n0d4m67rg8c4axwm22jed");
+  await page.getByRole("button", { name: "Add address" }).click();
+  await page.getByText("Selected wallet").waitFor();
+  assert.equal(await page.getByText("Use for mining").count(), 0);
+  await go("My wallet");
+  await page.getByRole("button", { name: "Receive", exact: true }).click();
+  await page.getByRole("img", { name: "Mainnet receive QR" }).waitFor();
+  await page.getByTitle("Privacy mode").click();
+  assert.equal(await page.locator(".receiveQR").count(), 0);
+  await page.getByTitle("Privacy mode").click();
+  for (const p of [
+    "Contacts",
+    "Manage",
+    "Overview",
+    "Miners",
+    "Blocks",
+    "Settings",
+  ]) {
+    await go(p);
+    await check("macOS " + p);
+  }
+  await page.getByText("macOS preview", { exact: true }).waitFor();
+  const menuBar = page.getByLabel(/Keep running in the menu bar/);
+  await menuBar.check();
+  await page.waitForFunction(() => window.menuBar);
+  await page.getByText(/Choose Quit MyMFC/).waitFor();
+  await toggles.last().waitFor();
+  assert.equal(await toggles.count(), 4);
+  assert(await toggles.last().isChecked());
+  assert.equal(await alerts.getByText(/Windows|Mining|Block found/).count(), 0);
+  await alerts.getByLabel("MFC received").check();
+  await page.waitForFunction(() => window.notificationPrefs?.incoming);
+  await page.getByTitle("Privacy mode").click();
+  await alerts.getByText(/New alerts always hide amounts/).waitFor();
+  assert.equal(await page.evaluate(() => window.notificationPrivacy), true);
+  await page.getByTitle("Privacy mode").click();
+  await page.evaluate(() => {
+    window.noAlerts = true;
+  });
+  await alerts.getByText("Send test").click();
+  await alerts.getByText("Notification service unavailable.").waitFor();
+  await page.evaluate(() => {
+    window.noAlerts = false;
+  });
+  await alerts.getByText("Send test").click();
+  await alerts.getByText(/Test accepted by macOS/).waitFor();
+  await go("My wallet");
+  await go("Settings");
+  await alerts.getByLabel("MFC received").waitFor();
+  assert(await alerts.getByLabel("MFC received").isChecked());
+  assert(await menuBar.isChecked());
+  await menuBar.uncheck();
+  await page.evaluate(() => {
+    window.trayMissing = true;
+  });
+  await page.getByText(/Menu bar unavailable/).waitFor({ timeout: 6000 });
+  assert(await menuBar.isDisabled());
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.calls.filter(
+        (cmd) =>
+          ![
+            "save_tray",
+            "preferences",
+            "save_notifications",
+            "test_notification",
+            "notification_privacy",
+            "local_accounts",
+            "configuration",
+            "snapshot",
+            "watch_accounts",
+            "wallet_activity",
+            "wallet_contacts",
+            "public_data",
+            "receive_qr",
+          ].includes(cmd),
+      ),
+    ),
+    [],
+  );
+  await page.goto(server.resolvedUrls.local[0] + "?macos");
+  await walletButton("Import from phrase").click();
+  await page.getByLabel("English recovery phrase").fill(recovery);
+  await walletButton("Preview address").click();
+  await page.getByLabel("New local password").fill("fixture password");
+  await page.getByLabel("Repeat password").fill("fixture password");
+  await walletButton("Encrypt and save").click();
+  await walletButton("Send").click();
+  await page.getByLabel("Recipient address").fill(other);
+  await page.getByLabel("Amount in MFC").fill("1.2");
+  await walletButton("Review transfer").click();
+  await page.getByText("1.2015 MFC", { exact: true }).waitFor();
+  await walletButton("Cancel").click();
+  await page.waitForFunction(() => window.cancelledToken === "fixture");
+  assert.equal(
+    await page.evaluate(() => window.calls.includes("confirm_transfer")),
+    false,
+  );
+  await go("Manage");
+  await walletButton("Back up wallet").click();
+  await page
+    .getByLabel("Local password", { exact: true })
+    .fill("fixture password");
+  await page
+    .getByLabel("New backup password")
+    .fill("portable fixture password");
+  await page.getByLabel("Repeat password").fill("portable fixture password");
+  await walletButton("Save backup").click();
+  await page.getByText(/Backup saved and verified/).waitFor();
+  await walletButton("Done").click();
+  await page.evaluate((a) => {
+    window.restoreAddress = a;
+  }, other);
+  await walletButton("Restore from backup").click();
+  await walletButton("Choose file").click();
+  await page.getByLabel("Backup password").fill("portable fixture password");
+  await walletButton("Verify backup").click();
+  await page.getByLabel("New local password").fill("restored fixture password");
+  await page.getByLabel("Repeat password").fill("restored fixture password");
+  await walletButton("Restore account").click();
+  await walletButton("Send").waitFor();
+  assert.equal(await page.getByLabel("Wallet address").inputValue(), other);
+  await page.goto(server.resolvedUrls.local[0] + "?macos");
+  await walletButton("Create wallet").click();
+  await walletButton("Generate 12 words").click();
+  await page.locator(".localAccount li").last().waitFor();
+  assert.equal(await page.locator(".localAccount li").count(), 12);
+  await walletButton("I wrote them down").click();
+  await page.getByLabel("Re-enter all 12 words").fill(recovery);
+  await page.getByLabel("New local password").fill("fixture password");
+  await page.getByLabel("Repeat password").fill("fixture password");
+  await walletButton("Encrypt and save").click();
+  await walletButton("Send").waitFor();
+  assert.equal(await walletButton("Use for mining").count(), 0);
   assert.deepEqual(errors, []);
   console.log("All views, phases and scaled viewport checks passed.");
 } finally {

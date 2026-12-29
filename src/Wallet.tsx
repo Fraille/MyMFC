@@ -27,6 +27,7 @@ type Activity = {
 };
 type Props = {
   linux: boolean;
+  macos: boolean;
   contactsPage: boolean;
   manage: boolean;
   side: HTMLDivElement | null;
@@ -79,6 +80,7 @@ function Receive({ address }: { address: string }) {
 }
 
 function Details({
+  macos,
   local,
   address,
   active,
@@ -196,13 +198,15 @@ function Details({
                 </small>
               )}
             </section>
-            <section>
-              <small>
-                {current
-                  ? "Current mining payout address"
-                  : "Not used for mining"}
-              </small>
-            </section>
+            {!macos && (
+              <section>
+                <small>
+                  {current
+                    ? "Current mining payout address"
+                    : "Not used for mining"}
+                </small>
+              </section>
+            )}
           </>,
           side,
         )}
@@ -255,14 +259,16 @@ function Details({
             )}
 
             <div className="walletSetting">
-              <div>
-                Mining payout{" "}
-                <small>
-                  {current ? "Current payout address" : "Not used for mining"}
-                </small>
-              </div>
+              {!macos && (
+                <div>
+                  Mining payout{" "}
+                  <small>
+                    {current ? "Current payout address" : "Not used for mining"}
+                  </small>
+                </div>
+              )}
               <div className="walletActions">
-                {!current && (
+                {!macos && !current && (
                   <>
                     <button
                       disabled={active || busy}
@@ -283,7 +289,7 @@ function Details({
                 )}
               </div>
               {message && <small role="status">{message}</small>}
-              {active && !current && (
+              {!macos && active && !current && (
                 <small>Stop mining before changing the payout address.</small>
               )}
             </div>
@@ -505,7 +511,7 @@ export function Wallet(props: Props) {
   const [selected, setSelected] = useState("");
   useEffect(() => {
     let live = true;
-    if (props.linux) return;
+    if (props.linux || props.macos) return;
     invoke("protect_wallet_screen", { enabled: true })
       .then(() => {
         if (live) setProtection("ready");
@@ -517,7 +523,7 @@ export function Wallet(props: Props) {
       live = false;
       void invoke("protect_wallet_screen", { enabled: false }).catch(() => {});
     };
-  }, [retry, props.linux]);
+  }, [retry, props.linux, props.macos]);
   useEffect(() => {
     if (props.privacy) return;
     let last = Date.now();
@@ -566,9 +572,9 @@ export function Wallet(props: Props) {
     return (
       <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
     );
-  if (!props.linux && protection === "pending")
+  if (!props.linux && !props.macos && protection === "pending")
     return <Empty>Preparing wallet…</Empty>;
-  if (!props.linux && protection === "failed")
+  if (!props.linux && !props.macos && protection === "failed")
     return (
       <section>
         <p role="alert">
@@ -586,10 +592,10 @@ export function Wallet(props: Props) {
     );
   return (
     <>
-      {props.linux && props.manage && (
+      {(props.linux || props.macos) && props.manage && (
         <small role="note">
-          Screen capture is not blocked on Linux. Stop screen sharing before
-          handling recovery words or passwords.
+          Screen capture is not blocked on {props.macos ? "macOS" : "Linux"}.
+          Stop screen sharing before handling recovery words or passwords.
         </small>
       )}
       <WalletView

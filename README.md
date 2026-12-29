@@ -2,6 +2,10 @@
 
 Independent desktop app by [Fraille](https://fraille.com). Development version 0.8.0-dev.3 supports Windows 11 x64 and an [Ubuntu x86-64 preview](docs/LINUX.md).
 
+## macOS preview
+
+The [Apple Silicon development build](docs/MACOS.md) supports encrypted local wallets, phrase import, portable backups, watch addresses, QR codes, contacts and Mainnet transfers. The app uses a separate preview profile and requires native AppKit confirmation before signing. [Menu bar controls and wallet alerts](docs/MACOS.md#menu-bar-and-notification-center) are available in Settings. Screen capture remains possible. Use disposable accounts during development.
+
 ## Ubuntu preview
 
 The unsigned Ubuntu build supports encrypted local accounts, backup and recovery, watch addresses, contacts and network views. Mainnet payments require a native GTK confirmation. The [optional mining package](docs/LINUX.md#optional-mining-components) adds the local node, CPU, NVIDIA CUDA and Hybrid modes. The development branch includes Smart Mining for GPU and Hybrid with an active-use cap when idle detection is unavailable. Linux also supports [AppIndicator tray controls and desktop notifications](docs/LINUX.md#tray-and-notifications). Native desktop acceptance and live mining on Ubuntu await validation. Linux does not block screen capture. Use disposable accounts while testing. The remaining feature descriptions apply to Windows.

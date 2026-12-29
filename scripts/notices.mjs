@@ -11,30 +11,33 @@ function collect(name, dir, license) {
   const ids = [];
   if (!files.length) {
     const key =
-      name.startsWith("impl-trait-for-tuples ") ||
-      ([
-        "libappindicator-sys 0.10.0",
-        "tauri-plugin 2.8.1",
-        "tauri-plugin-updater 2.14.1",
-      ].includes(name) &&
-        license === "Apache-2.0 OR MIT")
-        ? "Apache-2.0"
-        : ["dlopen2 0.8.2", "dlopen2_derive 0.4.3"].includes(name) &&
-            license === "MIT"
-          ? "dlopen2"
-          : name.startsWith("bitcoin_hashes ")
-            ? "CC0-1.0"
-            : name.startsWith("substrate-bip39 ")
-              ? "substrate-bip39"
-              : name.startsWith("getrandom_or_panic ")
-                ? "getrandom_or_panic"
-                : name.startsWith("webview2-com")
-                  ? "webview2-rs"
-                  : name.startsWith("selectors ")
-                    ? "MPL-2.0"
-                    : name.startsWith("alloc-stdlib ")
-                      ? "rust-alloc-no-stdlib"
-                      : null;
+      /^(objc2(?:-[a-z-]+)?|block2|dispatch2) /.test(name) &&
+      license.includes("MIT")
+        ? "objc2"
+        : name.startsWith("impl-trait-for-tuples ") ||
+            ([
+              "libappindicator-sys 0.10.0",
+              "tauri-plugin 2.8.1",
+              "tauri-plugin-updater 2.14.1",
+            ].includes(name) &&
+              license === "Apache-2.0 OR MIT")
+          ? "Apache-2.0"
+          : ["dlopen2 0.8.2", "dlopen2_derive 0.4.3"].includes(name) &&
+              license === "MIT"
+            ? "dlopen2"
+            : name.startsWith("bitcoin_hashes ")
+              ? "CC0-1.0"
+              : name.startsWith("substrate-bip39 ")
+                ? "substrate-bip39"
+                : name.startsWith("getrandom_or_panic ")
+                  ? "getrandom_or_panic"
+                  : name.startsWith("webview2-com")
+                    ? "webview2-rs"
+                    : name.startsWith("selectors ")
+                      ? "MPL-2.0"
+                      : name.startsWith("alloc-stdlib ")
+                        ? "rust-alloc-no-stdlib"
+                        : null;
     if (!key) throw new Error("Review missing license: " + name);
     const content = read("docs/licenses/" + key + ".txt")
       .replaceAll("\r", "")
@@ -77,7 +80,9 @@ const meta = JSON.parse(
       "--filter-platform",
       process.platform === "linux"
         ? "x86_64-unknown-linux-gnu"
-        : "x86_64-pc-windows-msvc",
+        : process.platform === "darwin"
+          ? "aarch64-apple-darwin"
+          : "x86_64-pc-windows-msvc",
       "--manifest-path",
       "src-tauri/Cargo.toml",
     ],
@@ -89,8 +94,8 @@ for (const p of meta.packages) {
   collect(p.name + " " + p.version, dirname(p.manifest_path), p.license);
 }
 writeFileSync(
-  process.platform === "linux"
-    ? "docs/licenses/dependencies-linux.txt"
+  ["linux", "darwin"].includes(process.platform)
+    ? `docs/licenses/dependencies-${process.platform}.txt`
     : "docs/licenses/dependencies.txt",
   [...names.sort(), ...Array.from(texts, ([t, id]) => "\n[" + id + "]\n" + t)]
     .join("\n")

@@ -45,3 +45,21 @@ Next run the locked suite on Ubuntu amd64, including pidfd tests. Check Mutter a
 The working tree now includes Linux tray and desktop notifications. See the [Ubuntu checklist](LINUX.md#native-desktop-checklist). The owner will run native Linux checks. The tray requires the Ayatana runtime and a registered item on a live desktop host. Check hiding, menu actions, host loss and restoration, then notification delivery and preferences on Wayland and X11. Keep the optional mining package absent during desktop-only verification.
 
 On Apple Silicon, 71 Rust tests passed with three opt-in tests skipped. Eight frontend tests, lint, typecheck, Vite build, mocked Chrome UI including Linux service loss and recovery, rustfmt, platform graphs and locked Clippy passed. Clippy also checked all targets for x86_64-unknown-linux-gnu and x86_64-pc-windows-msvc from macOS. Cross-checks used external SQLite discovery, Linux GTK documentation mode and cross-platform headers without linking the apps. No Linux or Windows executable, desktop service or deb was tested in this follow-up. The source version remains 0.8.0-dev.3. No node, mining, hardware test, real transfer or publication.
+
+## macOS preview on dev, based on fb75187
+
+The [macOS build guide](MACOS.md) covers the isolated 0.9.0-dev.1 Apple Silicon preview. Native smoke checks covered launch, public network data, adding a disposable watch address, balance, Receive QR, privacy masking and removing the address. The app returned to an empty profile. The ad hoc signature passed strict verification.
+
+Lint, eight frontend tests, mocked UI checks, platform dependency checks, rustfmt, Clippy and 72 Rust tests passed. Three opt-in tests stayed ignored. Windows and Linux were not run natively. No node, mining, hardware tests, private keys, transactions or publication. Next verify native file dialogs and encrypted backup recovery with disposable accounts before enabling local wallet operations.
+
+## macOS local wallets · 0.9.0-dev.2
+
+The preview now uses the same encrypted accounts, backup format, isolated wallet worker and transfer pipeline as Windows and Linux. The macOS command list still excludes mining, tray preferences, alerts and updates. AppKit handles file selection and final payment consent. Return is bound to Cancel. See [macOS checks](MACOS.md).
+
+The local arm64 bundle passed strict signature verification and the offline worker suite. The native Open panel opened and cancelled cleanly on an empty profile. Rust reported 74 passed and three ignored. Eight frontend tests, lint, typecheck, the expanded mocked UI suite, Clippy, rustfmt and platform graphs passed. The native Save panel and payment dialog still need manual acceptance with disposable fixtures. No live payment, mining, hardware tests, native Windows or Linux runs, notarization or publication.
+
+## macOS menu bar and notifications · 0.9.0-dev.3
+
+The [macOS checklist](MACOS.md#menu-bar-and-notification-center) covers the bundled app. The macOS menu uses Tauri and the native notification bridge uses UserNotifications. A dedicated command persists only the close preference. macOS retains Dock minimization and can reopen a hidden window. The shared alert worker is enabled with opt-in wallet categories. Mining remains disabled.
+
+The local Apple Silicon build passed signature verification and the offline wallet smoke test. Native checks covered launch, default alert controls, staying open after closing the window, quitting, restarting and restoring the original close preference. Rust reported 76 passed and three ignored. Eight frontend tests, expanded UI fixtures, lint, typecheck, Clippy and dependency graphs passed. Windows and Linux were not run natively. No live keys, transfers, mining, hardware tests or publication.

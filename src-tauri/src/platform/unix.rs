@@ -1,33 +1,13 @@
-//! Linux wallet and shared Unix profile rules. Linux mining uses separately verified native helpers.
+//! Desktop wallets and shared Unix profile rules. Linux mining uses separately verified native helpers.
 use super::LocalTime;
 use anyhow::Result;
 use std::{fs::File, os::unix::fs::OpenOptionsExt, path::Path};
 
-#[cfg(any(target_os = "linux", test))]
-pub fn linux_command(command: &str) -> bool {
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn wallet_command(command: &str) -> bool {
     matches!(
         command,
-        "configuration"
-            | "preferences"
-            | "save_notifications"
-            | "notification_privacy"
-            | "test_notification"
-            | "snapshot"
-            | "integrity"
-            | "save"
-            | "start"
-            | "stop"
-            | "clear_logs"
-            | "local_analytics"
-            | "export_analytics"
-            | "history"
-            | "public_data"
-            | "external"
-            | "wallet_contacts"
-            | "watch_accounts"
-            | "receive_qr"
-            | "wallet_activity"
-            | "local_accounts"
+        "local_accounts"
             | "new_phrase"
             | "preview_phrase"
             | "save_local_account"
@@ -43,6 +23,55 @@ pub fn linux_command(command: &str) -> bool {
             | "confirm_transfer"
             | "transfer_status"
     )
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub fn macos_command(command: &str) -> bool {
+    wallet_command(command)
+        || matches!(
+            command,
+            "configuration"
+                | "save_tray"
+                | "preferences"
+                | "save_notifications"
+                | "notification_privacy"
+                | "test_notification"
+                | "snapshot"
+                | "public_data"
+                | "external"
+                | "wallet_contacts"
+                | "watch_accounts"
+                | "receive_qr"
+                | "wallet_activity"
+        )
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub fn linux_command(command: &str) -> bool {
+    wallet_command(command)
+        || matches!(
+            command,
+            "configuration"
+                | "preferences"
+                | "save_notifications"
+                | "notification_privacy"
+                | "test_notification"
+                | "snapshot"
+                | "integrity"
+                | "save"
+                | "start"
+                | "stop"
+                | "clear_logs"
+                | "local_analytics"
+                | "export_analytics"
+                | "history"
+                | "public_data"
+                | "external"
+                | "wallet_contacts"
+                | "watch_accounts"
+                | "receive_qr"
+                | "wallet_activity"
+        )
 }
 
 pub fn prepare_profile(path: &Path) -> Result<()> {
@@ -159,12 +188,16 @@ pub fn local_time() -> Option<LocalTime> {
 #[cfg(not(test))]
 pub fn configure_worker(_: &mut std::process::Command) {}
 
+#[cfg(target_os = "macos")]
+mod appkit;
 #[cfg(target_os = "linux")]
 mod dialogs;
+#[cfg(target_os = "macos")]
+pub(crate) use appkit::*;
 #[cfg(target_os = "linux")]
 pub(crate) use dialogs::*;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod unsupported {
     use super::*;
     use std::path::PathBuf;
@@ -179,8 +212,13 @@ mod unsupported {
         Err("Native file picker unavailable.".into())
     }
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) use unsupported::*;
+
+pub fn restrict_backup_read(o: &mut std::fs::OpenOptions) {
+    use std::os::unix::fs::OpenOptionsExt;
+    o.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+}
 
 pub fn create_backup(path: &Path) -> std::io::Result<File> {
     File::options()
@@ -200,12 +238,15 @@ pub fn protect_screen(_: &tauri::WebviewWindow, enabled: bool) -> Result<(), Str
 
 #[cfg(target_os = "linux")]
 pub mod desktop;
+#[cfg(target_os = "macos")]
+#[path = "unix/mac_desktop.rs"]
+pub mod desktop;
 #[cfg(all(test, not(target_os = "linux")))]
 #[path = "unix/desktop.rs"]
 mod desktop_tests;
 #[cfg(any(target_os = "linux", test))]
 pub mod tray;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub mod desktop {
     pub const HELP: &str = "Desktop notifications unavailable on this platform.";
     pub fn show(_: &str, _: &str) -> anyhow::Result<()> {
@@ -216,6 +257,53 @@ pub mod desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn macos_wallet_boundary() {
+        for name in [
+            "preferences",
+            "save_notifications",
+            "notification_privacy",
+            "test_notification",
+            "save_tray",
+        ] {
+            assert!(macos_command(name));
+        }
+        assert!(!linux_command("save_tray"));
+        for name in [
+            "local_accounts",
+            "new_phrase",
+            "preview_phrase",
+            "save_local_account",
+            "check_local_account",
+            "change_local_password",
+            "export_backup",
+            "choose_backup",
+            "inspect_backup",
+            "restore_backup",
+            "forget_backup",
+            "review_transfer",
+            "cancel_transfer",
+            "confirm_transfer",
+            "transfer_status",
+            "watch_accounts",
+            "wallet_activity",
+            "wallet_contacts",
+            "receive_qr",
+            "public_data",
+        ] {
+            assert!(macos_command(name) && linux_command(name));
+        }
+        for name in [
+            "start",
+            "save",
+            "integrity",
+            "install_update",
+            "show_notification",
+            "unknown",
+        ] {
+            assert!(!macos_command(name));
+        }
+    }
     #[test]
     fn linux_ipc_allows_preferences_but_blocks_updates_and_arbitrary_alerts() {
         for name in [
