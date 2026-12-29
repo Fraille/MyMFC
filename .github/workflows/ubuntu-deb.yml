@@ -47,10 +47,13 @@ jobs:
           deb=${packages[0]}
           test "$(dpkg-deb -f "$deb" Architecture)" = amd64
           dpkg-deb --info "$deb"
-          dpkg-deb --contents "$deb" | tee "$RUNNER_TEMP/payload"
-          grep -q ' ./usr/bin/mymfc$' "$RUNNER_TEMP/payload"
-          grep -q ' ./usr/share/applications/.*\.desktop$' "$RUNNER_TEMP/payload"
-          if grep -Eq '/(mfc-node|MFCCudaMiner|chain-spec\.raw\.json)$' "$RUNNER_TEMP/payload"; then
+          root=$(mktemp -d)
+          dpkg-deb --extract "$deb" "$root"
+          test -x "$root/usr/bin/mymfc"
+          test -f "$root/usr/share/applications/MyMFC.desktop"
+          test -f "$root/usr/share/icons/hicolor/512x512/apps/mymfc.png"
+          dpkg-deb -f "$deb" Depends | grep -q 'libayatana-appindicator3-1'
+          if find "$root" -printf '%f\n' | grep -Ex 'mfc-node|MFCCudaMiner|chain-spec\.raw\.json'; then
             echo 'Unexpected mining components'
             exit 1
           fi

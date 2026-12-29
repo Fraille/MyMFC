@@ -13,7 +13,6 @@
       "deb": {
         "depends": [
           "libssl3t64",
-          "libayatana-appindicator3-1",
           "ca-certificates",
           "xdg-utils"
         ]
