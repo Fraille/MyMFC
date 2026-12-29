@@ -79,9 +79,17 @@ impl Controller {
         } else if idle.is_none() {
             "Activity unknown"
         } else if active {
-            "PC in use"
+            if cfg!(target_os = "macos") {
+                "Mac in use"
+            } else {
+                "PC in use"
+            }
         } else {
-            "PC idle"
+            if cfg!(target_os = "macos") {
+                "Mac idle"
+            } else {
+                "PC idle"
+            }
         };
         Decision {
             load: ceiling.min(cap),

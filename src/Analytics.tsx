@@ -281,7 +281,7 @@ function Difficulty({ days }: { days: string }) {
     </>
   );
 }
-export function Analytics({ race }: { race?: Race }) {
+export function Analytics({ race, macos }: { race?: Race; macos: boolean }) {
   const [tab, setTab] = useState("Performance");
   const [period, setPeriod] = useState("24h");
   const [filter, setFilter] = useState("All modes");
@@ -419,7 +419,8 @@ export function Analytics({ race }: { race?: Race }) {
                   <Panel title="Component power">
                     <div className="rows">
                       <div className="pair">
-                        CPU package<b>{(s.cpu / s.seconds).toFixed(1)} W</b>
+                        {macos ? "CPU" : "CPU package"}
+                        <b>{(s.cpu / s.seconds).toFixed(1)} W</b>
                       </div>
                       <div className="pair">
                         Selected GPUs<b>{(s.gpu / s.seconds).toFixed(1)} W</b>
@@ -429,8 +430,8 @@ export function Analytics({ race }: { race?: Race }) {
                 </>
               ) : (
                 <Empty>
-                  No paired energy readings. Measurements require a supported
-                  CPU package meter and start with version 0.4.0.
+                  No paired energy readings. Energy charts require readable CPU
+                  counters and power readings for all selected GPUs.
                 </Empty>
               )}
               <Panel title="Electricity estimate">
@@ -469,7 +470,9 @@ export function Analytics({ race }: { race?: Race }) {
                     </>
                   )}
                   <small>
-                    Only intervals with valid readings are included. CPU package
+                    {macos && "Apple energy values are system estimates. "}Only
+                    intervals with valid readings are included.{" "}
+                    {macos ? "CPU" : "CPU package"}
                     and selected GPUs only. Wall power and other components are
                     excluded.
                   </small>

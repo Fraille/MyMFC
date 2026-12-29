@@ -1,10 +1,12 @@
 # MyMFC for MFCoin 2.0
 
-Independent desktop app by [Fraille](https://fraille.com). Development version 0.8.0-dev.3 supports Windows 11 x64 and an [Ubuntu x86-64 preview](docs/LINUX.md).
+Independent desktop app by [Fraille](https://fraille.com). Windows 11 x64 uses version 0.8.0-dev.3. The [Ubuntu x86-64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md) development builds use 0.9.1-dev.3.
+
+On Ubuntu and macOS, open Mining setup or Settings to keep MyMFC running when you minimize or close the window. The tray or menu bar shows session status and lets you reopen logs, manually start or stop mining, or stop and quit. Hiding locks the wallet view. Background mode is off by default and never starts mining.
 
 ## macOS preview
 
-The [Apple Silicon development build](docs/MACOS.md) supports encrypted local wallets, phrase import, portable backups, watch addresses, QR codes, contacts and Mainnet transfers. The app uses a separate preview profile and requires native AppKit confirmation before signing. [Menu bar controls and wallet alerts](docs/MACOS.md#menu-bar-and-notification-center) are available in Settings. The [CPU and Metal build](docs/MACOS.md#apple-silicon-cpu-and-metal-mining) includes a native ARM64 node. Mining requires a manual start and Mainnet sync. Apple GPU mining also requires a supported temperature sensor. Live mining remains unverified. Screen capture remains possible. Use disposable accounts during development.
+The [Apple Silicon development build](docs/MACOS.md) supports encrypted local wallets, phrase import, portable backups, watch addresses, QR codes, contacts and Mainnet transfers. The app uses a separate preview profile and requires native AppKit confirmation before signing. [Menu bar controls and wallet alerts](docs/MACOS.md#menu-bar-and-notification-center) are available in Settings. The [CPU and Metal build](docs/MACOS.md#apple-silicon-cpu-and-metal-mining) includes a native ARM64 node. Mining requires a manual start and Mainnet sync. Apple GPU and Hybrid mining require a supported GPU temperature sensor. Optional Smart Mining adjusts Metal load based on activity and temperature. Live mining remains unverified. Screen capture remains possible. Use disposable accounts during development.
 
 ## Ubuntu preview
 

@@ -1,6 +1,6 @@
-# CPU and CUDA concurrency on Windows
+# CPU and GPU concurrency
 
-## Decision
+## Windows decision
 
 Implemented as a development preview. CPU-only and GPU-only modes remain available. Hybrid runs one CPU group plus one or more selected GPUs. Physical multi-GPU acceptance is pending.
 
@@ -20,3 +20,9 @@ The supervisor uses a single node, per-worker gates, job-wide cleanup and one CU
 - Offline tests with simulated children and clocks must cover gate separation, duplicate UUID rejection, missing devices, stale data, independent process exits, concurrent samples, single block accounting, stop during backoff and cleanup of all children.
 - With explicit authorization, compare CPU only, GPU only and combined runs using the same node state and load settings. Record measured rates, stale submissions, temperatures, resource contention and total system power if available. Reject an apparent speedup based only on adding standalone measurements.
 - Two physical cards are required to validate binding, mixed limits, cooling, driver errors and safe shutdown of all workers. Test sensor loss using fixtures. Do not intentionally overheat hardware.
+
+## Apple Silicon Hybrid preview
+
+The [pinned ARM64 node service](https://github.com/PavelMuntyan/mfcoin-2/blob/e46c69103086f73fcb1441906a3e1ed4dd6e7fe7/node/src/service.rs#L235-L336) exposes local PoW RPC independently of the CPU thread count. The [CPU patch](https://github.com/TheHmmka/MFCMiner/blob/973746b69951a299cad9d644ebc0c25571e730da/ThirdParty/mfcoin-2.patch) reads the thread count from its own gate. The [Metal worker](https://github.com/TheHmmka/MFCMiner/blob/973746b69951a299cad9d644ebc0c25571e730da/Sources/Metal/MetalMiner.swift#L284-L375) receives a separate load gate and uses a random starting nonce for new work. There is no coordinated reservation of nonce ranges. Combined reported hashrate does not establish unique work or improved throughput.
+
+Smart Mining adjusts only the Metal gate. The shared supervisor pauses both gates on sync loss. A GPU thermal fault ends the session, including CPU work. Compare CPU, Metal and Hybrid on the same Mac only with separate authorization for each test. Avoid extrapolating sensor compatibility or sustained performance to other Apple Silicon models.

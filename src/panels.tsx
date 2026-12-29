@@ -146,38 +146,45 @@ export function Hardware({
               />
             )}
           </div>
-          {g.uuid !== METAL_ID && (
-            <>
-              <div className="gauge">
-                <div className="pair">
-                  GPU utilization
-                  <b>{g.usage == null ? "Unavailable" : g.usage + "%"}</b>
-                </div>
-                {g.usage != null && (
-                  <Meter label="GPU utilization" value={g.usage} />
-                )}
+          <div className="gauge">
+            <div className="pair">
+              GPU utilization
+              <b>{g.usage == null ? "Unavailable" : g.usage + "%"}</b>
+            </div>
+            {g.usage != null && (
+              <Meter label="GPU utilization" value={g.usage} />
+            )}
+          </div>
+          {g.uuid === METAL_ID ? (
+            <div className="pair">
+              GPU unified memory
+              <b>
+                {g.used == null
+                  ? "Unavailable"
+                  : (g.used / 1024).toFixed(2) + " GiB"}
+              </b>
+            </div>
+          ) : (
+            <div className="gauge">
+              <div className="pair">
+                VRAM
+                <b>
+                  {g.used != null && g.total
+                    ? (g.used / 1024).toFixed(1) +
+                      " / " +
+                      (g.total / 1024).toFixed(1) +
+                      " GiB"
+                    : "Unavailable"}
+                </b>
               </div>
-              <div className="gauge">
-                <div className="pair">
-                  VRAM
-                  <b>
-                    {g.used != null && g.total
-                      ? (g.used / 1024).toFixed(1) +
-                        " / " +
-                        (g.total / 1024).toFixed(1) +
-                        " GiB"
-                      : "Unavailable"}
-                  </b>
-                </div>
-                {g.total != null && g.total > 0 && g.used != null && (
-                  <Meter label="VRAM used" value={(100 * g.used) / g.total} />
-                )}
-              </div>
-            </>
+              {g.total != null && g.total > 0 && g.used != null && (
+                <Meter label="VRAM used" value={(100 * g.used) / g.total} />
+              )}
+            </div>
           )}
         </>
       ) : (
-        <Empty>{error ?? "Reading NVIDIA sensors…"}</Empty>
+        <Empty>{error ?? "Reading GPU sensors…"}</Empty>
       )}
     </Panel>
   );

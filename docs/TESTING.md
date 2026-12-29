@@ -4,6 +4,12 @@ For the Linux preview, follow the [Ubuntu build and native UI checks](LINUX.md).
 
 Run `node scripts/check-platforms.mjs` from the project root to check the three runtime dependency graphs and shared Rust sources. See [native acceptance steps](PORTABILITY.md).
 
+## Linux and macOS background controls (0.9.1-dev.3)
+
+Run `npm run test:ui` with mocked IPC and `cargo test --locked` in src-tauri. Check the dedicated preference command during simulated mining, navigation to logs, stale GPU data, stop escalation and cancellation of pending recovery on quit.
+
+On a disposable desktop with an empty profile and no mining components, verify default close, enabled minimize and close, explicit hide, restore, logs and Stop and quit. Check that Start mining is disabled without a payout address. Verify [Linux indicator loss and return](LINUX.md#tray-and-notifications) and [macOS Dock reopen](MACOS.md#menu-bar-and-notification-center). On macOS also check Command-Q while hidden with MyMFC active. On Windows check left-click restore, tooltip and right-click commands. Leave mining off throughout.
+
 ## Encrypted backup checks (0.5.1)
 
 The Rust suite uses temporary SQLite stores and a synthetic 32-byte account. It checks source authentication, distinct passwords, fresh encryption, exclusive file creation, readback, tamper rejection, token isolation and expiry, address mismatch, rollback on an invalid inserted record, duplicate protection and unlock after reopening. The source database is removed before restore. Edge fixtures cover export, mismatch, wrong backup password, duplicate preview and restore through mocked IPC.
@@ -26,7 +32,7 @@ Before distribution, check the interactive wizard at 100% and 150% on a clean Wi
 
 ## Apple Silicon CPU and Metal integration
 
-Follow [the macOS build guide](MACOS.md#apple-silicon-cpu-and-metal-mining). In a new CPU profile check Verify files for the bundled node, Metal helper and spec. The Rust suite uses synthetic temperatures and rates, mock load controls and harmless sleep processes. It checks pins, worker arguments, invalid modes, stale samples, overheating, lost sync, shutdown and pipe loss. The mocked UI covers manual payout, CPU threads, switching to Metal, changing load, missing sensors and returning to CPU without a start command. Native sensor checks, node launches, helper launches and live mining each require separate explicit authorization.
+Follow [the macOS build guide](MACOS.md#apple-silicon-cpu-and-metal-mining). In a new CPU profile check Verify files for the bundled node, Metal helper and spec. The Rust suite uses synthetic temperatures and rates, mock load controls and harmless sleep processes. It checks pins, worker arguments, invalid modes, stale samples, overheating, lost sync, shutdown and pipe loss. The mocked UI covers manual payout, CPU threads, switching to Metal, changing load, missing sensors and returning to CPU without a start command. Hybrid fixtures check independent CPU and Metal loads, rate aggregation, sync loss and emergency shutdown. Quartz fixtures cover invalid and delayed readings. The UI switches from Metal to Hybrid, applies Silent and checks both workers. Native sensor checks, node launches, helper launches and live mining each require separate explicit authorization.
 
 ## macOS desktop integration
 
@@ -80,6 +86,10 @@ Use public test vectors only. The Sr25519 address vector uses the public BIP39 a
 ## Watch-only wallet checks
 
 Run the dev script with synthetic data. The Rust suite checks invalid addresses, duplicate watch entries, removal, payout isolation, account identity, balance overflow and event direction. tests/wallet-qr.txt is the QR matrix for the public address vector in network.rs. Never send funds to a fixture address. The UI suite checks privacy, a disabled payout change during mining and an explicit confirmation while idle. No hardware, live account or transaction is required.
+
+## Unix monitoring fixtures
+
+Rust tests use a temporary powercap directory and synthetic cumulative energy values. They cover missing files, package filtering, ambiguous systems, unit conversion, resets, invalid values and long gaps. Test builds do not open actual meters. The macOS GPU fixture separates utilization and unified memory from temperature availability. The UI fixture checks 37% measured utilization and 1.50 GiB of GPU memory at 25% configured workload. A native check of IOReport channels, registry properties or readable powercap domains requires specific approval.
 
 ## Advanced Analytics development checks
 

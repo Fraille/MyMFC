@@ -58,6 +58,50 @@ impl Control for TestGate {
     }
 }
 #[test]
+#[cfg(target_os = "macos")]
+fn hybrid_metal_smart_load_and_sync_loss() {
+    let mut c = Config {
+        gpu: platform::METAL_ID.into(),
+        threads: 2,
+        load: 75,
+        ..Default::default()
+    };
+    c.devices.hybrid = true;
+    c.smart.enabled = true;
+    platform::validate_device(&c).unwrap();
+    assert_eq!(c.node_threads(), 2);
+    let mut live = Live::default();
+    live.begin(&c).unwrap();
+    let mut gates = [TestGate(0), TestGate(0)];
+    let mut controller = crate::smart::Controller::default();
+    let now = Instant::now();
+    for (idle, temp, load) in [(None, 55, 50), (Some(180), 55, 75), (Some(1), 75, 25)] {
+        let decision = controller.decide(&c.smart, c.load, c.limit, temp, idle, now);
+        live.workers[0].load = c.threads;
+        live.workers[1].load = decision.load;
+        let ready = || Sync {
+            height: 1,
+            target: 1,
+            peers: 1,
+            verified: true,
+            syncing: false,
+        };
+        tick(&mut live, &mut gates, ready()).unwrap();
+        assert_eq!(gates.each_ref().map(|g| g.0), [2, load]);
+        assert_eq!(live.rate, None);
+        live.output("MFC_HASHRATE threads=2 hps=100", "cpu");
+        live.output(
+            &format!("MFC_METAL_HASHRATE load={load} hps=200"),
+            platform::METAL_ID,
+        );
+        tick(&mut live, &mut gates, ready()).unwrap();
+        assert_eq!(live.rate, Some(300));
+    }
+    tick(&mut live, &mut gates, Sync::default()).unwrap();
+    assert_eq!(gates.each_ref().map(|g| g.0), [0, 0]);
+    assert_eq!(live.rate, None);
+}
+#[test]
 fn hybrid_rates_history_and_sync() {
     let c = group();
     let mut live = Live::default();

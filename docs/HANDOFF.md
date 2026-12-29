@@ -75,3 +75,21 @@ Verified app signature, packaged hashes, native Settings and Mining setup, Idle 
 Use [the mining build script](MACOS.md#apple-silicon-cpu-and-metal-mining) for the ARM64 bundle. The node and MFCMetalMiner come from the same MFC Miner v1.9.4 disk image. The Metal worker receives a loopback port and an absolute control file path. CPU mining threads are disabled in Metal mode. The app remembers the selected mode and starts idle. Missing, stale or excessive GPU temperatures block mining. AppleSMC sensor support varies by model. Hybrid and Smart Mining remain unavailable on macOS.
 
 On Apple Silicon, 83 Rust tests passed with three ignored. Eight frontend tests, mocked UI, strict TypeScript, ESLint, rustfmt, Clippy, platform graphs, release packaging, code signature, component checksums and the isolated wallet check passed. Native Settings showed Verified for Node 0.2.2 + Metal and Mining setup showed CPU, Idle and Stopped. The two macOS-Metal screenshots under src-tauri/target/parity/screens use synthetic readings. Isolated Rust compile checks covered Windows and Linux process handling, components, NVIDIA parsing, worker status and shutdown. Full native Windows and Ubuntu checks remain pending. No physical sensor check, node or miner execution, live transfer or publication. Confirm available storage before any separately authorized live sync.
+
+## Apple Silicon Hybrid and Smart Mining · 0.9.1-dev.1
+
+The macOS overlay adds Hybrid with separate CPU and Metal gates. Optional Smart Mining uses a bounded Quartz idle-time query and the shared GPU controller. It never changes CPU thread count. Unknown activity keeps the active-use limit. See [macOS setup](MACOS.md) and [concurrency notes](CONCURRENCY.md#apple-silicon-hybrid-preview).
+
+85 Rust tests passed with three ignored. Eight frontend tests, mocked UI, platform dependency checks, lint, strict TypeScript, rustfmt, Clippy, ARM64 app packaging, signature, component verification and isolated wallet smoke checks passed. macOS-Hybrid-hardware.png contains synthetic readings only. Physical sensors, Quartz activity changes, live node sync, concurrent mining, sustained temperatures and throughput remain unverified. No native Windows or Ubuntu regression run. No automatic mining or new helper pins.
+
+## Unix hardware monitoring · 0.9.1-dev.2
+
+Linux development builds read a single accessible package-0 powercap counter. macOS uses optional I/O Registry device statistics for utilization and unified memory. The energy meter uses the undocumented IOReport interface for estimates in Analytics. Unknown units, absent counters and resets leave gaps. The packaged components and Windows EMI implementation are unchanged.
+
+88 Rust tests passed with three ignored. Eight frontend tests, mocked UI, strict TypeScript, lint, rustfmt, Clippy, platform dependency checks, an isolated Linux energy module compile, ARM64 packaging, signatures, component hashes and isolated wallet checks passed. No native Linux or Windows regression run. Hardware support and IOReport compatibility remain unverified. No node, miners, sensor tests or payments were run. Check disk space before building or syncing. The local debug cache was cleared after testing to recover space.
+
+## Linux and macOS background controls · 0.9.1-dev.3
+
+Both Unix builds share the status menu, explicit hide and restore, log navigation, manual start, normal and emergency stop, and controlled quit. The dedicated save_tray command updates only the background preference during a session. Linux retains registration monitoring and window recovery. AppKit reports main-window minimization on macOS. Windows retains its existing tray gestures and version.
+
+On Apple Silicon, 89 Rust tests passed and three were ignored. Eight frontend tests, mocked UI, strict TypeScript, lint, rustfmt, Clippy, dependency checks, ARM64 packaging, signature and component verification and the isolated wallet worker passed. Native desktop interactions and Windows and Linux builds remain unverified. No node, mining or hardware tests ran.

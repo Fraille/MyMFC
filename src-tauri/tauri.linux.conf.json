@@ -1,4 +1,5 @@
 {
+  "version": "0.9.1-dev.3",
   "bundle": {
     "targets": [
       "deb"

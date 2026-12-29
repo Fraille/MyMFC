@@ -438,7 +438,7 @@ fn node_key(job: &Job, bin: &Path, spec: &Path, data: &Path, rig: &Rig) -> Resul
     Ok(())
 }
 
-fn selected(cards: &[Gpu], age: Duration, c: &Config) -> Result<Vec<Gpu>> {
+pub(crate) fn selected(cards: &[Gpu], age: Duration, c: &Config) -> Result<Vec<Gpu>> {
     if c.cpu {
         return Ok(Vec::new());
     }
@@ -786,7 +786,15 @@ fn run(
                 due.then(|| (l.rate, l.blocks, l.workers.clone()))
             };
             if let Some((rate, blocks, workers)) = sample {
-                let energy = meter.sample().filter(|_| was_mining);
+                #[cfg(unix)]
+                let (cards, energy) = {
+                    let mut cards = cards;
+                    let energy = meter.sample(&mut cards);
+                    (cards, energy)
+                };
+                #[cfg(windows)]
+                let energy = meter.sample();
+                let energy = energy.filter(|_| was_mining);
                 was_mining = rate.is_some_and(|v| v > 0);
                 rig.store.lock().unwrap().sample_devices(
                     id,

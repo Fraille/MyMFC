@@ -154,6 +154,7 @@ function fixtures(qr) {
         case "save_tray":
           settings.tray = args.enabled;
           window.menuBar = args.enabled;
+          window.saved = structuredClone(settings);
           return;
         case "preferences":
           return (
@@ -203,8 +204,8 @@ function fixtures(qr) {
                       temp:
                         window.metalTemp === undefined ? 56 : window.metalTemp,
                       watts: null,
-                      usage: null,
-                      used: null,
+                      usage: mining ? 37 : null,
+                      used: mining ? 1536 : null,
                       total: null,
                     },
                   ]
@@ -242,11 +243,17 @@ function fixtures(qr) {
                             id: macos ? "apple-metal" : "test",
                             pid: 33308,
                             load: macos
-                              ? settings.load
+                              ? settings.smart.enabled
+                                ? Math.min(settings.load, settings.smart.active)
+                                : settings.load
                               : settings.smart.enabled
                                 ? 25
                                 : 75,
-                            reason: settings.smart.enabled ? "PC in use" : null,
+                            reason: settings.smart.enabled
+                              ? macos
+                                ? "Mac in use"
+                                : "PC in use"
+                              : null,
                             rate: 1840061234,
                           },
                           ...settings.devices.extra.map((id) => ({
@@ -1381,6 +1388,37 @@ try {
     () => window.saved?.smart?.enabled && window.saved.smart.active === 25,
   );
   await check("Linux Smart Mining");
+  // Run this against both Unix fixtures. No native start/stop command is issued.
+  const checkBackground = async (option) => {
+    await page.evaluate(() => {
+      window.phase = "Mining";
+    });
+    await page
+      .getByLabel("Mining device")
+      .and(page.locator(":disabled"))
+      .waitFor({ timeout: 5000 });
+    assert(await page.getByLabel("Mining device").isDisabled());
+    assert(await option.isEnabled());
+    await option.uncheck();
+    await page.waitForFunction(() => window.saved.tray === false);
+    await option.check();
+    await page.waitForFunction(() => window.saved.tray === true);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        window.calls
+          .filter((cmd) => ["save_tray", "save", "start", "stop"].includes(cmd))
+          .slice(-2),
+      ),
+      ["save_tray", "save_tray"],
+    );
+    await page.evaluate(() => {
+      window.phase = "Idle";
+      window.logsRequested = 1;
+    });
+    await page.locator("details[open] pre").waitFor({ timeout: 5000 });
+    await go("Mining setup");
+    assert(await option.isChecked());
+  };
   const trayOption = page.getByLabel(/Keep running in the tray/);
   assert(await trayOption.isDisabled());
   await page.getByText(/System tray unavailable/).waitFor();
@@ -1389,6 +1427,11 @@ try {
   });
   await trayOption.check({ timeout: 5000 });
   await page.waitForFunction(() => window.saved?.tray === true);
+  await go("Settings");
+  assert(await trayOption.isChecked());
+  await page.getByText(/Choose Stop and quit/).waitFor();
+  await go("Mining setup");
+  await checkBackground(trayOption);
   await page.evaluate(() => {
     window.trayReady = false;
   });
@@ -1438,6 +1481,7 @@ try {
   await alerts.getByLabel("Block found").waitFor();
   assert(await alerts.getByLabel("Block found").isChecked());
   const publicCommands = [
+    "save_tray",
     "preferences",
     "save_notifications",
     "test_notification",
@@ -1480,7 +1524,7 @@ try {
     await macDevice
       .locator("option")
       .evaluateAll((opts) => opts.map((o) => o.value).sort()),
-    ["cpu", "gpu"],
+    ["cpu", "gpu", "hybrid"],
   );
   assert.equal(await page.getByText("NVIDIA CUDA").count(), 0);
   await page.getByLabel("CPU threads").selectOption("2");
@@ -1528,6 +1572,14 @@ try {
     .getByText("25% load", { exact: true })
     .first()
     .waitFor({ timeout: 3000 });
+  await page.getByText("1.50 GiB", { exact: true }).waitFor({ timeout: 3000 });
+  assert.equal(
+    await page
+      .getByRole("meter", { name: "GPU utilization" })
+      .getAttribute("aria-valuenow"),
+    "37",
+  );
+  assert.equal(await page.getByText("VRAM", { exact: true }).count(), 0);
   await check("Apple Silicon Metal hardware");
   await capture("macOS-Metal-hardware");
   await go("Mining setup");
@@ -1535,6 +1587,46 @@ try {
   await page.evaluate(() => {
     window.phase = "Idle";
   });
+  await ready.waitFor({ timeout: 6000 });
+  await macDevice.selectOption("hybrid");
+  await page.waitForFunction(
+    () =>
+      window.saved.devices.hybrid &&
+      window.saved.gpu === "apple-metal" &&
+      !window.saved.cpu,
+  );
+  assert.equal(await page.getByLabel("CPU threads").inputValue(), "2");
+  await walletButton("75%").first().click();
+  await page.waitForFunction(() => window.saved.load === 75);
+  await page.getByLabel("Adapt GPU workload").check();
+  await walletButton("Silent").click();
+  await walletButton("Apply Smart Mining").click();
+  await page.waitForFunction(
+    () => window.saved.smart.enabled && window.saved.smart.active === 25,
+  );
+  await page.getByLabel("While using this Mac").waitFor();
+  await check("Mac Hybrid Smart Mining");
+  await page.evaluate(() => {
+    window.phase = "Mining";
+  });
+  await go("Hardware");
+  await page.getByText("PID 33308", { exact: true }).waitFor({ timeout: 6000 });
+  await page
+    .locator(".pair")
+    .filter({ hasText: "CPU hashrate" })
+    .getByText("12.00 MH/s", { exact: true })
+    .first()
+    .waitFor({ timeout: 3000 });
+  await page
+    .getByText(/25% load/)
+    .first()
+    .waitFor({ timeout: 3000 });
+  await check("Mac Hybrid hardware");
+  await capture("macOS-Hybrid-hardware");
+  await page.evaluate(() => {
+    window.phase = "Idle";
+  });
+  await go("Mining setup");
   await ready.waitFor({ timeout: 6000 });
   await macDevice.selectOption("cpu");
   await page.waitForFunction(() => window.saved.cpu && !window.saved.gpu);
@@ -1568,7 +1660,12 @@ try {
   const menuBar = page.getByLabel(/Keep running in the menu bar/);
   await menuBar.check();
   await page.waitForFunction(() => window.menuBar);
-  await page.getByText(/Choose Quit MyMFC/).waitFor();
+  await page.getByText(/Choose Stop and quit/).waitFor();
+  await go("Mining setup");
+  assert(await menuBar.isChecked());
+  await page.getByText(/Minimizing or closing hides/).waitFor();
+  await checkBackground(menuBar);
+  await go("Settings");
   await toggles.last().waitFor();
   assert.equal(await toggles.count(), 7);
   assert(await toggles.last().isChecked());

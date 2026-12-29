@@ -9,10 +9,12 @@ const profiles = [
 ];
 export function SmartMining({
   linux,
+  macos,
   config,
   save,
 }: {
   linux: boolean;
+  macos: boolean;
   config: Config;
   save: (c: Config) => void;
 }) {
@@ -67,7 +69,7 @@ export function SmartMining({
               </div>
             </div>
             <label className="pair">
-              While using this PC
+              While using this {macos ? "Mac" : "PC"}
               <select
                 value={draft.active}
                 onChange={(e) =>
@@ -118,10 +120,12 @@ export function SmartMining({
             ? "Cooling lowers load in 25-point steps. The cooling threshold follows your safety limit, currently " +
               config.limit +
               " °C. " +
-              (linux
-                ? "If desktop idle time is unavailable, the PC use limit stays in effect."
-                : "Windows provides idle time only.")
-            : "Reduce GPU load during PC use or when the GPU heats up. Manual load or the schedule sets the maximum."}
+              (macos
+                ? "macOS reports time since the last input. If unavailable, the active-use limit applies."
+                : linux
+                  ? "If desktop idle time is unavailable, the PC use limit stays in effect."
+                  : "Windows provides idle time only.")
+            : "Reduce GPU load during computer use or when the GPU heats up. Manual load or the schedule sets the maximum."}
         </small>
         {(changed || draft.enabled) && (
           <button

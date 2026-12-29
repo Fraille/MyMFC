@@ -8,7 +8,7 @@ pub struct Status {
 }
 
 impl Status {
-    fn update(&mut self, registered: bool, now: Instant) {
+    pub(super) fn update(&mut self, registered: bool, now: Instant) {
         self.confirmed = registered.then_some(now);
     }
 

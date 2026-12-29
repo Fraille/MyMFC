@@ -1,8 +1,10 @@
-# Ubuntu preview 0.8.0-dev.3
+# Ubuntu preview 0.9.1-dev.3
 
 Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
 
 ## Download a test installer
+
+The published 0.8.0-dev.3 installer predates these background controls. Use a build from the updated development sources for the steps below.
 
 On Ubuntu Desktop 26.04 amd64, sign in to GitHub and open a successful [Ubuntu desktop installer run](https://github.com/Fraille/MyMFC/actions/workflows/ubuntu-deb.yml). Download the standalone .deb under Artifacts. Open it with App Center and choose Install, then launch MyMFC from Applications. Use a clean test profile without the optional mining package. This unsigned preview does not include the node or CUDA helper.
 
@@ -27,7 +29,7 @@ sudo apt install ./mymfc-mining_1.10.2-1_amd64.deb
 
 Settings → Mining components → Verify files checks the root-owned directory /usr/lib/mymfc/mining/1.10.2 and each file. The same checks run before starting a session. The application does not install a service or start mining on launch. Choose a public Mainnet payout address in Settings or Manage. Select CPU, NVIDIA CUDA or Hybrid in Mining setup. Start mining explicitly. A local node synchronizes first. The existing supervisor checks Mainnet genesis, sync and peers before allowing work. Node data stays in the private profile across restarts.
 
-CPU mode needs no NVIDIA driver. CUDA and Hybrid require a compatible NVIDIA driver with /usr/bin/nvidia-smi, compute capability 7.5 or newer and a valid temperature. Missing sensors or overheating stop GPU sessions. Windows energy counters are unavailable on Linux. Quitting requests a normal stop. Emergency stop signals tracked workers using Linux pidfds. Use a native Ubuntu desktop for hardware acceptance.
+CPU mode needs no NVIDIA driver. CUDA and Hybrid require a compatible NVIDIA driver with /usr/bin/nvidia-smi, compute capability 7.5 or newer and a valid temperature. Missing sensors or overheating stop GPU sessions. Development builds read the optional [Linux powercap](https://docs.kernel.org/power/powercap/powercap.html) energy_uj counter for a single intel-rapl package-0 zone. Analytics → Energy requires read access as the current user and valid power readings for all selected GPUs. Restricted counters, multiple packages and counter resets leave gaps. Keep system permissions intact and run MyMFC as a regular user. Quitting requests a normal stop. Emergency stop signals tracked workers using Linux pidfds. Use a native Ubuntu desktop for hardware acceptance.
 
 ## Smart Mining on dev
 
@@ -37,8 +39,8 @@ The Linux adapter requests elapsed milliseconds from GNOME Mutter over the sessi
 
 ## Tray and notifications
 
-- **Mining setup → Keep running in the tray on minimize or close** is off by default. Ubuntu needs the Ayatana library and a running StatusNotifier host, such as the AppIndicator extension on GNOME. Allow a few seconds for registration. If unavailable, minimize works normally and closing exits. A saved preference takes effect again when the indicator returns.
-- **Show MyMFC** restores the window. **Open mining logs** also opens the console. The menu shows current session status and offers manual start, normal stop, emergency stop and **Stop and quit**. Hiding locks the wallet view and leaves active sessions running. If the host disappears or stops responding while the app is hidden, the window should reopen automatically.
+- **Keep running in the tray on minimize or close** is off by default. Change it in Mining setup or Settings, even during a session. Ubuntu needs the Ayatana library and a running StatusNotifier host, such as the AppIndicator extension on GNOME. Allow a few seconds for registration. If unavailable, minimize works normally and closing exits. A saved preference takes effect again when the indicator returns.
+- **Hide MyMFC** hides the window once without changing the preference. **Show MyMFC** restores it. **Open mining logs** also opens the console. The menu shows session status, sync progress or hashrate and recent GPU readings when available. It offers manual start, normal stop, emergency stop and **Stop and quit**. Hiding locks the wallet view and leaves active sessions running. If the host disappears or stops responding while the app is hidden, the window should reopen automatically.
 - **Settings → Notifications** has separate switches for incoming, finalized, failed or expired transfers, local blocks, mining stops and lost connections. All alerts start off. Amounts start hidden and Privacy mode overrides visible amounts. Incoming monitoring queries mf.life for all saved wallet addresses, including watch-only addresses, even with the wallet locked. See [notification privacy](SECURITY.md#desktop-notifications).
 - **Send test** sends only a fixed test message. Acceptance by the desktop service does not guarantee a banner. Check notification settings, lock-screen visibility and Do Not Disturb.
 
@@ -77,7 +79,7 @@ For a package smoke test without installed mining components, run as a non-root 
 
 ~~~sh
 sudo apt-get install xvfb xauth xdotool dbus-x11 fonts-dejavu-core at-spi2-core python3-gi python3-pil gir1.2-atspi-2.0 gir1.2-gtk-3.0
-deb=src-tauri/target/release/bundle/deb/MyMFC_0.8.0-dev.3_amd64.deb
+deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.1-dev.3_amd64.deb
 apt-get -s install "./$deb"
 bash tests/linux-ui.sh "$deb"
 xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --locked native_cancel -- --ignored

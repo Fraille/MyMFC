@@ -59,13 +59,12 @@ pub fn verify(dir: &Path) -> Result<Vec<File>> {
 
 pub fn validate_device(c: &Config) -> Result<(), String> {
     let expected = if c.cpu { "" } else { METAL_ID };
-    if c.smart.enabled
-        || c.gpu != expected
-        || c.devices.hybrid
+    if c.gpu != expected
+        || (c.cpu && c.devices.hybrid)
         || !c.devices.extra.is_empty()
         || !c.devices.caps.is_empty()
     {
-        return Err("Select CPU or the integrated Apple Metal GPU.".into());
+        return Err("Select CPU, Apple GPU or Hybrid.".into());
     }
     Ok(())
 }
@@ -80,18 +79,33 @@ fn metal_card(temp: f64) -> Gpu {
     }
 }
 
+fn with_stats(mut card: Gpu, usage: f64, bytes: f64) -> Gpu {
+    card.usage = (0.0..=100.)
+        .contains(&usage)
+        .then_some(usage.round() as u32);
+    card.used = (0.0..=1_099_511_627_776.)
+        .contains(&bytes)
+        .then_some((bytes / 1048576.) as u32);
+    card
+}
+
 pub fn devices() -> Result<Vec<Gpu>> {
     #[cfg(not(test))]
-    let temp = {
+    let (temp, usage, bytes) = {
         unsafe extern "C" {
             fn mymfc_metal_temperature() -> f64;
+            fn mymfc_gpu_stats(usage: *mut f64, bytes: *mut f64);
         }
-        // SAFETY: no input pointers. The bridge returns NaN for unsupported hardware.
-        unsafe { mymfc_metal_temperature() }
+        let (mut usage, mut bytes) = (f64::NAN, f64::NAN);
+        // SAFETY: both output pointers are valid for the call. Missing readings stay NaN.
+        unsafe {
+            mymfc_gpu_stats(&mut usage, &mut bytes);
+            (mymfc_metal_temperature(), usage, bytes)
+        }
     };
     #[cfg(test)]
-    let temp = f64::NAN;
-    Ok(vec![metal_card(temp)])
+    let (temp, usage, bytes) = (f64::NAN, f64::NAN, f64::NAN);
+    Ok(vec![with_stats(metal_card(temp), usage, bytes)])
 }
 
 pub fn metal_rate(line: &str) -> Option<(u32, u64)> {
@@ -184,7 +198,7 @@ mod tests {
         time::{Duration, Instant},
     };
     #[test]
-    fn pins_match_and_only_cpu_or_metal_is_allowed() {
+    fn pins_match_and_only_one_metal_device_is_allowed() {
         let script = include_str!("../../../../scripts/build-macos-mining.sh");
         for (file, hash) in PINS {
             assert!(script.contains(&format!("{hash}  {file}")));
@@ -195,8 +209,10 @@ mod tests {
         c.gpu = METAL_ID.into();
         assert!(validate_device(&c).is_ok());
         c.smart.enabled = true;
-        assert!(validate_device(&c).is_err());
-        c.smart.enabled = false;
+        assert!(validate_device(&c).is_ok());
+        c.devices.hybrid = true;
+        assert!(validate_device(&c).is_ok());
+        c.devices.hybrid = false;
         c.devices.extra.push("unknown".into());
         assert!(validate_device(&c).is_err());
         c.devices.extra.clear();
@@ -236,6 +252,19 @@ mod tests {
         ] {
             assert_eq!(metal_rate(line), None);
         }
+    }
+    #[test]
+    fn utilization_is_independent_of_thermal_safety() {
+        let card = with_stats(metal_card(f64::NAN), 37., 3145728.);
+        assert_eq!(
+            (card.usage, card.used, card.temp),
+            (Some(37), Some(3), None)
+        );
+        for invalid in [-1., f64::NAN, f64::INFINITY] {
+            let card = with_stats(metal_card(60.), invalid, invalid);
+            assert_eq!((card.usage, card.used, card.temp), (None, None, Some(60)));
+        }
+        assert_eq!(with_stats(metal_card(60.), 101., 0.).usage, None);
     }
     #[test]
     fn temperature_fails_closed_and_rounds_up() {

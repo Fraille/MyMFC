@@ -136,7 +136,7 @@ function DeviceMode({
             save({
               ...config,
               cpu: e.target.value === "cpu",
-              gpu: macos ? (e.target.value === "gpu" ? METAL_ID : "") : config.gpu,
+              gpu: macos ? (e.target.value === "cpu" ? "" : METAL_ID) : config.gpu,
               devices: {
                 ...config.devices,
                 hybrid: e.target.value === "hybrid",
@@ -147,7 +147,7 @@ function DeviceMode({
         >
           <option value="gpu">{macos ? "Apple GPU · Metal" : "NVIDIA CUDA"}</option>
           <option value="cpu">CPU</option>
-          {!macos && <option value="hybrid">Hybrid · CPU + GPU</option>}
+          <option value="hybrid">{macos ? "Hybrid · CPU + Metal" : "Hybrid · CPU + GPU"}</option>
         </select>
       </label>
       {(config.cpu || config.devices.hybrid) && (
@@ -364,7 +364,7 @@ function App() {
   }
   async function save(config: Config) {
     try {
-      if (macos && config.tray !== c?.tray) {
+      if ((linux || macos) && config.tray !== c?.tray) {
         setSavingTray(true);
         await invoke("save_tray", { enabled: config.tray });
       } else await invoke("save", { config });
@@ -376,6 +376,7 @@ function App() {
             ? {
                 ...previous,
                 load: config.load,
+                tray: config.tray,
                 ...(config.cpu !== c?.cpu ||
                 config.devices.hybrid !== c?.devices.hybrid
                   ? {
@@ -395,7 +396,7 @@ function App() {
     } catch (e) {
       setError(String(e));
     } finally {
-      if (macos) setSavingTray(false);
+      if (linux || macos) setSavingTray(false);
     }
   }
   async function stop(urgent = false, again = false) {
@@ -426,6 +427,30 @@ function App() {
             : "";
   const unsafeTemperature = (macos && invalidCard) || cards.some(
     (g) => g?.temp == null || g.temp >= c.limit,
+  );
+  const background = (
+    <>
+      <label className="pair">
+        Keep running in the {macos ? "menu bar" : "tray"} on minimize or close
+        <input
+          type="checkbox"
+          checked={c.tray}
+          disabled={savingTray || (!trayAvailable && !c.tray) || (active && !linux && !macos)}
+          onChange={(e) => save({ ...c, tray: e.target.checked })}
+        />
+      </label>
+      {(linux || macos) && (
+        <small>
+          {!trayAvailable
+            ? macos
+              ? "Menu bar unavailable. Closing MyMFC stops mining and exits."
+              : "System tray unavailable. Closing MyMFC stops mining and exits. Enable AppIndicator support on your desktop to use the tray."
+            : c.tray
+              ? "Minimizing or closing hides MyMFC. Active sessions continue. Choose Stop and quit to exit."
+              : "Closing stops mining and exits. Hide MyMFC keeps active sessions running."}
+        </small>
+      )}
+    </>
   );
   const payout = (
     <>
@@ -515,7 +540,7 @@ function App() {
           }
           onClick={() => changes.current?.showModal()}
         >
-          <span>{macos ? "v0.9.0" : "v0.8.0"}</span> {updates.result ? "NEW" : "DEV"}
+          <span>{linux || macos ? "v0.9.1" : "v0.8.0"}</span> {updates.result ? "NEW" : "DEV"}
         </button>
         <dialog ref={changes}>
           <header>
@@ -527,7 +552,8 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
-          {macos && <p>0.9.0 · Apple Silicon CPU and Metal GPU mining with sync checks.</p>}
+          {linux && <p>0.9.1 · Hardware monitoring, tray controls and background settings.</p>}
+          {macos && <p>0.9.1 · Hybrid CPU + Metal, Smart Mining, hardware monitoring and menu bar controls.</p>}
           <p>
             0.8.0 · Linux preview with local mining, encrypted wallets and
             Mainnet data.
@@ -679,7 +705,7 @@ function App() {
                   action={
                     <span className="muted">
                       {c.devices.hybrid
-                        ? "CPU + CUDA"
+                        ? (macos ? "CPU + Metal" : "CPU + CUDA")
                         : c.cpu
                           ? "CPU"
                           : macos ? "Metal" : "NVIDIA CUDA"}
@@ -750,26 +776,11 @@ function App() {
                         ))}
                       </select>
                     </label>
-                    {!macos && <label className="pair">
-                      Keep running in the tray on minimize or close
-                      <input
-                        disabled={active || (!trayAvailable && !c.tray)}
-                        type="checkbox"
-                        checked={c.tray}
-                        onChange={(e) => save({ ...c, tray: e.target.checked })}
-                      />
-                    </label>}
-                    {!macos && !trayAvailable && (
-                      <small>
-                        System tray unavailable. Closing MyMFC stops mining and
-                        exits. Enable AppIndicator support on your desktop to
-                        use the tray.
-                      </small>
-                    )}
+                    {background}
                     {active && (
                       <small>
-                        Stop mining to change device, safety, refresh or tray
-                        settings.
+                        Stop mining to change device, safety or refresh settings.
+                        {!linux && !macos && " Tray settings are also locked."}
                       </small>
                     )}
                     <div className="pair">Public payout{payout}</div>
@@ -784,6 +795,7 @@ function App() {
                     <div className="pair">Components<b className={ok ? "" : "bad"}>{verification}</b></div>
                     <small>Start mining launches the local node. Mining waits for Mainnet sync. The first sync can use substantial disk space and network traffic.</small>
                     {c.cpu ? <small>Start with one thread. MyMFC cannot monitor CPU temperature. Stop mining before closing the lid.</small> : <>
+                      {c.devices.hybrid && <small>CPU threads stay fixed. Only GPU temperature is monitored. A GPU safety stop ends both workers.</small>}
                       <div className="pair">Metal GPU<b className={unsafeTemperature ? "bad" : ""}>
                         {!selected ? "Checking…" : selected.temp == null ? "Sensor unavailable" : selected.temp + " °C"}
                       </b></div>
@@ -793,7 +805,7 @@ function App() {
                 </Panel>}
                 {!c.cpu && <Schedule config={c} save={save} />}
               </div>
-              {!macos && !c.cpu && <SmartMining config={c} save={save} linux={linux} />}
+              {!c.cpu && <SmartMining macos={macos} config={c} save={save} linux={linux} />}
               <div className="account-line">
                 {active && page === "Mining" && (
                   <button
@@ -997,7 +1009,7 @@ function App() {
             />
           )}
           {page === "Analytics" && (
-            <Analytics race={race?.error ? undefined : r} />
+            <Analytics macos={macos} race={race?.error ? undefined : r} />
           )}
           {page === "History" && (
             <>
@@ -1077,17 +1089,8 @@ function App() {
               {macos ? (<>
                 <Panel title="macOS preview">
                   <div className="rows">
-                    <div className="pair">MyMFC<b>0.9.0-dev.5 · Apple Silicon</b></div>
-                    <label className="pair">
-                      Keep running in the menu bar on close
-                      <input type="checkbox" checked={c.tray} disabled={savingTray || (!trayAvailable && !c.tray)}
-                        onChange={(e) => save({ ...c, tray: e.target.checked })} />
-                    </label>
-                    <small>{!trayAvailable
-                      ? "Menu bar unavailable. Closing MyMFC stops mining and exits."
-                      : c.tray
-                        ? "Closing hides MyMFC and keeps mining active. Choose Quit MyMFC to stop and exit."
-                        : "Closing stops mining and exits. Hide MyMFC keeps active sessions running."}</small>
+                    <div className="pair">MyMFC<b>0.9.1-dev.3 · Apple Silicon</b></div>
+                    {background}
                     <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. CPU and Metal mining require the bundled ARM64 components.</p>
                     <small>Screen capture is not blocked. Privacy mode hides wallet details in this window.</small>
                   </div>
@@ -1097,15 +1100,10 @@ function App() {
                 <Panel title="Linux preview">
                   <div className="rows">
                     <div className="pair">
-                      MyMFC<b>0.8.0-dev.3 · x86_64</b>
+                      MyMFC<b>0.9.1-dev.3 · x86_64</b>
                     </div>
-                    <p>
-                      CPU, NVIDIA CUDA and Hybrid require the optional mining
-                      package.{" "}
-                      {trayAvailable && c.tray
-                        ? "Closing hides MyMFC in the tray. Choose Stop and quit to exit."
-                        : "Closing MyMFC stops mining."}
-                    </p>
+                    {background}
+                    <p>CPU, NVIDIA CUDA and Hybrid require the optional mining package.</p>
                     <button
                       className="link"
                       onClick={() => external("releases")}
@@ -1245,7 +1243,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · {macos ? "0.9.0" : "0.8.0"}{" "}
+                    MyMFC for MFCoin 2.0 · {linux || macos ? "0.9.1" : "0.8.0"}{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>

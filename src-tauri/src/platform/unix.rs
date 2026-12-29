@@ -60,6 +60,7 @@ pub fn linux_command(command: &str) -> bool {
         || matches!(
             command,
             "configuration"
+                | "save_tray"
                 | "preferences"
                 | "save_notifications"
                 | "notification_privacy"
@@ -149,11 +150,11 @@ mod mining;
 pub(crate) use components::*;
 #[cfg(target_os = "linux")]
 pub(crate) use mining::*;
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
 mod idle;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use idle::idle_seconds;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn idle_seconds() -> Option<u32> {
     None
 }
@@ -192,14 +193,28 @@ mod unavailable {
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) use unavailable::*;
-pub struct Meter;
-impl Meter {
-    pub fn new() -> Self {
-        Self
+mod energy;
+pub use energy::Meter;
+
+#[tauri::command]
+pub fn save_tray(rig: crate::App, enabled: bool) -> Result<(), String> {
+    persist_tray(&rig, enabled)
+}
+
+pub(crate) fn persist_tray(rig: &crate::Rig, enabled: bool) -> Result<(), String> {
+    if enabled && !rig.tray_available() {
+        return Err("Background controls unavailable.".into());
     }
-    pub fn sample(&mut self) -> Option<(f64, f64)> {
-        None
-    }
+    let mut current = rig.config.lock().unwrap();
+    let mut next = current.clone();
+    next.tray = enabled;
+    rig.store
+        .lock()
+        .unwrap()
+        .save(&next)
+        .map_err(|_| "Could not save background settings.")?;
+    *current = next;
+    Ok(())
 }
 
 pub fn local_time() -> Option<LocalTime> {
@@ -293,6 +308,50 @@ pub mod desktop {
 mod tests {
     use super::*;
     #[test]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn background_preference_only_changes_tray_and_requires_a_live_host() {
+        let rig = crate::Rig::new(
+            Default::default(),
+            File::open("/dev/null").unwrap(),
+            crate::Store::open(Path::new(":memory:")).unwrap(),
+        )
+        .unwrap();
+        let available = |ready| {
+            #[cfg(target_os = "macos")]
+            rig.menu_ready
+                .store(ready, std::sync::atomic::Ordering::Release);
+            #[cfg(target_os = "linux")]
+            rig.tray
+                .lock()
+                .unwrap()
+                .update(ready, std::time::Instant::now());
+        };
+        assert!(persist_tray(&rig, true).is_err());
+        available(true);
+        assert!(!rig.use_tray());
+        let mut expected = rig.config.lock().unwrap().clone();
+        rig.live.lock().unwrap().begin(&expected).unwrap();
+        persist_tray(&rig, true).unwrap();
+        expected.tray = true;
+        assert!(rig.use_tray());
+        assert!(rig.store.lock().unwrap().config().unwrap() == expected);
+        assert!(!rig.cancelled());
+        available(false);
+        assert!(!rig.use_tray());
+        available(true);
+        assert!(rig.use_tray());
+        available(false);
+        persist_tray(&rig, false).unwrap();
+        expected.tray = false;
+        assert!(rig.store.lock().unwrap().config().unwrap() == expected);
+        assert!(!rig.cancelled());
+        available(true);
+        persist_tray(&rig, true).unwrap();
+        assert!(rig.begin_quit());
+        assert!(!rig.use_tray());
+    }
+
+    #[test]
     fn macos_wallet_boundary() {
         for name in [
             "preferences",
@@ -311,7 +370,7 @@ mod tests {
         ] {
             assert!(macos_command(name));
         }
-        assert!(!linux_command("save_tray"));
+        assert!(linux_command("save_tray"));
         for name in [
             "local_accounts",
             "new_phrase",
@@ -409,7 +468,7 @@ mod tests {
 
         #[cfg(not(target_os = "linux"))]
         assert!(idle_seconds().is_none());
-        assert!(Meter::new().sample().is_none());
+        assert!(Meter::new().sample(&mut []).is_none());
         #[cfg(not(target_os = "linux"))]
         assert!(desktop::show("Test", "").is_err());
     }

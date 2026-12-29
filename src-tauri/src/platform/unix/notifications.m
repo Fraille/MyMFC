@@ -1,3 +1,12 @@
+#import <AppKit/AppKit.h>
+
+// A minimized NSWindow need not resize. Observe only the main window, never a payment sheet.
+void mymfc_observe_minimize(void *window, void (*callback)(void)) {
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidMiniaturizeNotification
+        object:(__bridge NSWindow *)window queue:NSOperationQueue.mainQueue
+        usingBlock:^(NSNotification *note) { (void)note; callback(); }];
+}
+
 // The notification center holds a weak delegate. Keep it alive until process exit.
 #import <UserNotifications/UserNotifications.h>
 
