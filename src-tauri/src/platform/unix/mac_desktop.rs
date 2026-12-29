@@ -65,6 +65,10 @@ pub fn install(app: &tauri::AppHandle) -> Result<()> {
         .text("mac-show", "Show MyMFC")
         .text("mac-hide", "Hide MyMFC")
         .separator()
+        .text("mac-logs", "Open mining logs")
+        .text("mac-stop", "Stop mining")
+        .text("mac-emergency", "Emergency stop")
+        .separator()
         .text("mac-quit", "Quit MyMFC")
         .build()?;
     TrayIconBuilder::with_id("mymfc-menu")
@@ -86,6 +90,14 @@ pub fn install(app: &tauri::AppHandle) -> Result<()> {
                     let _ = window.hide();
                 }
             }
+            "mac-logs" => {
+                app.state::<Arc<Rig>>()
+                    .console_request
+                    .fetch_add(1, Ordering::Relaxed);
+                crate::show(app);
+            }
+            "mac-stop" => app.state::<Arc<Rig>>().halt(false),
+            "mac-emergency" => app.state::<Arc<Rig>>().halt(true),
             "mac-quit" => crate::quit(app),
             _ => {}
         })

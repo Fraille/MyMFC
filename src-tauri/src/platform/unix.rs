@@ -32,6 +32,14 @@ pub fn macos_command(command: &str) -> bool {
             command,
             "configuration"
                 | "save_tray"
+                | "integrity"
+                | "save"
+                | "start"
+                | "stop"
+                | "clear_logs"
+                | "local_analytics"
+                | "export_analytics"
+                | "history"
                 | "preferences"
                 | "save_notifications"
                 | "notification_privacy"
@@ -106,8 +114,35 @@ pub fn restrict_new_files() {
     }
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
 mod components;
+#[cfg(target_os = "macos")]
+mod mac_mining;
+#[cfg(target_os = "macos")]
+pub(crate) use mac_mining::*;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub fn stop(child: &mut std::process::Child, immediate: bool) {
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+    if !immediate && matches!(child.try_wait(), Ok(None)) {
+        // SAFETY: caller exclusively owns the unreaped child.
+        unsafe {
+            libc::kill(child.id() as i32, libc::SIGINT);
+        }
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) {
+            if matches!(child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 #[cfg(target_os = "linux")]
 mod mining;
 #[cfg(target_os = "linux")]
@@ -122,7 +157,7 @@ pub(crate) use idle::idle_seconds;
 pub fn idle_seconds() -> Option<u32> {
     None
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod unavailable {
     use super::*;
     use crate::platform::Gpu;
@@ -155,7 +190,7 @@ mod unavailable {
         let _ = child.wait();
     }
 }
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) use unavailable::*;
 pub struct Meter;
 impl Meter {
@@ -265,6 +300,14 @@ mod tests {
             "notification_privacy",
             "test_notification",
             "save_tray",
+            "start",
+            "stop",
+            "integrity",
+            "save",
+            "history",
+            "local_analytics",
+            "export_analytics",
+            "clear_logs",
         ] {
             assert!(macos_command(name));
         }
@@ -293,14 +336,7 @@ mod tests {
         ] {
             assert!(macos_command(name) && linux_command(name));
         }
-        for name in [
-            "start",
-            "save",
-            "integrity",
-            "install_update",
-            "show_notification",
-            "unknown",
-        ] {
+        for name in ["install_update", "show_notification", "unknown"] {
             assert!(!macos_command(name));
         }
     }

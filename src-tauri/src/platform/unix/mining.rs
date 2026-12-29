@@ -9,8 +9,6 @@ use std::{
     },
     process::{Child, Command, Stdio},
     sync::Mutex,
-    thread,
-    time::{Duration, Instant},
 };
 
 pub const MINING_AVAILABLE: bool = cfg!(target_arch = "x86_64");
@@ -85,26 +83,9 @@ impl Drop for Job {
         self.terminate()
     }
 }
-pub fn stop(child: &mut Child, immediate: bool) {
-    if !immediate && matches!(child.try_wait(), Ok(None)) {
-        // SAFETY: caller exclusively owns the unreaped child.
-        unsafe {
-            libc::kill(child.id() as i32, libc::SIGINT);
-        }
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(10) {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::stop;
     use super::*;
     #[test]
     fn missing_temperature_is_unknown() {

@@ -80,7 +80,6 @@ function Receive({ address }: { address: string }) {
 }
 
 function Details({
-  macos,
   local,
   address,
   active,
@@ -198,15 +197,13 @@ function Details({
                 </small>
               )}
             </section>
-            {!macos && (
-              <section>
-                <small>
-                  {current
-                    ? "Current mining payout address"
-                    : "Not used for mining"}
-                </small>
-              </section>
-            )}
+            <section>
+              <small>
+                {current
+                  ? "Current mining payout address"
+                  : "Not used for mining"}
+              </small>
+            </section>
           </>,
           side,
         )}
@@ -259,16 +256,14 @@ function Details({
             )}
 
             <div className="walletSetting">
-              {!macos && (
-                <div>
-                  Mining payout{" "}
-                  <small>
-                    {current ? "Current payout address" : "Not used for mining"}
-                  </small>
-                </div>
-              )}
+              <div>
+                Mining payout{" "}
+                <small>
+                  {current ? "Current payout address" : "Not used for mining"}
+                </small>
+              </div>
               <div className="walletActions">
-                {!macos && !current && (
+                {!current && (
                   <>
                     <button
                       disabled={active || busy}
@@ -289,7 +284,7 @@ function Details({
                 )}
               </div>
               {message && <small role="status">{message}</small>}
-              {!macos && active && !current && (
+              {active && !current && (
                 <small>Stop mining before changing the payout address.</small>
               )}
             </div>

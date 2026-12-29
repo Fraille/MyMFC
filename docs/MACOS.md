@@ -1,4 +1,4 @@
-# Apple Silicon preview · 0.9.0-dev.3
+# Apple Silicon preview · 0.9.0-dev.5
 
 The macOS overlay targets arm64 and leaves the shared Windows and Ubuntu version unchanged. This is a local, ad hoc signed development app. It has no Developer ID signature, notarization or automatic updates.
 
@@ -11,7 +11,7 @@ npm ci
 npm run lint
 npm test
 cargo test --locked --manifest-path src-tauri/Cargo.toml
-npm run tauri build -- --ci --bundles app -- --locked
+scripts/build-macos-mining.sh
 app=src-tauri/target/release/bundle/macos/MyMFC.app
 codesign --verify --strict --deep "$app"
 node scripts/check-wallet-worker.mjs "$app/Contents/MacOS/mymfc"
@@ -32,14 +32,24 @@ Use only disposable empty accounts. This preview connects to Mainnet. Stop scree
 
 Local keys use the shared Argon2id and XChaCha20-Poly1305 vault in wallet-v1.sqlite. Backups contain one encrypted account. The app stores public addresses, aliases, contacts and transaction metadata locally without encryption. The explorer at mf.life receives the selected address and requesting IP. Payment review also queries the Mainnet RPC service.
 
-Mining and updates remain unavailable on macOS.
+## Apple Silicon CPU and Metal mining
+
+The build script verifies the pinned MFC Miner 1.9.4 disk image, mounts it read-only and copies the signed ARM64 mfc-node 0.2.2 and MFCMetalMiner executables, Mainnet specification and notices. It accepts an optional local DMG path. No helper runs during packaging. A plain Tauri build omits the optional components. Rebuild with the script for mining. See [component provenance](../THIRD_PARTY_NOTICES.md).
+
+- Open Settings → Mining components and choose Verify files. The app checks the bundled files at startup and before launching either executable. Check available disk space before initial sync. The database grows under the preview profile in node-data.
+- Set a public Mainnet payout address in Settings or select Use for mining in Manage. No local wallet or private key is required. In Mining setup → Mining device choose CPU or Apple GPU · Metal. New profiles default to CPU with one thread. The app remembers the last selection and always opens idle.
+- CPU uses the selected number of node mining threads. CPU temperature monitoring is unavailable.
+- Metal runs one GPU worker and sets the node mining thread count to zero. Choose a GPU load of 25%, 50%, 75% or 100%, or use the schedule. This controls active time. Hardware shows temperature and reported hashrate. Power, utilization, dedicated VRAM, Hybrid, multi-GPU and Smart Mining are unavailable on this target.
+- Selecting Metal enables read-only GPU temperature checks. Choose a stop limit from 65 to 85 °C. The hottest valid AppleSMC reading is rounded up. Missing readings, samples eight seconds old or a reading at the limit prevent mining. The upstream sensor list was verified on M4 Max and may be unavailable on other Macs. If Sensor unavailable persists, choose CPU manually.
+- Start mining is a manual action. It creates a node network identity if needed and starts local sync. Mining waits for the expected genesis, connected peers, completed sync and a recent public Mainnet reference. Check Node, Logs, Hardware and History. Stop mining closes the gate and requests a normal shutdown. Emergency stop can require database recovery.
+- Closing with menu bar mode enabled leaves an active session running. Use Stop mining or Quit MyMFC to stop. Keep the Mac awake during sync. Native sensor compatibility, node sync, live hashrate and rewards remain unverified in this preview.
 
 ## Menu bar and Notification Center
 
-Launch the bundled MyMFC.app. The bare executable has no notification identity. Select the MyMFC icon in the menu bar for Show MyMFC, Hide MyMFC and Quit MyMFC. Minimize uses the Dock.
+Launch the bundled MyMFC.app. The bare executable has no notification identity. Select the MyMFC icon in the menu bar for window controls, mining logs, normal and emergency stop, and Quit MyMFC. Minimize uses the Dock.
 
 1. In Settings turn on Keep running in the menu bar on close. Close the window and reopen it from the menu bar or Dock. Hiding locks the wallet view. Check that the preference survives a restart. If the menu cannot be created, closing exits.
 2. In Settings → Notifications click Send test. Allow the macOS prompt to display a test without wallet details. Check Notification Center and click the alert to bring MyMFC forward. If delivery is blocked, check System Settings → Notifications → MyMFC and Focus. A successful request does not guarantee a visible banner.
-3. Incoming, finalized and failed or expired alerts are off by default. Enable only the categories you want. Incoming alerts query public local and watch addresses at mf.life about once per minute, even when locked. The first poll sets a baseline. Only the latest 30 events are checked. Outgoing alerts check pending receipts without submitting payments.
+3. Wallet, block, mining stop and node disconnect alerts are off by default. Enable only the categories you want. Incoming alerts query public local and watch addresses at mf.life about once per minute, even when locked. The first poll sets a baseline. Only the latest 30 events are checked. Outgoing alerts check pending receipts without submitting payments.
 4. Amounts are hidden by default. Privacy mode always masks amounts in new alerts. Previous notifications can remain visible in Notification Center or on the lock screen.
 5. Quit MyMFC stops background checks. Disable the close preference to restore the default exit behavior.

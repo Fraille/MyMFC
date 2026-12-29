@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import {
+  METAL_ID,
   coins,
   duration,
   fmt,
@@ -135,37 +136,45 @@ export function Hardware({
               }
               unit={g.temp == null ? "" : "°C"}
             />
-            <Metric
-              label="Power draw"
-              value={g.watts?.toFixed(1) ?? "—"}
-              unit={g.watts == null ? "" : "W"}
-            />
-          </div>
-          <div className="gauge">
-            <div className="pair">
-              GPU utilization
-              <b>{g.usage == null ? "Unavailable" : g.usage + "%"}</b>
-            </div>
-            {g.usage != null && (
-              <Meter label="GPU utilization" value={g.usage} />
+            {g.uuid === METAL_ID ? (
+              <Metric label="Stop limit" value={limit} unit="°C" />
+            ) : (
+              <Metric
+                label="Power draw"
+                value={g.watts?.toFixed(1) ?? "—"}
+                unit={g.watts == null ? "" : "W"}
+              />
             )}
           </div>
-          <div className="gauge">
-            <div className="pair">
-              VRAM
-              <b>
-                {g.used != null && g.total
-                  ? (g.used / 1024).toFixed(1) +
-                    " / " +
-                    (g.total / 1024).toFixed(1) +
-                    " GiB"
-                  : "Unavailable"}
-              </b>
-            </div>
-            {g.total != null && g.total > 0 && g.used != null && (
-              <Meter label="VRAM used" value={(100 * g.used) / g.total} />
-            )}
-          </div>
+          {g.uuid !== METAL_ID && (
+            <>
+              <div className="gauge">
+                <div className="pair">
+                  GPU utilization
+                  <b>{g.usage == null ? "Unavailable" : g.usage + "%"}</b>
+                </div>
+                {g.usage != null && (
+                  <Meter label="GPU utilization" value={g.usage} />
+                )}
+              </div>
+              <div className="gauge">
+                <div className="pair">
+                  VRAM
+                  <b>
+                    {g.used != null && g.total
+                      ? (g.used / 1024).toFixed(1) +
+                        " / " +
+                        (g.total / 1024).toFixed(1) +
+                        " GiB"
+                      : "Unavailable"}
+                  </b>
+                </div>
+                {g.total != null && g.total > 0 && g.used != null && (
+                  <Meter label="VRAM used" value={(100 * g.used) / g.total} />
+                )}
+              </div>
+            </>
+          )}
         </>
       ) : (
         <Empty>{error ?? "Reading NVIDIA sensors…"}</Empty>

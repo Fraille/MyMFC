@@ -87,43 +87,41 @@ export function Notifications({
         Changes save automatically.
       </small>
       {settings &&
-        groups
-          .filter(([group]) => !macos || group !== "Mining")
-          .map(([group, items]) => (
-            <fieldset className="rows" key={group} disabled={busy}>
-              <legend>{group}</legend>
-              {items.map(([key, label]) => (
-                <label className="pair" key={key}>
-                  {label}
-                  <input
-                    type="checkbox"
-                    checked={settings[key]}
-                    onChange={(e) =>
-                      apply({ ...settings, [key]: e.target.checked })
-                    }
-                  />
-                </label>
-              ))}
-              {group === "Wallet" && (
-                <small>
-                  Incoming alerts check public addresses of local and watch-only
-                  accounts at mf.life every minute, even when Wallet is locked.
-                  The first check skips past activity.
-                </small>
-              )}
-              {group === "Privacy" && (
-                <small>
-                  {privacy
-                    ? "Privacy mode is on. New alerts always hide amounts."
-                    : macos
-                      ? "macOS may show alerts on the lock screen and keep them in Notification Center."
-                      : linux
-                        ? "Your desktop may show alerts on the lock screen and keep them in notification history."
-                        : "Windows may show notifications on the lock screen and keep them in Notification Center."}
-                </small>
-              )}
-            </fieldset>
-          ))}
+        groups.map(([group, items]) => (
+          <fieldset className="rows" key={group} disabled={busy}>
+            <legend>{group}</legend>
+            {items.map(([key, label]) => (
+              <label className="pair" key={key}>
+                {label}
+                <input
+                  type="checkbox"
+                  checked={settings[key]}
+                  onChange={(e) =>
+                    apply({ ...settings, [key]: e.target.checked })
+                  }
+                />
+              </label>
+            ))}
+            {group === "Wallet" && (
+              <small>
+                Incoming alerts check public addresses of local and watch-only
+                accounts at mf.life every minute, even when Wallet is locked.
+                The first check skips past activity.
+              </small>
+            )}
+            {group === "Privacy" && (
+              <small>
+                {privacy
+                  ? "Privacy mode is on. New alerts always hide amounts."
+                  : macos
+                    ? "macOS may show alerts on the lock screen and keep them in Notification Center."
+                    : linux
+                      ? "Your desktop may show alerts on the lock screen and keep them in notification history."
+                      : "Windows may show notifications on the lock screen and keep them in Notification Center."}
+              </small>
+            )}
+          </fieldset>
+        ))}
       {error ? (
         <p role="alert" className="bad">
           {error}

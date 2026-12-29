@@ -131,6 +131,10 @@ function fixtures(qr) {
   const linux = location.search === "?linux";
   window.phase = linux || macos ? "Idle" : "Mining";
   if (linux || macos) settings.address = "";
+  if (macos) {
+    settings.cpu = true;
+    settings.gpu = "";
+  }
   window.calls = [];
   window.__TAURI_INTERNALS__ = {
     async invoke(cmd, args) {
@@ -189,19 +193,34 @@ function fixtures(qr) {
             consoleRequest: window.logsRequested || 0,
             devices: settings.cpu
               ? []
-              : window.two
+              : macos
                 ? [
-                    device,
                     {
                       ...device,
-                      name: "NVIDIA GeForce RTX 4070",
-                      index: 1,
-                      uuid: "second",
-                      temp: 61,
-                      watts: 115,
+                      name: "Apple GPU · Metal",
+                      uuid: "apple-metal",
+                      compute: "Metal",
+                      temp:
+                        window.metalTemp === undefined ? 56 : window.metalTemp,
+                      watts: null,
+                      usage: null,
+                      used: null,
+                      total: null,
                     },
                   ]
-                : [device],
+                : window.two
+                  ? [
+                      device,
+                      {
+                        ...device,
+                        name: "NVIDIA GeForce RTX 4070",
+                        index: 1,
+                        uuid: "second",
+                        temp: 61,
+                        watts: 115,
+                      },
+                    ]
+                  : [device],
             live: {
               phase,
               workers: mining
@@ -220,9 +239,13 @@ function fixtures(qr) {
                       ? []
                       : [
                           {
-                            id: "test",
+                            id: macos ? "apple-metal" : "test",
                             pid: 33308,
-                            load: settings.smart.enabled ? 25 : 75,
+                            load: macos
+                              ? settings.load
+                              : settings.smart.enabled
+                                ? 25
+                                : 75,
                             reason: settings.smart.enabled ? "PC in use" : null,
                             rate: 1840061234,
                           },
@@ -267,10 +290,26 @@ function fixtures(qr) {
               target: active ? 398491 : null,
               peers: active ? 8 : null,
               node: active ? 10936 : null,
-              cuda: mining ? 33308 : null,
+              cuda: mining && !macos ? 33308 : null,
               logs: [
                 [now - 7, "Node  Imported block #398490"],
-                [now - 2, "CUDA  MFC_CUDA_HASHRATE load=75 hps=1840061234"],
+                ...(macos
+                  ? mining && !settings.cpu
+                    ? [
+                        [
+                          now - 2,
+                          "Metal  MFC_METAL_HASHRATE load=" +
+                            settings.load +
+                            " hps=1840061234",
+                        ],
+                      ]
+                    : []
+                  : [
+                      [
+                        now - 2,
+                        "CUDA  MFC_CUDA_HASHRATE load=75 hps=1840061234",
+                      ],
+                    ]),
               ],
               error:
                 phase === "Error"
@@ -1425,14 +1464,84 @@ try {
   await page.goto(server.resolvedUrls.local[0] + "?macos");
   await page.getByText("No wallets yet").waitFor({ timeout: 5000 });
   assert.equal(await page.getByText("Create wallet").count(), 1);
-  assert.equal(await page.getByText("Mining control").count(), 0);
+  assert.equal(await page.getByText("Mining controls →").count(), 1);
   await page.getByRole("button", { name: "Watch address" }).click();
   await page
     .getByLabel("Public wallet address")
     .fill("mfcx1qr0q6mcy33zau35pvz8qnt87z02mzmrp04ehd7n0d4m67rg8c4axwm22jed");
   await page.getByRole("button", { name: "Add address" }).click();
   await page.getByText("Selected wallet").waitFor();
-  assert.equal(await page.getByText("Use for mining").count(), 0);
+  await walletButton("Use for mining").click();
+  await walletButton("Confirm payout").click();
+  await page.waitForFunction(() => window.saved?.address);
+  await go("Mining setup");
+  const macDevice = page.getByLabel("Mining device");
+  assert.deepEqual(
+    await macDevice
+      .locator("option")
+      .evaluateAll((opts) => opts.map((o) => o.value).sort()),
+    ["cpu", "gpu"],
+  );
+  assert.equal(await page.getByText("NVIDIA CUDA").count(), 0);
+  await page.getByLabel("CPU threads").selectOption("2");
+  await page.waitForFunction(
+    () => window.saved?.threads === 2 && window.saved?.cpu,
+  );
+  assert(await walletButton("Start mining").isEnabled());
+  assert.equal(
+    await page.evaluate(() => window.calls.includes("start")),
+    false,
+  );
+  await check("Apple Silicon CPU");
+  await macDevice.selectOption("gpu");
+  await page.waitForFunction(
+    () => window.saved?.gpu === "apple-metal" && !window.saved.cpu,
+  );
+  const ready = page
+    .locator("button:enabled")
+    .filter({ hasText: "Start mining" });
+  await ready.waitFor({ timeout: 6000 });
+  await walletButton("25%").first().click();
+  await page.waitForFunction(() => window.saved.load === 25);
+  await check("Apple Silicon Metal");
+  await capture("macOS-Metal");
+  await page.evaluate(() => {
+    window.metalTemp = null;
+  });
+  await page
+    .getByText("Sensor unavailable", { exact: true })
+    .first()
+    .waitFor({ timeout: 6000 });
+  assert(await walletButton("Start mining").isDisabled());
+  await page.evaluate(() => {
+    window.metalTemp = 50;
+  });
+  await ready.waitFor({ timeout: 6000 });
+  await go("Hardware");
+  await page.getByText(/MFCMetalMiner/).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByText(/CUDA|NVIDIA/).count(), 0);
+  await page.evaluate(() => {
+    window.phase = "Mining";
+  });
+  await page.getByText("PID 33308", { exact: true }).waitFor({ timeout: 6000 });
+  await page
+    .getByText("25% load", { exact: true })
+    .first()
+    .waitFor({ timeout: 3000 });
+  await check("Apple Silicon Metal hardware");
+  await capture("macOS-Metal-hardware");
+  await go("Mining setup");
+  assert(await macDevice.isDisabled());
+  await page.evaluate(() => {
+    window.phase = "Idle";
+  });
+  await ready.waitFor({ timeout: 6000 });
+  await macDevice.selectOption("cpu");
+  await page.waitForFunction(() => window.saved.cpu && !window.saved.gpu);
+  assert.equal(
+    await page.evaluate(() => window.calls.includes("start")),
+    false,
+  );
   await go("My wallet");
   await page.getByRole("button", { name: "Receive", exact: true }).click();
   await page.getByRole("img", { name: "Mainnet receive QR" }).waitFor();
@@ -1440,6 +1549,11 @@ try {
   assert.equal(await page.locator(".receiveQR").count(), 0);
   await page.getByTitle("Privacy mode").click();
   for (const p of [
+    "Dashboard",
+    "Hardware",
+    "Node",
+    "Logs",
+    "History",
     "Contacts",
     "Manage",
     "Overview",
@@ -1456,9 +1570,9 @@ try {
   await page.waitForFunction(() => window.menuBar);
   await page.getByText(/Choose Quit MyMFC/).waitFor();
   await toggles.last().waitFor();
-  assert.equal(await toggles.count(), 4);
+  assert.equal(await toggles.count(), 7);
   assert(await toggles.last().isChecked());
-  assert.equal(await alerts.getByText(/Windows|Mining|Block found/).count(), 0);
+  assert.equal(await alerts.getByText(/Windows|CUDA/).count(), 0);
   await alerts.getByLabel("MFC received").check();
   await page.waitForFunction(() => window.notificationPrefs?.incoming);
   await page.getByTitle("Privacy mode").click();
@@ -1492,6 +1606,10 @@ try {
         (cmd) =>
           ![
             "save_tray",
+            "save",
+            "history",
+            "integrity",
+            "local_analytics",
             "preferences",
             "save_notifications",
             "test_notification",

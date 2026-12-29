@@ -4,7 +4,7 @@ Independent desktop app by [Fraille](https://fraille.com). Development version 0
 
 ## macOS preview
 
-The [Apple Silicon development build](docs/MACOS.md) supports encrypted local wallets, phrase import, portable backups, watch addresses, QR codes, contacts and Mainnet transfers. The app uses a separate preview profile and requires native AppKit confirmation before signing. [Menu bar controls and wallet alerts](docs/MACOS.md#menu-bar-and-notification-center) are available in Settings. Screen capture remains possible. Use disposable accounts during development.
+The [Apple Silicon development build](docs/MACOS.md) supports encrypted local wallets, phrase import, portable backups, watch addresses, QR codes, contacts and Mainnet transfers. The app uses a separate preview profile and requires native AppKit confirmation before signing. [Menu bar controls and wallet alerts](docs/MACOS.md#menu-bar-and-notification-center) are available in Settings. The [CPU and Metal build](docs/MACOS.md#apple-silicon-cpu-and-metal-mining) includes a native ARM64 node. Mining requires a manual start and Mainnet sync. Apple GPU mining also requires a supported temperature sensor. Live mining remains unverified. Screen capture remains possible. Use disposable accounts during development.
 
 ## Ubuntu preview
 

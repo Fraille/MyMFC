@@ -32,6 +32,10 @@ export type Card = {
   driver: string;
   compute: string;
 };
+export const METAL_ID = "apple-metal";
+export function supportedGpu(g: Card) {
+  return g.uuid === METAL_ID ? g.compute === "Metal" : Number(g.compute) >= 7.5;
+}
 export type Live = {
   workers: {
     id: string;

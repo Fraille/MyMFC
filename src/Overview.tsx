@@ -1,6 +1,8 @@
 import { useState, useRef } from "react";
 import { ChevronRight, Check, Minus } from "lucide-react";
 import {
+  METAL_ID,
+  supportedGpu,
   clock,
   rate,
   coins,
@@ -69,7 +71,7 @@ export function Overview({
   const [period, setPeriod] = useState("1h");
   const running = !["Idle", "Error"].includes(l.phase);
   const elapsed = duration(Math.floor(Date.now() / 1000) - l.started);
-  const capable = gpu != null && Number(gpu.compute) >= 7.5;
+  const capable = gpu != null && supportedGpu(gpu);
   const ready =
     allReady &&
     verification === "Verified" &&
@@ -151,7 +153,7 @@ export function Overview({
               {!c.cpu && (
                 <>
                   <CheckRow
-                    label="CUDA device"
+                    label={c.gpu === METAL_ID ? "Metal device" : "CUDA device"}
                     ok={!!c.gpu && capable}
                     value={
                       !c.gpu

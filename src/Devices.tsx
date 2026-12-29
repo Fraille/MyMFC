@@ -1,4 +1,4 @@
-import { type Config, type Snapshot, rate } from "./data";
+import { METAL_ID, type Config, type Snapshot, rate } from "./data";
 import { Panel, Hardware } from "./panels";
 export const ids = (c: Config) =>
   c.cpu ? [] : [c.gpu, ...c.devices.extra].filter(Boolean);
@@ -193,13 +193,14 @@ export function Monitors({ c, snap }: Info) {
     </>
   );
 }
-export function Engine({ c, snap }: Info) {
+export function Engine({ c, snap, unix }: Info & { unix: boolean }) {
   const l = snap.live;
   return (
     <Panel cls="groupEngine" title="Mining engine">
       <div className="rows">
         <div className="pair">
-          mfc-node.exe<b>{l.node ? "PID " + l.node : "Stopped"}</b>
+          mfc-node{unix ? "" : ".exe"}
+          <b>{l.node ? "PID " + l.node : "Stopped"}</b>
         </div>
         {(c.cpu || c.devices.hybrid) && (
           <div className="pair">
@@ -213,24 +214,32 @@ export function Engine({ c, snap }: Info) {
             return (
               <div className="engineDevice" key={id}>
                 <div className="pair">
-                  {label(snap, id)} · MFCCudaMiner.exe
+                  {id === METAL_ID
+                    ? "MFCMetalMiner"
+                    : label(snap, id) +
+                      " · MFCCudaMiner" +
+                      (unix ? "" : ".exe")}
                   <b>{w?.pid ? "PID " + w.pid : "Stopped"}</b>
                 </div>
-                <div className="pair">
-                  Driver / Compute capability
-                  <b>{g ? g.driver + " / " + g.compute : "—"}</b>
-                </div>
+                {id !== METAL_ID && (
+                  <div className="pair">
+                    Driver / Compute capability
+                    <b>{g ? g.driver + " / " + g.compute : "—"}</b>
+                  </div>
+                )}
                 <div className="pair">
                   GPU hashrate<b>{rate(w?.rate)}</b>
                 </div>
-                <div className="pair">
-                  Efficiency
-                  <b>
-                    {w?.rate && g?.watts
-                      ? (w.rate / 1e6 / g.watts).toFixed(2) + " MH/s/W"
-                      : "—"}
-                  </b>
-                </div>
+                {id !== METAL_ID && (
+                  <div className="pair">
+                    Efficiency
+                    <b>
+                      {w?.rate && g?.watts
+                        ? (w.rate / 1e6 / g.watts).toFixed(2) + " MH/s/W"
+                        : "—"}
+                    </b>
+                  </div>
+                )}
               </div>
             );
           })}

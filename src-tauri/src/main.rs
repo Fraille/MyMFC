@@ -90,6 +90,10 @@ struct Selection {
     caps: std::collections::BTreeMap<String, u32>,
 }
 fn gpu_id(s: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    if s == platform::METAL_ID {
+        return true;
+    }
     s.len() == 40
         && s.starts_with("GPU-")
         && s.bytes().enumerate().skip(4).all(|(i, b)| {
@@ -191,6 +195,19 @@ struct Rig {
 impl Rig {
     fn new(root: PathBuf, lock: File, store: Store) -> Result<Self> {
         let c = store.config()?;
+        #[cfg(target_os = "macos")]
+        let c = if platform::validate_device(&c).is_ok() {
+            c
+        } else {
+            // New and pre-Metal profiles default to CPU, never to an implicit GPU.
+            Config {
+                cpu: true,
+                gpu: String::new(),
+                devices: Selection::default(),
+                smart: Default::default(),
+                ..c
+            }
+        };
         Ok(Self {
             #[cfg(target_os = "linux")]
             tray: Mutex::default(),
@@ -259,7 +276,11 @@ impl Rig {
         {
             PathBuf::from(platform::COMPONENT_DIR)
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
+        {
+            platform::components_dir().unwrap_or_default()
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         self.root.join("components/1.10.2")
     }
     fn cancelled(&self) -> bool {
@@ -310,9 +331,17 @@ type App<'a> = State<'a, Arc<Rig>>;
 #[tauri::command]
 fn snapshot(rig: App) -> Value {
     let hw = rig.hardware.lock().unwrap();
-    let (workload, scheduled) = rig.config.lock().unwrap().base_load();
+    let config = rig.config.lock().unwrap();
+    let (workload, scheduled) = config.base_load();
+    let devices =
+        if cfg!(target_os = "macos") && (config.cpu || hw.0.elapsed() >= Duration::from_secs(8)) {
+            &[][..]
+        } else {
+            hw.1.as_slice()
+        };
+    drop(config);
     let l = rig.live.lock().unwrap();
-    json!({"trayAvailable":rig.tray_available(),"walletEpoch":rig.wallet_epoch.load(Ordering::Relaxed),"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":hw.1,"sensorError":hw.2})
+    json!({"trayAvailable":rig.tray_available(),"walletEpoch":rig.wallet_epoch.load(Ordering::Relaxed),"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":devices,"sensorError":hw.2})
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
@@ -331,6 +360,8 @@ async fn integrity(rig: App<'_>) -> Result<(), String> {
 }
 #[tauri::command]
 fn save(rig: App, config: Config) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    platform::validate_device(&config)?;
     let mut current = rig.config.lock().unwrap();
     if config.uses_cpu() && config.threads > capacity() {
         return Err(format!("Choose between 1 and {} CPU threads.", capacity()));
@@ -413,6 +444,8 @@ fn start(rig: App) -> Result<(), String> {
     }
     let rig = rig.inner().clone();
     let config = rig.config.lock().unwrap();
+    #[cfg(target_os = "macos")]
+    platform::validate_device(&config)?;
     config.validate().map_err(|e| e.to_string())?;
     network::account(&config.address).map_err(|e| e.to_string())?;
     if config.uses_cpu() && config.threads > capacity() {
@@ -704,12 +737,13 @@ fn main() {
                 rig.menu_ready.store(ready, Ordering::Release);
             }
             notifications::start(rig.clone());
-            if cfg!(target_os = "macos") {
-                return Ok(());
-            }
             thread::spawn(move || {
-                loop {
-                    if !cfg!(target_os = "linux")
+                while !rig.exiting.load(Ordering::Acquire) {
+                    if cfg!(target_os = "macos") {
+                        if !rig.config.lock().unwrap().cpu {
+                            rig.monitor();
+                        }
+                    } else if !cfg!(target_os = "linux")
                         || rig.components().is_dir()
                         || rig.live.lock().unwrap().active()
                     {
@@ -811,8 +845,16 @@ fn main() {
         .expect("Unable to open MyMFC")
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]
-            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
-                show(_app);
+            match _event {
+                tauri::RunEvent::Reopen { .. } => show(_app),
+                tauri::RunEvent::ExitRequested {
+                    code: None, api, ..
+                } => {
+                    // Let the supervisor close the gate and flush node data before quitting.
+                    api.prevent_exit();
+                    quit(_app);
+                }
+                _ => {}
             }
         });
 }
@@ -843,6 +885,28 @@ mod tests {
             rig.finish_quit(0);
             assert_eq!(rig.emergency.load(Ordering::Acquire), !finished);
         }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn metal_profile_restores_idle_and_sensor_loss_stops_the_session() {
+        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+        let config = Config {
+            gpu: platform::METAL_ID.into(),
+            load: 25,
+            ..Default::default()
+        };
+        store.save(&config).unwrap();
+        let rig = Rig::new(PathBuf::new(), File::open("/dev/null").unwrap(), store).unwrap();
+        assert!(*rig.config.lock().unwrap() == config);
+        assert_eq!(rig.live.lock().unwrap().phase, Phase::Idle);
+        rig.live.lock().unwrap().begin(&config).unwrap();
+        // Test builds always report an unavailable sensor without accessing IOKit.
+        rig.monitor();
+        assert!(rig.cancelled());
+        assert!(rig.thermal.load(Ordering::Acquire));
+        assert!(rig.emergency.load(Ordering::Acquire));
+        assert!(!rig.restart.load(Ordering::Acquire));
     }
 
     #[test]

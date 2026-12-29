@@ -55,6 +55,8 @@ import { SmartMining } from "./SmartMining";
 import { Overview } from "./Overview";
 import { eta, useSync } from "./sync";
 import {
+  METAL_ID,
+  supportedGpu,
   duration,
   clock,
   coins,
@@ -115,11 +117,13 @@ function DeviceMode({
   capacity,
   save,
   disabled,
+  macos,
 }: {
   config: Config;
   capacity: number;
   save: (config: Config) => void;
   disabled?: boolean;
+  macos?: boolean;
 }) {
   return (
     <>
@@ -132,6 +136,7 @@ function DeviceMode({
             save({
               ...config,
               cpu: e.target.value === "cpu",
+              gpu: macos ? (e.target.value === "gpu" ? METAL_ID : "") : config.gpu,
               devices: {
                 ...config.devices,
                 hybrid: e.target.value === "hybrid",
@@ -140,9 +145,9 @@ function DeviceMode({
             })
           }
         >
-          <option value="gpu">NVIDIA CUDA</option>
+          <option value="gpu">{macos ? "Apple GPU · Metal" : "NVIDIA CUDA"}</option>
           <option value="cpu">CPU</option>
-          <option value="hybrid">Hybrid · CPU + GPU</option>
+          {!macos && <option value="hybrid">Hybrid · CPU + GPU</option>}
         </select>
       </label>
       {(config.cpu || config.devices.hybrid) && (
@@ -240,7 +245,7 @@ function App() {
     active ? 6 : 60,
     "",
     String(active),
-    !!setup && !macos,
+    !!setup,
   );
   const refresh = c?.refresh ?? 30;
   const net = usePoll<Status>("public_data", refresh, "status");
@@ -298,7 +303,7 @@ function App() {
     invoke<Setup>("configuration")
       .then((x) => {
         if (x.linux || x.macos) setPage("Wallet");
-        if (!x.macos) verify();
+        verify();
         setSetup(x);
         setDraft(x.settings);
       })
@@ -359,7 +364,7 @@ function App() {
   }
   async function save(config: Config) {
     try {
-      if (macos) {
+      if (macos && config.tray !== c?.tray) {
         setSavingTray(true);
         await invoke("save_tray", { enabled: config.tray });
       } else await invoke("save", { config });
@@ -405,7 +410,7 @@ function App() {
       <div className="p-8">{error || data?.error || "Opening MyMFC…"}</div>
     );
   const cards = ids(c).map((id) => snap.devices.find((g) => g.uuid === id));
-  const invalidCard = cards.some((g) => !g || !(Number(g.compute) >= 7.5));
+  const invalidCard = cards.some((g) => !g || !supportedGpu(g));
   const badThreads = (c.cpu || c.devices.hybrid) && c.threads > snap.capacity;
   const primary = l.workers.find((w) => w.id === c.gpu);
   const missing = badThreads
@@ -416,10 +421,10 @@ function App() {
         ? "Select GPU"
         : !ok
           ? "Check components"
-          : invalidCard
+          : invalidCard && !macos
             ? "Select GPU"
             : "";
-  const unsafeTemperature = cards.some(
+  const unsafeTemperature = (macos && invalidCard) || cards.some(
     (g) => g?.temp == null || g.temp >= c.limit,
   );
   const payout = (
@@ -453,7 +458,6 @@ function App() {
     <div
       className={
         "shell concept" +
-        (macos && !walletPage ? " publicWide" : "") +
         (rail ? " rail" : "") +
         (slim ? " slim" : "") +
         (found ? " found" : "")
@@ -470,14 +474,13 @@ function App() {
         </div>
         <nav aria-label="Main navigation">
           {(Object.keys(pages) as Page[]).map((p) => {
-            if (macos && !["Wallet", "Contacts", "Manage", "Network", "Miners", "Blocks", "Settings"].includes(p)) return null;
             const Icon = pages[p];
             return (
               <Fragment key={p}>
                 {p === "Overview" && <small>Mining</small>}
                 {p === "Wallet" && <small>Wallet</small>}
                 {p === "Network" && <small>Network</small>}
-                {(p === "Node" || (macos && p === "Settings")) && <small>System</small>}
+                {p === "Node" && <small>System</small>}
                 <button
                   aria-label={labels[p]}
                   title={labels[p]}
@@ -524,7 +527,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
-          {macos && <p>0.9.0 · Apple Silicon preview with menu bar controls, wallet notifications, encrypted backups and Mainnet transfers.</p>}
+          {macos && <p>0.9.0 · Apple Silicon CPU and Metal GPU mining with sync checks.</p>}
           <p>
             0.8.0 · Linux preview with local mining, encrypted wallets and
             Mainnet data.
@@ -679,12 +682,13 @@ function App() {
                         ? "CPU + CUDA"
                         : c.cpu
                           ? "CPU"
-                          : "NVIDIA CUDA"}
+                          : macos ? "Metal" : "NVIDIA CUDA"}
                     </span>
                   }
                 >
                   <div className="rows">
                     <DeviceMode
+                      macos={macos}
                       config={c}
                       capacity={snap.capacity}
                       save={save}
@@ -692,12 +696,12 @@ function App() {
                     />
                     {!c.cpu && (
                       <>
-                        <GpuPicker
+                        {!macos && <GpuPicker
                           c={c}
                           snap={snap}
                           active={active}
                           save={save}
-                        />
+                        />}
                         <div className="pair">
                           {c.smart.enabled ? "Base GPU load" : "GPU load"}
                           {snap.scheduled ? (
@@ -746,7 +750,7 @@ function App() {
                         ))}
                       </select>
                     </label>
-                    <label className="pair">
+                    {!macos && <label className="pair">
                       Keep running in the tray on minimize or close
                       <input
                         disabled={active || (!trayAvailable && !c.tray)}
@@ -754,8 +758,8 @@ function App() {
                         checked={c.tray}
                         onChange={(e) => save({ ...c, tray: e.target.checked })}
                       />
-                    </label>
-                    {!trayAvailable && (
+                    </label>}
+                    {!macos && !trayAvailable && (
                       <small>
                         System tray unavailable. Closing MyMFC stops mining and
                         exits. Enable AppIndicator support on your desktop to
@@ -774,9 +778,22 @@ function App() {
                     </div>
                   </div>
                 </Panel>
+                {macos && <Panel title="Apple Silicon">
+                  <div className="rows">
+                    <div className="pair">Mainnet node<b>0.2.2 · ARM64</b></div>
+                    <div className="pair">Components<b className={ok ? "" : "bad"}>{verification}</b></div>
+                    <small>Start mining launches the local node. Mining waits for Mainnet sync. The first sync can use substantial disk space and network traffic.</small>
+                    {c.cpu ? <small>Start with one thread. MyMFC cannot monitor CPU temperature. Stop mining before closing the lid.</small> : <>
+                      <div className="pair">Metal GPU<b className={unsafeTemperature ? "bad" : ""}>
+                        {!selected ? "Checking…" : selected.temp == null ? "Sensor unavailable" : selected.temp + " °C"}
+                      </b></div>
+                      <small>{unsafeTemperature ? "Metal mining requires a current GPU temperature below the stop limit. Switch to CPU if your Mac has no supported sensor." : "GPU load controls the fraction of time spent mining. Missing readings or reaching the stop limit will stop the session."}</small>
+                    </>}
+                  </div>
+                </Panel>}
                 {!c.cpu && <Schedule config={c} save={save} />}
               </div>
-              {!c.cpu && <SmartMining config={c} save={save} linux={linux} />}
+              {!macos && !c.cpu && <SmartMining config={c} save={save} linux={linux} />}
               <div className="account-line">
                 {active && page === "Mining" && (
                   <button
@@ -795,7 +812,7 @@ function App() {
           {page === "Hardware" && (
             <>
               {hardware}
-              <Engine c={c} snap={snap} />
+              <Engine c={c} snap={snap} unix={linux || macos} />
             </>
           )}
           {page === "Node" && (
@@ -811,7 +828,7 @@ function App() {
                   the application require a manual start.
                 </p>
               </Panel>
-              <Engine c={c} snap={snap} />
+              <Engine c={c} snap={snap} unix={linux || macos} />
               <button className="link" onClick={() => go("Logs")}>
                 Open logs
               </button>
@@ -1060,23 +1077,22 @@ function App() {
               {macos ? (<>
                 <Panel title="macOS preview">
                   <div className="rows">
-                    <div className="pair">MyMFC<b>0.9.0-dev.3 · Apple Silicon</b></div>
+                    <div className="pair">MyMFC<b>0.9.0-dev.5 · Apple Silicon</b></div>
                     <label className="pair">
                       Keep running in the menu bar on close
                       <input type="checkbox" checked={c.tray} disabled={savingTray || (!trayAvailable && !c.tray)}
                         onChange={(e) => save({ ...c, tray: e.target.checked })} />
                     </label>
                     <small>{!trayAvailable
-                      ? "Menu bar unavailable. Closing MyMFC exits the app."
+                      ? "Menu bar unavailable. Closing MyMFC stops mining and exits."
                       : c.tray
-                        ? "Use Show MyMFC in the menu bar or click the Dock icon to reopen. Choose Quit MyMFC to exit."
-                        : "Closing MyMFC exits the app. Use Hide MyMFC in the menu bar to keep receiving alerts."}</small>
-                    <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. Mining is unavailable.</p>
+                        ? "Closing hides MyMFC and keeps mining active. Choose Quit MyMFC to stop and exit."
+                        : "Closing stops mining and exits. Hide MyMFC keeps active sessions running."}</small>
+                    <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. CPU and Metal mining require the bundled ARM64 components.</p>
                     <small>Screen capture is not blocked. Privacy mode hides wallet details in this window.</small>
                   </div>
                 </Panel>
-                <Notifications privacy={privacy} linux={false} macos />
-              </>) : (<>
+              </>) : null}
               {linux && (
                 <Panel title="Linux preview">
                   <div className="rows">
@@ -1139,8 +1155,8 @@ function App() {
                   </div>
                 </div>
               </Panel>
-              <Notifications privacy={privacy} linux={linux} />
-              {!linux && (
+              <Notifications privacy={privacy} linux={linux} macos={macos} />
+              {!linux && !macos && (
                 <Updates
                   active={!!active}
                   state={updates}
@@ -1157,6 +1173,11 @@ function App() {
                 }
               >
                 <div className="rows">
+                  {macos ? <>
+                    <div className="pair">Node 0.2.2 + Metal · ARM64<b className={ok ? "" : "bad"}>{verification}</b></div>
+                    <code>{setup.root}/node-data</code>
+                    {!ok && <small>Use a MyMFC.app build with the verified mining components.</small>}
+                  </> : <>
                   <div className="pair">
                     {linux ? "Linux amd64" : "Windows x64"} · 1.10.2
                     <b className={ok ? "" : "bad"}>{verification}</b>
@@ -1174,9 +1195,9 @@ function App() {
                       Wallet features work without them.
                     </small>
                   )}
+                  </>}
                 </div>
               </Panel>
-              </>)}
               <Panel title="Local storage">
                 <div className="rows">
                   <code>
@@ -1239,7 +1260,7 @@ function App() {
         </div>
       </main>
 
-      {(!macos || walletPage) && <aside className="control">
+      <aside className="control">
         <header>
           <h2>{details ? "Wallet details" : "Mining control"}</h2>
           <button
@@ -1252,7 +1273,6 @@ function App() {
         </header>
         {details && <div ref={setWalletPanel} className="walletAside" />}
 
-        {macos ? <small>Mainnet · Experimental</small> : (<>
         {walletPage && (
           <button
             className="link walletToggle"
@@ -1287,7 +1307,7 @@ function App() {
                     : undefined
                 }
                 onClick={() => {
-                  if (linux && (missing === "Select GPU" || badThreads))
+                  if ((linux || macos) && (missing === "Select GPU" || badThreads))
                     go("Mining");
                   else if (missing) go("Settings");
                   else {
@@ -1309,17 +1329,17 @@ function App() {
           <>
             <section>
               <h2>Device</h2>
-              <fieldset disabled={active}>
+              {!macos && <fieldset disabled={active}>
                 <Segments
                   options={["GPU", "CPU", "Hybrid"]}
                   current={mode(c)}
                   onChange={(v) => save(switchMode(c, v, snap.capacity))}
                 />
-              </fieldset>
+              </fieldset>}
               <button className="link model" onClick={() => go("Mining")}>
                 <Cpu size={16} />
                 {c.cpu
-                  ? "CPU · " + c.threads + " threads"
+                  ? "CPU · " + c.threads + (c.threads === 1 ? " thread" : " threads")
                   : combined(c)
                     ? [
                         c.devices.hybrid ? "CPU" : null,
@@ -1330,7 +1350,7 @@ function App() {
                         .filter(Boolean)
                         .join(" + ")
                     : selected?.name.replace("NVIDIA GeForce ", "") ||
-                      "Select GPU"}
+                      (macos ? "Apple GPU · Metal" : "Select GPU")}
               </button>
               {!c.cpu && (
                 <>
@@ -1391,6 +1411,7 @@ function App() {
                       {selected?.temp == null ? "—" : selected.temp + " °C"}
                     </b>
                   </div>
+                  {!macos && <>
                   <div className="pair">
                     Power draw
                     <b>
@@ -1418,6 +1439,7 @@ function App() {
                           " GiB"}
                     </b>
                   </div>
+                  </>}
                   <div className="pair">
                     Schedule
                     <b>
@@ -1503,8 +1525,7 @@ function App() {
             </section>
           </>
         )}
-        </>)}
-      </aside>}
+      </aside>
     </div>
   );
 }

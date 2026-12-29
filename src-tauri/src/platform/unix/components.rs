@@ -1,4 +1,4 @@
-//! Linux package verification. The production entry point always requires root ownership.
+//! Shared Unix file checks. Linux packages require root ownership.
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
@@ -8,9 +8,12 @@ use std::{
     path::Path,
 };
 
+#[cfg(any(target_os = "linux", test))]
 pub const COMPONENT_DIR: &str = "/usr/lib/mymfc/mining/1.10.2";
 pub const NODE: &str = "mfc-node";
+#[cfg(any(target_os = "linux", test))]
 pub const CUDA: &str = "MFCCudaMiner";
+#[cfg(any(target_os = "linux", test))]
 const PINS: [(&str, &str); 3] = [
     (
         NODE,
@@ -42,6 +45,7 @@ fn check(mut file: File, expected: &str) -> Result<File> {
     );
     Ok(file)
 }
+#[cfg(any(target_os = "linux", test))]
 pub fn verify(dir: &Path) -> Result<Vec<File>> {
     ensure!(
         cfg!(target_arch = "x86_64") && dir == Path::new(COMPONENT_DIR),
@@ -59,7 +63,7 @@ pub fn verify(dir: &Path) -> Result<Vec<File>> {
     verify_files(dir, &PINS, 0)
 }
 
-fn verify_files(dir: &Path, pins: &[(&str, &str)], owner: u32) -> Result<Vec<File>> {
+pub(super) fn verify_files(dir: &Path, pins: &[(&str, &str)], owner: u32) -> Result<Vec<File>> {
     pins.iter()
         .map(|&(name, expected)| {
             let f = File::options()

@@ -24,6 +24,10 @@ After a trusted Tauri NSIS build, run `./scripts/test-installer.ps1 -Target src-
 
 Before distribution, check the interactive wizard at 100% and 150% on a clean Windows 11 VM as a standard user. Test WebView2 installation, network interruption, optional component verification, setup cancellation and the start menu. Use disposable accounts for profile checks. Check that launch is optional, no mining starts and uninstall preserves the profile.
 
+## Apple Silicon CPU and Metal integration
+
+Follow [the macOS build guide](MACOS.md#apple-silicon-cpu-and-metal-mining). In a new CPU profile check Verify files for the bundled node, Metal helper and spec. The Rust suite uses synthetic temperatures and rates, mock load controls and harmless sleep processes. It checks pins, worker arguments, invalid modes, stale samples, overheating, lost sync, shutdown and pipe loss. The mocked UI covers manual payout, CPU threads, switching to Metal, changing load, missing sensors and returning to CPU without a start command. Native sensor checks, node launches, helper launches and live mining each require separate explicit authorization.
+
 ## macOS desktop integration
 
 Follow the [native menu and alerts checklist](MACOS.md#menu-bar-and-notification-center) with the bundled app. Unit tests use an in-memory profile and a bare test executable to check fail-closed delivery, menu availability and persisted close behavior without prompting. UI fixtures simulate permission failure, acceptance, privacy and an unavailable menu.

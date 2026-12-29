@@ -109,7 +109,15 @@ impl Live {
     }
     fn output(&mut self, line: &str, id: &str) {
         let gpu = id != "cpu";
-        if let Some((load, rate)) = parse_rate(line, !gpu)
+        #[cfg(target_os = "macos")]
+        let sample = if id == platform::METAL_ID {
+            platform::metal_rate(line)
+        } else {
+            parse_rate(line, !gpu)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let sample = parse_rate(line, !gpu);
+        if let Some((load, rate)) = sample
             && let Some(worker) = self.workers.iter_mut().find(|w| w.id == id)
         {
             worker.sample = Some((load, rate, Instant::now()));
@@ -134,7 +142,11 @@ impl Live {
         self.log(format!(
             "{}  {}",
             if gpu {
-                format!("CUDA …{}", &id[id.len().saturating_sub(6)..])
+                if cfg!(target_os = "macos") {
+                    "Metal".to_owned()
+                } else {
+                    format!("CUDA …{}", &id[id.len().saturating_sub(6)..])
+                }
             } else {
                 "Node".into()
             },
@@ -375,10 +387,10 @@ fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, source: LogSource, p
 fn launch(job: &Job, cmd: &mut Command, rig: &Arc<Rig>, source: LogSource) -> Result<Child> {
     let mut child = job.spawn(cmd.stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     let mut l = rig.live.lock().unwrap();
-    if source.endpoint.is_none() {
+    if source.endpoint.is_some() {
+        l.node = Some(child.id());
+    } else if !cfg!(target_os = "macos") {
         l.cuda.get_or_insert(child.id());
-    } else {
-        l.node = Some(child.id())
     }
     if let Some(w) = l.workers.iter_mut().find(|w| w.id == source.device) {
         w.pid = Some(child.id());
@@ -442,6 +454,11 @@ fn selected(cards: &[Gpu], age: Duration, c: &Config) -> Result<Vec<Gpu>> {
                 "GPU {} reached the configured temperature limit",
                 g.index
             );
+            #[cfg(target_os = "macos")]
+            if g.uuid == platform::METAL_ID {
+                ensure!(g.compute == "Metal", "Apple Metal GPU unavailable");
+                return Ok(g.clone());
+            }
             ensure!(
                 g.compute.parse::<f32>()? >= 7.5,
                 "GPU {} requires CUDA compute capability 7.5 or higher",
@@ -503,19 +520,19 @@ impl Worker for Child {
         platform::stop(self, immediate)
     }
 }
-fn check_workers<W: Worker>(node: &mut W, cuda: &mut [W]) -> Result<()> {
+fn check_workers<W: Worker>(node: &mut W, gpus: &mut [W]) -> Result<()> {
     if !node.alive()? {
         return Err(Fault::NodeExit.into());
     }
-    for gpu in cuda {
+    for gpu in gpus {
         if !gpu.alive()? {
-            return Err(Fault::CudaExit.into());
+            return Err(Fault::GpuExit.into());
         }
     }
     Ok(())
 }
-fn stop_workers<W: Worker>(node: &mut W, cuda: &mut [W], emergency: bool) {
-    for gpu in cuda {
+fn stop_workers<W: Worker>(node: &mut W, gpus: &mut [W], emergency: bool) {
+    for gpu in gpus {
         gpu.shutdown(true)
     }
     node.shutdown(emergency);
@@ -585,12 +602,14 @@ fn run(
         .uses_cpu()
         .then(|| Gate(cpu_path.clone()))
         .into_iter()
-        .chain(
-            config
-                .gpu_ids()
-                .enumerate()
-                .map(|(n, _)| Gate(runtime.join(format!("cuda-{id}-{generation}-{n}")))),
-        )
+        .chain(config.gpu_ids().enumerate().map(|(n, _)| {
+            let backend = if cfg!(target_os = "macos") {
+                "metal"
+            } else {
+                "cuda"
+            };
+            Gate(runtime.join(format!("{backend}-{id}-{generation}-{n}")))
+        }))
         .collect();
     pause_all(&mut gates)?;
     if rig.cancelled() {
@@ -619,7 +638,7 @@ fn run(
             endpoint: Some(endpoint.url.clone()),
         },
     )?;
-    let mut cuda = Vec::<Child>::new();
+    let mut gpu_workers = Vec::<Child>::new();
     let mut remote = None;
     let mut last_check = Instant::now() - Duration::from_secs(60);
     let mut last_good = Instant::now();
@@ -634,7 +653,11 @@ fn run(
     let mut timers: Vec<_> = gates.iter().map(|_| Watchdog::default()).collect();
     let result = (|| -> Result<()> {
         while !rig.cancelled() {
-            check_workers(&mut node, &mut cuda)?;
+            #[cfg(target_os = "macos")]
+            if !rig.cancelled() {
+                job.check_guard()?;
+            }
+            check_workers(&mut node, &mut gpu_workers)?;
             sensor(rig, config)?;
             let sync = match endpoint.rpc("chain_getBlockHash", json!([0])) {
                 Ok(hash) => {
@@ -678,7 +701,7 @@ fn run(
                     state.verified = true;
                     if !config.cpu
                         && state.height.saturating_add(6) >= state.target
-                        && cuda.is_empty()
+                        && gpu_workers.is_empty()
                         && !rig.cancelled()
                     {
                         for (i, uuid) in config.gpu_ids().enumerate() {
@@ -688,13 +711,20 @@ fn run(
                             // RPC and public head checks can outlive a sensor sample.
                             sensor(rig, config)?;
                             let gate = &gates[i + usize::from(config.uses_cpu())];
-                            cuda.push(launch(
-                                &job,
-                                Command::new(dir.join(platform::CUDA))
-                                    .current_dir(&runtime)
+                            #[cfg(target_os = "macos")]
+                            let mut cmd = platform::metal_command(&dir, &port, &gate.0)?;
+                            #[cfg(not(target_os = "macos"))]
+                            let mut cmd = {
+                                let mut cmd = Command::new(dir.join(platform::CUDA));
+                                cmd.current_dir(&runtime)
                                     .env("CUDA_VISIBLE_DEVICES", uuid)
                                     .args(["--device", "0", "--rpc", &endpoint.url, "--gate"])
-                                    .arg(gate.0.file_name().unwrap()),
+                                    .arg(gate.0.file_name().unwrap());
+                                cmd
+                            };
+                            gpu_workers.push(launch(
+                                &job,
+                                &mut cmd,
                                 rig,
                                 LogSource {
                                     id,
@@ -718,7 +748,7 @@ fn run(
                 .then(platform::idle_seconds)
                 .flatten();
             // Recheck after RPC and desktop waits, before opening any gates.
-            check_workers(&mut node, &mut cuda)?;
+            check_workers(&mut node, &mut gpu_workers)?;
             let cards = sensor(rig, config)?;
             watchdog.progress(
                 Instant::now(),
@@ -780,7 +810,7 @@ fn run(
     let gate_result = pause_all(&mut gates);
     stop_workers(
         &mut node,
-        &mut cuda,
+        &mut gpu_workers,
         rig.emergency.load(Ordering::Acquire) || gate_result.is_err(),
     );
     gate_result.context("Could not disable the mining gate")?;
@@ -918,6 +948,53 @@ mod tests {
         l.workers[0].load = load;
         tick(l, std::slice::from_mut(gate), s)
     }
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn metal_requires_sync_fresh_temperature_and_matching_load() {
+        let c = Config {
+            gpu: platform::METAL_ID.into(),
+            ..Config::default()
+        };
+        c.validate().unwrap();
+        assert_eq!(c.node_threads(), 0);
+        let mut card = Gpu {
+            uuid: c.gpu.clone(),
+            compute: "Metal".into(),
+            ..Default::default()
+        };
+        let valid = |card: &Gpu, age| {
+            selected(std::slice::from_ref(card), Duration::from_secs(age), &c).is_ok()
+        };
+        assert!(!valid(&card, 0));
+        card.temp = Some(c.limit);
+        assert!(!valid(&card, 0));
+        card.temp = Some(55);
+        assert!(!valid(&card, 8));
+        assert!(valid(&card, 1));
+        let mut l = Live::default();
+        l.begin(&c).unwrap();
+        let mut gate = Fake::default();
+        let ready = |verified| Sync {
+            height: 100,
+            peers: 2,
+            target: 100,
+            verified,
+            syncing: false,
+        };
+        advance(&mut l, &mut gate, ready(false), 25).unwrap();
+        advance(&mut l, &mut gate, ready(true), 25).unwrap();
+        l.output("MFC_CUDA_HASHRATE load=25 hps=123", platform::METAL_ID);
+        assert!(l.workers[0].sample.is_none());
+        l.output("MFC_METAL_HASHRATE load=50 hps=123", platform::METAL_ID);
+        advance(&mut l, &mut gate, ready(true), 25).unwrap();
+        assert!(l.rate.is_none());
+        l.output("MFC_METAL_HASHRATE load=25 hps=789", platform::METAL_ID);
+        advance(&mut l, &mut gate, ready(true), 25).unwrap();
+        assert_eq!(l.rate, Some(789));
+        advance(&mut l, &mut gate, ready(false), 25).unwrap();
+        assert_eq!(gate.0, [0, 25, 25, 25, 0]);
+        assert!(l.rate.is_none());
+    }
     struct FakeChild {
         running: bool,
         forced: bool,
@@ -944,7 +1021,7 @@ mod tests {
             let expected = if failed == 0 {
                 Fault::NodeExit
             } else {
-                Fault::CudaExit
+                Fault::GpuExit
             };
             assert_eq!(fault.downcast_ref::<Fault>(), Some(&expected));
             stop_workers(&mut node, &mut cuda, false);

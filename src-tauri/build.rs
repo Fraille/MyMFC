@@ -5,9 +5,17 @@ fn main() {
         println!("cargo:rerun-if-changed={file}");
         cc::Build::new()
             .file(file)
+            .file("src/platform/unix/metal.m")
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .compile("mymfc_notifications");
+        println!("cargo:rerun-if-changed=src/platform/unix/metal.m");
+        println!("cargo:rerun-if-changed=src/platform/unix/smc");
+        cc::Build::new()
+            .file("src/platform/unix/smc/GPUTemperature.c")
+            .compile("mymfc_gpu_temperature");
+        println!("cargo:rustc-link-lib=framework=IOKit");
+        println!("cargo:rustc-link-lib=framework=Metal");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
     }
     tauri_build::build()

@@ -10,7 +10,7 @@ pub const DELAYS: [u64; 3] = [5, 15, 45];
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Fault {
     NodeExit,
-    CudaExit,
+    GpuExit,
     Rpc,
     Height,
     MissingRate,
@@ -21,7 +21,8 @@ impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::NodeExit => "Local node exited unexpectedly",
-            Self::CudaExit => "CUDA worker exited unexpectedly",
+            Self::GpuExit if cfg!(target_os = "macos") => "Metal worker exited unexpectedly",
+            Self::GpuExit => "CUDA worker exited unexpectedly",
             Self::Rpc => "Local node did not respond for 60 seconds",
             Self::Height => "Node is behind and has made no progress for 5 minutes",
             Self::MissingRate => "No fresh hashrate for 45 seconds",
@@ -99,7 +100,7 @@ mod tests {
             || false,
             || {
                 calls += 1;
-                Err(Fault::CudaExit.into())
+                Err(Fault::GpuExit.into())
             },
             |_, i, d| {
                 waits.push((i, d));
