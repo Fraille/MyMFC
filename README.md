@@ -49,13 +49,13 @@
 
 ## Download
 
-| Platform | Package | Notes |
+| Platform | Installer | Notes |
 | --- | --- | --- |
-| **Windows 11 x64** | [`MyMFC-Setup.exe`](https://github.com/Fraille/MyMFC/releases/download/preview/MyMFC-Setup.exe) | Current-user installer (optional mining components; requires WebView2) |
-| **Ubuntu 26.04 amd64** | [`MyMFC.deb`](https://github.com/Fraille/MyMFC/releases/download/preview/MyMFC.deb) | Standalone desktop package; see [Ubuntu guide](docs/LINUX.md) for optional mining package |
-| **macOS Apple Silicon** | [`MyMFC.dmg`](https://github.com/Fraille/MyMFC/releases/download/preview/MyMFC.dmg) | Includes verified ARM64 helpers (ad hoc signed, not Apple-notarized); see [macOS guide](docs/MACOS.md) |
+| **Windows x64** | [Download `.exe`](https://fraille.github.io/MyMFC/windows/) | Current-user installer for Windows 11 x64 (optional mining components; requires WebView2) |
+| **macOS Apple Silicon** | [Download `.dmg`](https://fraille.github.io/MyMFC/macos/) | Includes verified ARM64 helpers (ad hoc signed, not Apple-notarized); see [macOS guide](docs/MACOS.md) |
+| **Linux Ubuntu x64** | [Download `.deb`](https://fraille.github.io/MyMFC/linux/) | Standalone desktop package for Ubuntu 26.04 amd64; see [Ubuntu guide](docs/LINUX.md) for optional mining package |
 
-Permanent download links point to the latest [preview release](https://github.com/Fraille/MyMFC/releases/tag/preview) alongside signed `.sig` packages. Browse all versions on [GitHub Releases](https://github.com/Fraille/MyMFC/releases), grab commit-level CI artifacts from [MyMFC desktop builds](https://github.com/Fraille/MyMFC/actions/workflows/desktop.yml), or update in-app via **Settings → Updates**.
+Permanent download links redirect to the latest versioned installers on [GitHub Releases](https://github.com/Fraille/MyMFC/releases) alongside signed `.sig` packages. You can also grab commit-level CI artifacts from [MyMFC desktop builds](https://github.com/Fraille/MyMFC/actions/workflows/desktop.yml) or update in-app via **Settings → Updates**.
 
 ## Build from Source
 
