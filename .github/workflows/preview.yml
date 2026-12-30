@@ -1,7 +1,7 @@
-name: Refresh preview downloads
+name: Refresh permanent downloads
 on:
   release:
-    types: [published]
+    types: [published, released]
   workflow_dispatch:
 
 permissions:
@@ -13,14 +13,14 @@ concurrency:
 
 jobs:
   mirror:
-    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Mirror the highest numbered signed preview without running its code
+      - name: Mirror the selected signed release without running its code
         shell: python
         run: |
           import hashlib, json, os, pathlib, re, subprocess
@@ -35,7 +35,7 @@ jobs:
               if not condition:
                   raise RuntimeError(message)
 
-          candidates = {}
+          previews, stable = {}, {}
           mirror = None
           for page in range(1, 101):
               releases = api(f'releases?per_page=30&page={page}')
@@ -43,12 +43,31 @@ jobs:
                   tag = release['tag_name']
                   if tag == 'preview':
                       mirror = release
-                  match = re.fullmatch(r'v([0-9]+)\.([0-9]+)\.([0-9]+)-dev\.([0-9]+)', tag)
-                  if match and release['prerelease'] and not release['draft']:
-                      candidates[tuple(map(int, match.groups()))] = release
+                  if release['draft']:
+                      continue
+                  match = re.fullmatch(r'v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-dev\.([0-9]+))?', tag)
+                  if not match:
+                      continue
+                  version = tuple(map(int, match.groups()[:3]))
+                  dev = match.group(4)
+                  if release['prerelease'] and dev is not None:
+                      previews[version + (int(dev),)] = release
+                  elif not release['prerelease'] and dev is None and version >= (1, 0, 0):
+                      stable[version] = release
               if len(releases) < 30:
                   break
+          else:
+              raise RuntimeError('Release history truncated')
 
+          # Keep the preview URL even after switching permanently to stable builds.
+          # Fail closed if the mirrored stable version is withdrawn or hidden.
+          if mirror:
+              previous = re.fullmatch(r'MyMFC Stable · v([0-9]+)\.([0-9]+)\.([0-9]+)', mirror['name'] or '')
+              if previous:
+                  check(stable and max(stable) >= tuple(map(int, previous.groups())),
+                        'Refusing to downgrade permanent downloads')
+          candidates = stable or previews
+          check(candidates, 'No eligible published release')
           source = candidates[max(candidates)]
           tag = source['tag_name']
           print('Source:', tag, flush=True)
@@ -67,8 +86,9 @@ jobs:
                   pathlib.Path(alias + ext).write_bytes(data)
                   files[alias + ext] = digest
 
-          title = 'MyMFC Preview · ' + tag
-          notes = 'Permanent download links for testing. Original signed packages and source: https://github.com/' + os.environ['GH_REPO'] + '/releases/tag/' + tag
+          title = ('MyMFC Stable · ' if stable else 'MyMFC Preview · ') + tag
+          notes = 'Permanent download links' + ('' if stable else ' for testing')
+          notes += '. Original signed packages and source: https://github.com/' + os.environ['GH_REPO'] + '/releases/tag/' + tag
           if mirror is None:
               gh('release', 'create', 'preview', '--draft', '--prerelease',
                  '--target', 'main', '--title', title, '--notes', notes)
