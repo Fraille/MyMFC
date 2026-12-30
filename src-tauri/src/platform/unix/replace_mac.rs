@@ -10,7 +10,7 @@ fn check(cmd: &mut Command) -> Result<()> {
 fn verify(app: &Path, version: &str) -> Result<()> {
     ensure!(app.symlink_metadata()?.is_dir(), "Not an app");
     for (key, value) in [
-        ("CFBundleIdentifier", "com.fraille.mymfc.preview"),
+        ("CFBundleIdentifier", "com.fraille.mymfc"),
         ("CFBundleShortVersionString", version),
         ("CFBundleExecutable", "mymfc"),
     ] {

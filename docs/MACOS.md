@@ -30,7 +30,7 @@ node scripts/check-wallet-worker.mjs "$app/Contents/MacOS/mymfc"
 open "$app"
 ~~~
 
-Use the local bundle without replacing anything in Applications. The app uses a separate preview identifier and profile under ~/Library/Application Support/com.fraille.mymfc.preview. Close exits by default. Only one instance can hold the profile lock.
+Use the local bundle without replacing anything in Applications. The app uses the com.fraille.mymfc identifier and profile under ~/Library/Application Support/com.fraille.mymfc. Older preview builds that used com.fraille.mymfc.preview must be replaced manually (export and restore any test account with a .mymfc backup if needed). Close exits by default. Only one instance can hold the profile lock.
 
 ## Wallet checks
 
