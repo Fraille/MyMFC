@@ -1567,7 +1567,13 @@ try {
   assert.equal(await page.getByText("NVIDIA CUDA").count(), 0);
   await page.getByLabel("CPU threads").selectOption("2");
   await page.waitForFunction(
-    () => window.saved?.threads === 2 && window.saved?.cpu,
+    // The mock records the request before React commits the updated settings.
+    () => window.saved?.threads === 2 && window.saved?.cpu &&
+      Array.from(document.querySelectorAll("label"))
+        .find((label) => label.textContent.includes("CPU threads"))
+        ?.querySelector("select")?.value === "2",
+    null,
+    { timeout: 5000 },
   );
   assert(await walletButton("Start mining").isEnabled());
   assert.equal(
