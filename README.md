@@ -38,14 +38,15 @@
 
 ---
 
+> [!NOTE]
+> MyMFC is currently in early development, so occasional bugs and rough edges are expected. For experimental local wallets, please use test accounts while independent security review is pending. Feedback and bug reports are welcome via [GitHub Issues](https://github.com/Fraille/MyMFC/issues) or [fraille.com/feedback/mymfc](https://fraille.com/feedback/mymfc).
+
 ## Features
 
 - **Encrypted Wallet** — Local Sr25519 accounts (12-word BIP39 creation and restore), watch-only addresses, local QR codes, contacts, native MFC Mainnet transfers with OS-native confirmation dialogs, and password-encrypted `.mymfc` backups. Key operations run inside an isolated short-lived worker process.
 - **Managed Mining** — Opt-in CPU, NVIDIA CUDA (Windows/Ubuntu), Apple Metal (macOS ARM64), and Hybrid modes with temperature safety limits, weekly GPU schedules, adaptive Smart Mining profiles, and bounded automatic recovery. Mining is always off at launch.
 - **Analytics & Network Explorer** — Live Mainnet overview, miners, blocks, session comparisons, power and efficiency charts (W / Wh / MH/J), difficulty history, and CSV export.
 - **Customizable Desktop UX** — Choose visible sections and start page on first launch or in Settings, privacy mode toggle, optional tray / menu bar controls, desktop notifications, and signed in-app updates.
-
-> **Preview notice:** Development builds are for testing. Use disposable accounts for experimental local wallets; independent security review is pending.
 
 ## Download
 
