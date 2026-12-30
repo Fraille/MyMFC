@@ -1014,13 +1014,13 @@ pre {
   .brand button span {
     font-size: 6px;
   }
-  .logo {
+  .brand .logo {
     width: 42px;
     height: 36px;
     margin: auto;
     background: url("./mark.svg") center / contain no-repeat;
   }
-  .logo img {
+  .brand .logo img {
     display: none;
   }
   .statusbar span {

@@ -40,6 +40,7 @@ import {
   History as HistoryIcon,
   Info,
   LayoutDashboard,
+  MessageSquare,
   Network,
   Octagon,
   Pickaxe,
@@ -575,6 +576,15 @@ function App() {
             Emergency stop
           </button>
         )}
+        <button
+          className="feedback"
+          title="Feedback · fraille.com"
+          aria-label="Feedback"
+          onClick={() => external("feedback")}
+        >
+          <MessageSquare size={15} />
+          <span>Feedback</span>
+        </button>
         <button
           className="version"
           title={

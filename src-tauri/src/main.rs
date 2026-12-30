@@ -515,6 +515,7 @@ fn external(rig: App, site: String) -> Result<(), String> {
     let base = "https://mf.life/mainnet-explorer/";
     let url = match site.as_str() {
         "releases" => "https://github.com/Fraille/MyMFC/releases".to_string(),
+        "feedback" => "https://fraille.com/feedback/mymfc".to_string(),
         "fraille" => "https://fraille.com".to_string(),
         "explorer" => {
             let c = rig.config.lock().unwrap();

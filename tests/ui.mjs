@@ -146,7 +146,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? "v0.9.2-dev.8" : null;
+          return args.preview ? "v0.9.2-dev.9" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -584,7 +584,13 @@ try {
   const nav = page.getByRole("navigation");
   const feature = name => page.locator(".featurePicker").getByRole("checkbox", {name,exact:true});
   const setting = () => nav.getByRole("button", {name:"Settings"}).click();
-  await page.getByText("Wallet only", {exact:true}).click();
+  const selectWalletOnly = async () => {
+    for (const name of ["Mining", "Network overview", "Miners", "Blocks"])
+      await feature(name).uncheck();
+  };
+  assert.equal(await page.getByRole("button", {name: /Wallet only|Show all/}).count(), 0);
+  await page.getByText("Choose what you want to use MyMFC for. You can change this later in Settings → Appearance.", {exact:true}).waitFor({timeout:3000});
+  await selectWalletOnly();
   await feature("Wallet").uncheck();
   assert(await page.getByRole("button",{name:"Continue"}).isDisabled());
   await feature("Wallet").check();
@@ -605,7 +611,11 @@ try {
   assert.equal(await page.locator("aside.control").count(),0);
   assert.equal(await page.evaluate(() => window.calls.includes("local_accounts")),false);
   await setting();
-  await page.getByText("Show all",{exact:true}).click();
+  await page.getByRole("button", { name: "Feedback" }).click();
+  await page.waitForFunction(() => window.site === "feedback", null, { timeout: 3000 });
+  for (const name of ["Wallet", "Mining", "Network overview", "Miners"])
+    await feature(name).check();
+  await page.getByLabel("Start page").selectOption("default");
   await page.getByText("Save layout",{exact:true}).click();
   await nav.getByRole("button",{name:"Overview"}).waitFor({timeout:3000});
   assert.equal(await page.evaluate(() => window.calls.some(c => ["start","stop"].includes(c))), false);
@@ -1112,7 +1122,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.9.2-dev.8").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.9.2-dev.9").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1204,6 +1214,8 @@ try {
         height: Math.floor(height / scale),
       };
       await page.setViewportSize(viewport);
+      const feedback = await page.getByRole("button", {name:"Feedback"}).boundingBox();
+      assert(feedback && feedback.y >= 0 && feedback.y + feedback.height <= viewport.height);
       for (const p of pages) {
         await go(p);
         await page.waitForTimeout(85);
@@ -1472,11 +1484,11 @@ try {
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
   const checkUnixUpdates = async (button) => {
-    await page.getByText("Installed · 0.9.2-dev.7").waitFor();
+    await page.getByText("Installed · 0.9.2-dev.8").waitFor();
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v0.9.2-dev.8").waitFor();
+    await page.getByText("Available · v0.9.2-dev.9").waitFor();
     await page.evaluate(() => (window.badSignature = true));
     await page.getByText("Download and verify").click();
     await page.getByText(/signature verification failed/).waitFor();
@@ -2021,7 +2033,7 @@ try {
   await page.waitForFunction(() => window.calls.includes("update_ready"), null, {timeout: 5000});
   assert.equal(await page.evaluate(() => window.calls.includes("check_updates")), false);
   await page.evaluate(() => sessionStorage.removeItem("updateFixture"));
-  await page.getByText("Wallet only", {exact:true}).click();
+  await selectWalletOnly();
   await page.getByRole("button",{name:"Continue"}).click();
   await page.evaluate(() => (window.phase = "Mining"));
   await page.getByRole("button",{name:"Emergency stop"}).waitFor({timeout:5000});

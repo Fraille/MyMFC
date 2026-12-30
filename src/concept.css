@@ -36,7 +36,12 @@ h1 {
   margin: 7px auto 0;
   font: 8px/18px "Press Start 2P";
 }
+.concept > aside:first-child > :is(.brand, button) {
+  flex-shrink: 0;
+}
 nav {
+  overflow-y: auto;
+  scrollbar-width: thin;
   padding: 0 10px;
   gap: 2px;
 }
@@ -68,6 +73,25 @@ nav button[aria-current]:before {
 .emergency {
   margin: 12px auto 0;
   padding: 5px 8px;
+}
+@media (max-height: 890px) {
+  .concept nav small { margin-top: 12px; }
+  .concept nav button { padding-block: 7px; }
+}
+.feedback {
+  align-self: center;
+  margin-top: 8px;
+  padding: 5px 8px;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+  font-size: 12px;
+}
+.feedback:hover:enabled {
+  color: var(--accent);
+}
+.rail .feedback span {
+  display: none;
 }
 .version {
   margin: 8px auto;
@@ -510,6 +534,7 @@ button.eventLine,
       nav small,
       .brand,
       .version span,
+      .feedback span,
       .heading > button:first-child
     ) {
     display: none;

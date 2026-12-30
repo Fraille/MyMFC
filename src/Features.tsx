@@ -76,24 +76,18 @@ export function Features({
       <div className="featurePicker">
         {welcome && (
           <>
-            <img src={mark} alt="MyMFC" />
+            <div className="logo">
+              <img src={mark} alt="MyMFC" />
+            </div>
             <h1>Welcome to MyMFC</h1>
             {warning && <div role="alert">{warning}</div>}
           </>
         )}
         <p>
           {welcome
-            ? "Choose what to show. You can change this later in Settings → Appearance."
+            ? "Choose what you want to use MyMFC for. You can change this later in Settings → Appearance."
             : "Choose what appears in the sidebar. Hidden sections keep their data and notification settings."}
         </p>
-        <div className="featureShortcuts">
-          <button type="button" onClick={() => change(["wallet"])}>
-            Wallet only
-          </button>
-          <button type="button" onClick={() => change(all, "default")}>
-            Show all
-          </button>
-        </div>
         <div className="featureGrid">
           {options.map(([id, title, description, Icon]) => (
             <label key={id}>
