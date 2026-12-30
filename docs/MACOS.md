@@ -1,4 +1,4 @@
-# Apple Silicon preview · 0.9.2-dev.2
+# Apple Silicon preview · 0.9.2-dev.3
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
