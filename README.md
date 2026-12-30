@@ -1,6 +1,6 @@
 # MyMFC for MFCoin 2.0
 
-Independent desktop app by [Fraille](https://fraille.com). Development version 0.9.2-dev.3 targets Windows 11 x64, [Ubuntu amd64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md).
+Independent desktop app by [Fraille](https://fraille.com). Development version 0.9.2-dev.4 targets Windows 11 x64, [Ubuntu amd64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md).
 
 ## Development installers
 
@@ -8,9 +8,9 @@ Every push to `dev` starts [MyMFC desktop builds](https://github.com/Fraille/MyM
 
 | Platform | Artifact | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | `MyMFC_0.9.2-dev.3_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
-| Ubuntu 26.04 amd64 | `MyMFC_0.9.2-dev.3_amd64.deb` | Open in App Center. The mining package is separate. |
-| Apple Silicon | `MyMFC_0.9.2-dev.3_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
+| Windows 11 x64 | `MyMFC_0.9.2-dev.4_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
+| Ubuntu 26.04 amd64 | `MyMFC_0.9.2-dev.4_amd64.deb` | Open in App Center. The mining package is separate. |
+| Apple Silicon | `MyMFC_0.9.2-dev.4_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
 
 These builds are for testing. Windows and Ubuntu installers are unsigned. The macOS app is ad hoc signed and has no Apple notarization. Automated builds do not use private release keys. See [build checks](docs/TESTING.md#desktop-builds-and-icons) for details.
 
@@ -28,7 +28,15 @@ The unsigned Ubuntu build supports encrypted local accounts, backup and recovery
 
 Open Wallet → My wallet to receive native MFC at an existing Mainnet address. A payout address only appears in Wallet after you explicitly add it. Dashboard still shows its public balance. Use Receive to show the QR code. In Wallet → Manage, choose Watch address to add a public mfcx address. Rename saves an optional local nickname in the app WebView storage. Check the full address before any payment. Wallet details can be switched to mining controls without closing the wallet. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
 
-Local accounts require a password to view balances, transfers and management controls. The view locks after five minutes without wallet interaction, on account change, on leaving Wallet and in privacy mode. Settings → Wallet security → Lock wallet on minimize is off by default. Enable it to require the password after minimizing or hiding to the tray. Select Lock now to close the view immediately. Newly created and restored accounts open directly. Viewing never authorizes spending. Public addresses, nicknames and watch-only data can still be visible. Use privacy mode to hide the entire wallet.
+On the first visit to Wallet after launch, the first local account opens without a password by default. Anyone who can restart MyMFC can view it, even after a manual lock. On shared computers enable **Require wallet password on startup**.
+
+In **Settings → Wallet security**, these independent options start off:
+
+- **Require wallet password on startup** prompts on the first wallet visit after a full restart.
+- **Lock wallet after inactivity** accepts 1 to 1440 whole minutes. The initial interval is five minutes. Time hidden counts.
+- **Lock wallet on minimize** applies to minimizing or hiding to the tray.
+
+Switching accounts, leaving Wallet and enabling privacy mode still lock the view. Select Lock now to close the view immediately. Newly created and restored accounts open directly. Viewing never authorizes spending. Public addresses, nicknames and watch-only data can still be visible. Use privacy mode to hide the entire wallet.
 
 On Ubuntu and macOS, switching away covers the wallet and clears unsaved forms. It also locks the view if Lock wallet on minimize is enabled. Native backup and payment prompts temporarily cover the wallet while their operation is in progress. Screen capture remains possible while the wallet or a prompt is visible. Stop screen sharing before using recovery words or passwords.
 
@@ -158,7 +166,7 @@ Release metadata is advisory. Verified packages remain in memory until handoff, 
 
 ## Run an existing Windows build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.9.2-dev.3_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.9.2-dev.4_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Interactive setup selects Mining components by default. Clear it for wallet-only use. The desktop shortcut is opt-in. Silent updates skip the optional download. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
 

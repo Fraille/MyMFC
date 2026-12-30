@@ -146,7 +146,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? "v0.9.2-dev.4" : null;
+          return args.preview ? "v0.9.2-dev.5" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -382,7 +382,7 @@ function fixtures(qr) {
           };
           return window.lastTransfer;
         case "local_accounts":
-          return window.localCreated ? [address] : [];
+          return window.localCreated || sessionStorage.getItem("fixtureLocal") ? [address] : [];
         case "new_phrase":
           return "abandon ".repeat(11) + "about";
         case "preview_phrase":
@@ -820,13 +820,41 @@ try {
     await walletButton("Lock now").waitFor({ timeout: 3000 });
   };
   await minimizeUnlocked();
-  await page.evaluate(() => {
-    const original = Date.now;
-    Date.now = () => original() + 301000;
-    window.dispatchEvent(new Event("focus"));
-    Date.now = original;
-    window.dispatchEvent(new Event("focus"));
-  });
+  const idleFor = async (minutes) => {
+    await page.evaluate((m) => {
+      const original = Date.now;
+      Date.now = () => original() + m * 60000;
+      window.dispatchEvent(new Event("focus"));
+      Date.now = original;
+      window.dispatchEvent(new Event("focus"));
+    }, minutes);
+  };
+  await idleFor(60);
+  await minimizeUnlocked();
+  const idle = page.getByLabel("Lock wallet after inactivity");
+  const minutes = page.getByLabel("Inactivity (minutes)");
+  const startup = page.getByLabel("Require wallet password on startup");
+  await go("Settings");
+  assert.equal(await idle.isChecked(), false);
+  assert.equal(await startup.isChecked(), false);
+  await idle.check();
+  for (const invalid of ["0", "1441", "1.5"]) {
+    await minutes.fill(invalid);
+    await page.getByText(/Enter a whole number/).waitFor({timeout: 2000});
+    await minutes.blur();
+    assert.equal(await minutes.inputValue(), "5");
+  }
+  await minutes.fill("12");
+  await go("My wallet");
+  await unlockView();
+  await idleFor(11);
+  await minimizeUnlocked();
+  await idleFor(12);
+  await unlockView();
+  await go("Settings");
+  assert.equal(await minutes.inputValue(), "12");
+  await idle.uncheck();
+  await go("My wallet");
   await unlockView();
   await page.getByTitle("Privacy mode").click();
   await page.getByTitle("Privacy mode").click();
@@ -1046,7 +1074,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.9.2-dev.4").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.9.2-dev.5").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1406,11 +1434,11 @@ try {
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
   const checkUnixUpdates = async (button) => {
-    await page.getByText("Installed · 0.9.2-dev.3").waitFor();
+    await page.getByText("Installed · 0.9.2-dev.4").waitFor();
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v0.9.2-dev.4").waitFor();
+    await page.getByText("Available · v0.9.2-dev.5").waitFor();
     await page.evaluate(() => (window.badSignature = true));
     await page.getByText("Download and verify").click();
     await page.getByText(/signature verification failed/).waitFor();
@@ -1910,6 +1938,32 @@ try {
     await page.getByLabel("Notify on startup when an update is available").uncheck();
     await page.getByLabel("Automatically download updates").uncheck();
     await page.getByLabel("Check GitHub at startup").uncheck();
+  }
+  // Keep a synthetic account across application restarts.
+  await page.evaluate(() => sessionStorage.setItem("fixtureLocal", "1"));
+  for (const target of ["windows", "linux", "macos"]) {
+    const open = async () => {
+      if (target === "windows") await go("My wallet");
+      await walletButton("Lock now").waitFor({ timeout: 5000 });
+    };
+    await page.goto(server.resolvedUrls.local[0] + "?" + target);
+    await open();
+    await walletButton("Lock now").click();
+    await unlockView();
+    await go("Settings");
+    await startup.check();
+    await idle.check();
+    await minutes.fill("17");
+    await page.reload();
+    if (target === "windows") await go("My wallet");
+    await unlockView();
+    await go("Settings");
+    assert.equal(await startup.isChecked(), true);
+    assert.equal(await minutes.inputValue(), "17");
+    await startup.uncheck();
+    await idle.uncheck();
+    await page.reload();
+    await open();
   }
   assert.deepEqual(errors, []);
   console.log("All views, phases and scaled viewport checks passed.");

@@ -27,6 +27,9 @@ type Activity = {
   }[];
 };
 type Props = {
+  openOnStart: boolean;
+  setFirstWallet: (first: boolean) => void;
+  idleMinutes: number;
   epoch: number;
   lockOnMinimize: boolean;
   linux: boolean;
@@ -499,14 +502,15 @@ function Details({
     </>
   );
 }
-const idleLimit = 300_000;
 export function Wallet(props: Props) {
   const [protection, setProtection] = useState<"pending" | "ready" | "failed">(
     "pending",
   );
   const [retry, setRetry] = useState(0);
-  // Keep only the verified address across form resets, never a password.
-  const [verified, setVerified] = useState("");
+  // null permits the first account listing once. Never retain a password.
+  const [verified, setVerified] = useState<string | null>(props.openOnStart ? null : "");
+  const { setFirstWallet } = props;
+  useEffect(() => setFirstWallet(false), [setFirstWallet]);
   const [cycle, setCycle] = useState(0);
   const [selected, setSelected] = useState("");
   useEffect(() => {
@@ -566,13 +570,15 @@ export function Wallet(props: Props) {
   }, [props.linux, props.macos, props.privacy, props.lockOnMinimize]);
   useEffect(() => {
     if (props.privacy) return;
+    const idleLimit = props.idleMinutes * 60_000;
     let last = Date.now();
     const lock = () => {
       last = Date.now();
       setVerified("");
       setCycle((c) => c + 1);
     };
-    const expired = () => Date.now() - last >= idleLimit || Date.now() < last;
+    const expired = () =>
+      idleLimit > 0 && (Date.now() - last >= idleLimit || Date.now() < last);
     const activity = (e: Event) => {
       // Never swallow navigation or mining controls, especially Emergency stop.
       if (
@@ -591,7 +597,7 @@ export function Wallet(props: Props) {
       if (expired() || (document.hidden && props.lockOnMinimize)) lock();
       else if (document.hidden) setCycle((c) => c + 1);
     };
-    const events = ["pointerdown", "keydown", "wheel", "click"];
+    const events = idleLimit === 0 ? [] : ["pointerdown", "keydown", "wheel", "click"];
     for (const name of events)
       window.addEventListener(name, activity, {
         capture: true,
@@ -599,7 +605,7 @@ export function Wallet(props: Props) {
       });
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
-    const timer = window.setInterval(() => {
+    const timer = idleLimit === 0 ? undefined : window.setInterval(() => {
       if (expired()) lock();
     }, 1000);
     return () => {
@@ -609,7 +615,7 @@ export function Wallet(props: Props) {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };
-  }, [props.privacy, props.lockOnMinimize]);
+  }, [props.privacy, props.lockOnMinimize, props.idleMinutes]);
   if (props.privacy)
     return (
       <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
@@ -707,7 +713,7 @@ function Unlock({ address, unlock }: { address: string; unlock: () => void }) {
           />
         </label>
         <small>
-          The view locks after 5 minutes of inactivity or when you leave Wallet.
+          You can change automatic locking in Settings → Wallet security.
           Sending still requires your password.
         </small>
         {error && (
@@ -733,8 +739,8 @@ function WalletView({
   lock,
   ...props
 }: Props & {
-  verified: string;
-  setVerified: (address: string) => void;
+  verified: string | null;
+  setVerified: React.Dispatch<React.SetStateAction<string | null>>;
   selected: string;
   setSelected: (a: string) => void;
   lock: () => void;
@@ -804,6 +810,7 @@ function WalletView({
     invoke<string[]>("local_accounts")
       .then((a) => {
         if (current) {
+          setVerified((current) => current ?? a[0] ?? "");
           setLocal(a);
           setLoaded(true);
         }
@@ -827,7 +834,7 @@ function WalletView({
     return () => {
       current = false;
     };
-  }, [props.linux]);
+  }, [props.linux, setVerified]);
   async function update(action: "add" | "remove", target: string) {
     setBusy(true);
     setError("");

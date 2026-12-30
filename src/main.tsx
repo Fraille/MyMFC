@@ -12,6 +12,7 @@ import { Analytics } from "./Analytics";
 import { version } from "../package.json";
 import { Updates, useUpdates } from "./Updates";
 import { Notifications } from "./Notifications";
+import { useWalletSecurity, WalletSecurity } from "./WalletSecurity";
 import { Wallet } from "./Wallet";
 import {
   ChartNoAxesColumn,
@@ -205,13 +206,7 @@ function App() {
     blocks: 0,
   });
   const [found, setFound] = useState(false);
-  const [lockOnMinimize, setLockOnMinimize] = useState(() => {
-    try {
-      return localStorage.getItem("wallet-lock-on-minimize") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [firstWallet, setFirstWallet] = useState(true);
   const [page, setPage] = useState<Page>("Overview");
   const walletPage =
     page === "Wallet" || page === "Manage" || page === "Contacts";
@@ -223,6 +218,8 @@ function App() {
   const [licenses, setLicenses] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const security = useWalletSecurity(setError);
+  const { minimize: lockOnMinimize, idle, minutes, startup } = security.prefs;
   const [days, setDays] = useState("7");
   const [series, setSeries] = useState("Hashrate");
 
@@ -1005,6 +1002,9 @@ function App() {
           {walletPage && (
             <Wallet
               key={privacy ? "private" : lockOnMinimize ? snap.walletEpoch : "visible"}
+              openOnStart={firstWallet && !startup && !privacy}
+              setFirstWallet={setFirstWallet}
+              idleMinutes={idle ? minutes : 0}
               epoch={snap.walletEpoch}
               lockOnMinimize={lockOnMinimize}
               linux={linux}
@@ -1119,31 +1119,7 @@ function App() {
                   </div>
                 </Panel>
               )}
-              <Panel title="Wallet security">
-                <div className="rows">
-                  <label className="pair">
-                    Lock wallet on minimize
-                    <input
-                      type="checkbox"
-                      checked={lockOnMinimize}
-                      onChange={(event) => {
-                        const enabled = event.currentTarget.checked;
-                        try {
-                          localStorage.setItem("wallet-lock-on-minimize", enabled ? "1" : "0");
-                          setLockOnMinimize(enabled);
-                        } catch {
-                          setError("Could not save wallet lock preference.");
-                        }
-                      }}
-                    />
-                  </label>
-                  <small>
-                    Require the local password again after minimizing or hiding to tray.
-                    {(linux || macos) && " Also applies when switching apps."}
-                    {" "}The view always locks after 5 minutes of inactivity or when you leave Wallet.
-                  </small>
-                </div>
-              </Panel>
+              <WalletSecurity {...security} coversOnBlur={linux || macos} />
               <Panel
                 title="Public payout address"
                 action={
