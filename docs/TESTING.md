@@ -10,6 +10,8 @@ On a fresh disposable profile, confirm that the welcome screen offers five secti
 
 On a fresh launch the mocked GitHub check should request a notification without downloading or installing. Disable the check, restart and verify the saved preference. Confirm existing Stable channel selections and explicit notification opt-outs survive an upgrade.
 
+On each platform, upgrade a Preview profile to 1.0.0 or a later stable build. The first startup request must use Stable. Enable Preview manually, restart and upgrade again. Preview must remain selected. Repeat with startup checks disabled and confirm migration still runs without a request.
+
 ## Desktop builds and icons
 
 The [desktop workflow](../.github/workflows/desktop.yml) runs on pushes to dev and supports manual dispatch. A newer push cancels the previous push build for that branch. The three jobs run independently. Each uses Node 24, locked npm dependencies, Rust 1.101.0 and locked Cargo dependencies. Run the following from the repository root to reproduce the common checks.

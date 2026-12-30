@@ -2,38 +2,18 @@ import { version } from "../package.json";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
-const defaults = {
-  automatic: true,
-  preview: true,
-  download: false,
-  notify: true,
-};
-function read() {
-  try {
-    const raw = JSON.parse(localStorage.getItem("update-options") || "null");
-    const legacy = localStorage.getItem("check-github-at-start");
-    return {
-      automatic: typeof raw?.automatic === "boolean"
-        ? raw.automatic
-        : legacy === null ? defaults.automatic : legacy === "1",
-      preview: typeof raw?.preview === "boolean" ? raw.preview : defaults.preview,
-      download: raw?.download === true,
-      notify: typeof raw?.notify === "boolean" ? raw.notify : defaults.notify,
-    };
-  } catch {
-    return defaults;
-  }
-}
+import { readUpdateOptions, updateOptionsKey } from "./updateOptions";
+
 export function useUpdates(enabled: boolean, unix: boolean) {
-  const [prefs, setPrefs] = useState(read);
+  const [prefs, setPrefs] = useState(() => readUpdateOptions(version));
   const [result, setResult] = useState<string | null>();
   const [ready, setReady] = useState<[number, string]>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  function change(key: keyof typeof defaults, on: boolean) {
+  function change(key: "automatic" | "preview" | "download" | "notify", on: boolean) {
     const next = { ...prefs, [key]: on };
     try {
-      localStorage.setItem("update-options", JSON.stringify(next));
+      localStorage.setItem(updateOptionsKey, JSON.stringify(next));
       setPrefs(next);
       setError("");
       if (key === "preview") {
@@ -76,7 +56,7 @@ export function useUpdates(enabled: boolean, unix: boolean) {
     }
   }
   useEffect(() => {
-    const initial = read();
+    const initial = readUpdateOptions(version, undefined, true);
     if (enabled && initial.automatic) void check(initial, true);
   }, [enabled]);
   async function install() {

@@ -4,6 +4,9 @@ import { preview } from "vite";
 import { mkdir, readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
+const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+const defaultPreview = version.startsWith("0.") || version.includes("-");
+
 function fixtures(qr) {
   const now = Math.floor(Date.now() / 1000);
   const address =
@@ -579,7 +582,7 @@ try {
   await page.getByRole("heading", {name: "Welcome to MyMFC"}).waitFor({timeout:5000});
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({path: output + "/Welcome.png"});
-  assert.deepEqual(await page.evaluate(() => window.updateRequest), {preview:true,notify:true});
+  assert.deepEqual(await page.evaluate(() => window.updateRequest), {preview:defaultPreview,notify:true});
   assert.equal(await page.evaluate(() => window.calls.includes("download_update")), false);
   const nav = page.getByRole("navigation");
   const feature = name => page.locator(".featurePicker").getByRole("checkbox", {name,exact:true});
@@ -1484,7 +1487,7 @@ try {
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
   const checkUnixUpdates = async (button) => {
-    await page.getByText("Installed · 0.9.2-dev.8").waitFor();
+    await page.getByText(`Installed · ${version}`).waitFor();
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
