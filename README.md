@@ -58,6 +58,20 @@
 
 Permanent download links redirect to the latest versioned installers on [GitHub Releases](https://github.com/Fraille/MyMFC/releases) alongside signed `.sig` packages. You can also grab commit-level CI artifacts from [MyMFC desktop builds](https://github.com/Fraille/MyMFC/actions/workflows/desktop.yml) or update in-app via **Settings → Updates**.
 
+### If Windows or macOS blocks installation
+
+Preview installers are not yet signed with a Windows Authenticode certificate or notarized by Apple, so your OS may show a security prompt on first launch. Only proceed with installers downloaded directly from the official links above, and do not disable system-wide security protections.
+
+- **Windows (SmartScreen — *"Windows protected your PC"*)**:
+  1. Click **More info**.
+  2. Click **Run anyway** to launch the installer.
+  *(If your browser flags the download, open its Downloads menu and choose **Keep** → **Keep anyway**.)*
+- **macOS (Gatekeeper — *"Apple could not verify 'MyMFC'"*)**:
+  1. Open the `.dmg`, drag **MyMFC** to **Applications**, and try opening it once.
+  2. Dismiss the warning (click **Done** or **Cancel** — do not move the app to Trash).
+  3. Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to MyMFC.
+  4. Click **Open Anyway** again and confirm with Touch ID or your macOS password.
+
 ## Build from Source
 
 On **Windows 11 x64** (PowerShell in the repository root):
