@@ -1,6 +1,10 @@
-# Apple Silicon preview · 0.9.1-dev.5
+# Apple Silicon preview · 0.9.2-dev.1
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
+
+## Download a development build
+
+Sign in to GitHub, open [MyMFC desktop builds](https://github.com/Fraille/MyMFC/actions/workflows/desktop.yml) and download the aarch64 DMG for the desired commit. Check its SHA-256 against the job summary. Open the disk image, drag MyMFC to Applications and eject the image. Keep macOS protections enabled if Gatekeeper blocks the preview.
 
 ## Signed updates
 
@@ -16,6 +20,8 @@ npm run lint
 npm test
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 scripts/build-macos-mining.sh
+scripts/package-macos.sh
+node scripts/desktop-package.mjs
 app=src-tauri/target/release/bundle/macos/MyMFC.app
 codesign --verify --strict --deep "$app"
 node scripts/check-wallet-worker.mjs "$app/Contents/MacOS/mymfc"

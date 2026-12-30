@@ -1,6 +1,18 @@
 # MyMFC for MFCoin 2.0
 
-Independent desktop app by [Fraille](https://fraille.com). Windows 11 x64 uses version 0.8.0-dev.3. The [Ubuntu x86-64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md) development builds use 0.9.1-dev.5.
+Independent desktop app by [Fraille](https://fraille.com). Development version 0.9.2-dev.1 targets Windows 11 x64, [Ubuntu amd64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md).
+
+## Development installers
+
+Every push to `dev` starts [MyMFC desktop builds](https://github.com/Fraille/MyMFC/actions/workflows/desktop.yml). Sign in to GitHub, open the run for the desired commit and choose the installer under **Artifacts**. Compare the file's SHA-256 with the matching job summary. Artifacts expire after 30 days. Public pre-releases are published separately.
+
+| Platform | Artifact | Installation |
+| --- | --- | --- |
+| Windows 11 x64 | `MyMFC_0.9.2-dev.1_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
+| Ubuntu 26.04 amd64 | `MyMFC_0.9.2-dev.1_amd64.deb` | Open in App Center. The mining package is separate. |
+| Apple Silicon | `MyMFC_0.9.2-dev.1_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
+
+These builds are for testing. Windows and Ubuntu installers are unsigned. The macOS app is ad hoc signed and has no Apple notarization. Automated builds do not use private release keys. See [build checks](docs/TESTING.md#desktop-builds-and-icons) for details.
 
 On Ubuntu and macOS, open Mining setup or Settings to keep MyMFC running when you minimize or close the window. The tray or menu bar shows session status and lets you reopen logs, manually start or stop mining, or stop and quit. Hiding locks the wallet view. Background mode is off by default and never starts mining.
 
@@ -142,7 +154,7 @@ Release metadata is advisory. Verified packages remain in memory until handoff, 
 
 ## Run an existing Windows build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.8.0-dev.3_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.9.2-dev.1_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Interactive setup selects Mining components by default. Clear it for wallet-only use. The desktop shortcut is opt-in. Silent updates skip the optional download. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
 

@@ -4,6 +4,24 @@ For the Linux preview, follow the [Ubuntu build and native UI checks](LINUX.md).
 
 Run `node scripts/check-platforms.mjs` from the project root to check the three runtime dependency graphs and shared Rust sources. See [native acceptance steps](PORTABILITY.md).
 
+## Desktop builds and icons
+
+The [desktop workflow](../.github/workflows/desktop.yml) runs on pushes to dev and supports manual dispatch. A newer push cancels the previous push build for that branch. The three jobs run independently. Each uses Node 24, locked npm dependencies, Rust 1.101.0 and locked Cargo dependencies. Run the following from the repository root to reproduce the common checks.
+
+```sh
+npm ci
+node scripts/desktop-package.mjs --check-version
+npm run lint
+npm test
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+```
+
+The source artwork is in `src-tauri/icons/source`. Run `npm run icons` with the locked Tauri CLI to regenerate the Windows ICO from the square PNG and the macOS ICNS and desktop PNG from the rounded image. The macOS job runs `npm run icons -- --check`. The tray uses the default window icon. The separate horizontal wordmark stays in the sidebar.
+
+Windows checks the application and NSIS version resources. Ubuntu checks the architecture, version, payload, icon, dependencies and simulated installation. macOS checks the ARM64 app, bundled helpers, signature, icon and Applications link on a read-only mounted image. Each job exercises the isolated wallet worker and runs `node scripts/desktop-package.mjs` to check the installer name, format and size and report SHA-256. Only the corresponding installer is uploaded. No release is created and no application GUI or mining helper runs. Test real installation and upgrades separately on disposable profiles.
+
 ## Wallet security on Linux and macOS (0.9.1-dev.5)
 
 Run `cargo test --locked` in src-tauri and `npm run test:ui` at the repository root. Offline tests cover database file permissions and links, backup file access, stale and consumed reviews, and focus loss while viewing a phrase or reviewing a transfer. Mocked dialogs exercise backup selection while the wallet is covered and check that a subsequent focus loss clears the password and selection. Rust tests simulate revocation before commit and verify rollback. The Ubuntu Xvfb harness switches focus to a second GTK window and checks that reopening corrects old database permissions.
@@ -31,11 +49,11 @@ Run `cargo test --locked updates::tests` in src-tauri. Offline fixtures cover re
 Build the reviewed package on the target platform. Verify the embedded version, architecture, package contents and provenance there. Record its SHA-256 on the trusted build host before transfer. On the Windows signing account use PowerShell 7 and the existing protected key. Replace the hash variable with the independently recorded digest for each package. Never copy the private key to a build machine.
 
 ```powershell
-./scripts/sign-update.ps1 -UnixPackage ./MyMFC_0.9.1-dev.5_amd64.deb -ExpectedSha256 $UbuntuHash
-./scripts/sign-update.ps1 -UnixPackage ./MyMFC_0.9.1-dev.5_aarch64.dmg -ExpectedSha256 $MacHash
+./scripts/sign-update.ps1 -UnixPackage ./MyMFC_0.9.2-dev.1_amd64.deb -ExpectedSha256 $UbuntuHash
+./scripts/sign-update.ps1 -UnixPackage ./MyMFC_0.9.2-dev.1_aarch64.dmg -ExpectedSha256 $MacHash
 ```
 
-Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.1-dev.5. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
+Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.2-dev.1. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
 
 ## Windows update discovery (after 0.7.0 dev.1)
 

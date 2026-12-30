@@ -1,4 +1,4 @@
-# Ubuntu preview 0.9.1-dev.5
+# Ubuntu preview 0.9.2-dev.1
 
 Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
 
@@ -6,9 +6,9 @@ Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development pack
 
 The published 0.8.0-dev.3 installer predates these background controls. Use a build from the updated development sources for the steps below.
 
-On Ubuntu Desktop 26.04 amd64, sign in to GitHub and open a successful [Ubuntu desktop installer run](https://github.com/Fraille/MyMFC/actions/workflows/ubuntu-deb.yml). Download the standalone .deb under Artifacts. Open it with App Center and choose Install, then launch MyMFC from Applications. Use a clean test profile without the optional mining package. This unsigned preview does not include the node or CUDA helper.
+On Ubuntu Desktop 26.04 amd64, sign in to GitHub and open a successful [desktop build](https://github.com/Fraille/MyMFC/actions/workflows/desktop.yml). Download the standalone .deb under Artifacts. Open it with App Center and choose Install, then launch MyMFC from Applications. Use a clean test profile without the optional mining package. This unsigned preview does not include the node or CUDA helper.
 
-Maintainers can request a build by including `[ubuntu-deb]` in the head commit message of a push to dev. The workflow checks the package payload, simulates installation and keeps the installer for 30 days. It does not create a release.
+Every push to dev triggers an Ubuntu build alongside Windows and macOS. The workflow checks the package payload, simulates installation and keeps the installer for 30 days. It does not create a release.
 
 ## Scope
 
@@ -84,7 +84,7 @@ For a package smoke test without installed mining components, run as a non-root 
 
 ~~~sh
 sudo apt-get install xvfb xauth xdotool dbus-x11 fonts-dejavu-core at-spi2-core python3-gi python3-pil gir1.2-atspi-2.0 gir1.2-gtk-3.0
-deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.1-dev.5_amd64.deb
+deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.2-dev.1_amd64.deb
 apt-get -s install "./$deb"
 bash tests/linux-ui.sh "$deb"
 xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --locked native_cancel -- --ignored

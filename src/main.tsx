@@ -9,6 +9,7 @@ import {
   combined,
 } from "./Devices";
 import { Analytics } from "./Analytics";
+import { version } from "../package.json";
 import { Updates, useUpdates } from "./Updates";
 import { Notifications } from "./Notifications";
 import { Wallet } from "./Wallet";
@@ -540,7 +541,7 @@ function App() {
           }
           onClick={() => changes.current?.showModal()}
         >
-          <span>{linux || macos ? "v0.9.1" : "v0.8.0"}</span> {updates.result ? "NEW" : "DEV"}
+          <span>v{version.split("-")[0]}</span> {updates.result ? "NEW" : "DEV"}
         </button>
         <dialog ref={changes}>
           <header>
@@ -552,6 +553,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
+          <p>0.9.2 · New desktop icons and automated builds for Windows, Linux and macOS.</p>
           {linux && <p>0.9.1 · Signed updates, hardware monitoring and tray controls.</p>}
           {macos && <p>0.9.1 · Signed updates, Hybrid CPU + Metal, Smart Mining and menu bar controls.</p>}
           <p>
@@ -1089,7 +1091,7 @@ function App() {
               {macos ? (<>
                 <Panel title="macOS preview">
                   <div className="rows">
-                    <div className="pair">MyMFC<b>0.9.1-dev.5 · Apple Silicon</b></div>
+                    <div className="pair">MyMFC<b>{version} · Apple Silicon</b></div>
                     {background}
                     <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. CPU and Metal mining require the bundled ARM64 components.</p>
                     <small>Wallet locks when you switch apps. Screen capture remains possible.</small>
@@ -1100,7 +1102,7 @@ function App() {
                 <Panel title="Linux preview">
                   <div className="rows">
                     <div className="pair">
-                      MyMFC<b>0.9.1-dev.5 · x86_64</b>
+                      MyMFC<b>{version} · x86_64</b>
                     </div>
                     {background}
                     <p>CPU, NVIDIA CUDA and Hybrid require the optional mining package.</p>
@@ -1237,7 +1239,7 @@ function App() {
                 >
                   <summary>
                     <Info size={16} />
-                    MyMFC for MFCoin 2.0 · {linux || macos ? "0.9.1" : "0.8.0"}{" "}
+                    MyMFC for MFCoin 2.0 · {version.split("-")[0]}{" "}
                     <small>About and licenses</small>
                   </summary>
                   <pre>

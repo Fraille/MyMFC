@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
@@ -125,7 +126,7 @@ export function Updates({
       }
     >
       <fieldset className="rows" disabled={!!s.busy}>
-        <small>Installed · {platform === "Windows" ? "0.8.0-dev.3" : "0.9.1-dev.5"}</small>
+        <small>Installed · {version}</small>
         <label className="pair">
           Update channel
           <select
