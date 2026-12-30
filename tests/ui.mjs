@@ -146,7 +146,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? "v0.9.2-dev.7" : null;
+          return args.preview ? "v0.9.2-dev.8" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -575,6 +575,40 @@ try {
     fixtures,
     (await readFile("tests/wallet-qr.txt", "utf8")).trim().split(/\r?\n/),
   );
+  await page.goto(server.resolvedUrls.local[0] + "?linux");
+  await page.getByRole("heading", {name: "Welcome to MyMFC"}).waitFor({timeout:5000});
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({path: output + "/Welcome.png"});
+  assert.deepEqual(await page.evaluate(() => window.updateRequest), {preview:true,notify:true});
+  assert.equal(await page.evaluate(() => window.calls.includes("download_update")), false);
+  const nav = page.getByRole("navigation");
+  const feature = name => page.locator(".featurePicker").getByRole("checkbox", {name,exact:true});
+  const setting = () => nav.getByRole("button", {name:"Settings"}).click();
+  await page.getByText("Wallet only", {exact:true}).click();
+  await feature("Wallet").uncheck();
+  assert(await page.getByRole("button",{name:"Continue"}).isDisabled());
+  await feature("Wallet").check();
+  await page.getByRole("button",{name:"Continue"}).click();
+  await page.getByText("No wallets yet").waitFor({timeout:5000});
+  assert.equal(await nav.getByRole("button").count(),4);
+  assert.equal(await page.getByText("Mining controls →").count(),0);
+  await page.reload();
+  await page.getByText("No wallets yet").waitFor({timeout:5000});
+  await setting();
+  await feature("Blocks").check();
+  await feature("Wallet").uncheck();
+  await page.getByLabel("Start page").selectOption("blocks");
+  await page.getByText("Save layout",{exact:true}).click();
+  await page.reload();
+  await nav.getByRole("button",{name:"Blocks"}).waitFor({timeout:5000});
+  assert.equal(await nav.getByRole("button").count(),2);
+  assert.equal(await page.locator("aside.control").count(),0);
+  assert.equal(await page.evaluate(() => window.calls.includes("local_accounts")),false);
+  await setting();
+  await page.getByText("Show all",{exact:true}).click();
+  await page.getByText("Save layout",{exact:true}).click();
+  await nav.getByRole("button",{name:"Overview"}).waitFor({timeout:3000});
+  assert.equal(await page.evaluate(() => window.calls.some(c => ["start","stop"].includes(c))), false);
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForSelector(".trace", { timeout: 6000 });
   await page.evaluate(() => document.fonts.ready);
@@ -1078,7 +1112,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.9.2-dev.7").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.9.2-dev.8").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1438,11 +1472,11 @@ try {
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
   const checkUnixUpdates = async (button) => {
-    await page.getByText("Installed · 0.9.2-dev.6").waitFor();
+    await page.getByText("Installed · 0.9.2-dev.7").waitFor();
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v0.9.2-dev.7").waitFor();
+    await page.getByText("Available · v0.9.2-dev.8").waitFor();
     await page.evaluate(() => (window.badSignature = true));
     await page.getByText("Download and verify").click();
     await page.getByText(/signature verification failed/).waitFor();
@@ -1978,7 +2012,20 @@ try {
     await page.getByText(/previous version was restored/).waitFor({ timeout: 5000 });
     assert.equal(await page.evaluate(() => window.calls.includes("update_ready")), false);
   }
+  await page.evaluate(() => {
+    localStorage.removeItem("mymfc-layout");
+    sessionStorage.setItem("updateFixture", "checking");
+  });
+  await page.reload();
+  await page.getByText("Welcome to MyMFC").waitFor({timeout: 5000});
+  await page.waitForFunction(() => window.calls.includes("update_ready"), null, {timeout: 5000});
+  assert.equal(await page.evaluate(() => window.calls.includes("check_updates")), false);
   await page.evaluate(() => sessionStorage.removeItem("updateFixture"));
+  await page.getByText("Wallet only", {exact:true}).click();
+  await page.getByRole("button",{name:"Continue"}).click();
+  await page.evaluate(() => (window.phase = "Mining"));
+  await page.getByRole("button",{name:"Emergency stop"}).waitFor({timeout:5000});
+  assert.equal(await nav.getByRole("button",{name:"Mining setup"}).count(),0);
   assert.deepEqual(errors, []);
   console.log("All views, phases and scaled viewport checks passed.");
 } finally {

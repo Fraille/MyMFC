@@ -3,25 +3,23 @@ import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
 const defaults = {
-  automatic: false,
+  automatic: true,
   preview: true,
   download: false,
-  notify: false,
+  notify: true,
 };
 function read() {
   try {
     const raw = JSON.parse(localStorage.getItem("update-options") || "null");
-    return raw
-      ? {
-          automatic: raw.automatic === true,
-          preview: raw.preview === true,
-          download: raw.download === true,
-          notify: raw.notify === true,
-        }
-      : {
-          ...defaults,
-          automatic: localStorage.getItem("check-github-at-start") === "1",
-        };
+    const legacy = localStorage.getItem("check-github-at-start");
+    return {
+      automatic: typeof raw?.automatic === "boolean"
+        ? raw.automatic
+        : legacy === null ? defaults.automatic : legacy === "1",
+      preview: typeof raw?.preview === "boolean" ? raw.preview : defaults.preview,
+      download: raw?.download === true,
+      notify: typeof raw?.notify === "boolean" ? raw.notify : defaults.notify,
+    };
   } catch {
     return defaults;
   }

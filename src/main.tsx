@@ -10,6 +10,7 @@ import {
 } from "./Devices";
 import { Analytics } from "./Analytics";
 import { version } from "../package.json";
+import { Features, readLayout, automaticHome, fullLayout, type Layout, type Feature } from "./Features";
 import { Updates, useUpdates } from "./Updates";
 import { Notifications } from "./Notifications";
 import { useWalletSecurity, WalletSecurity } from "./WalletSecurity";
@@ -192,7 +193,20 @@ const labels: Record<Page, string> = {
   Logs: "Logs",
   Settings: "Settings",
 };
+const startPages: Record<Feature, Page> = {
+  wallet: "Wallet", mining: "Overview", overview: "Network", miners: "Miners", blocks: "Blocks",
+};
+function startPage(layout: Layout | null, unix: boolean): Page {
+  if (!layout) return unix ? "Wallet" : "Overview";
+  if (layout.home !== "default") return startPages[layout.home];
+  const first = automaticHome(layout.visible, unix);
+  return first ? startPages[first] : "Settings";
+}
 function App() {
+  const [initialLayout] = useState(readLayout);
+  const [layout, setLayout] = useState(initialLayout);
+  const visible = (id: Feature) => !layout || layout.visible.includes(id);
+  const mining = visible("mining");
   const [setup, setSetup] = useState<Setup>();
   const linux = setup?.linux === true;
   const macos = setup?.macos === true;
@@ -255,7 +269,7 @@ function App() {
     active ? 6 : 60,
     "",
     String(active),
-    !!setup,
+    !!setup && (mining || !!active),
   );
   const refresh = c?.refresh ?? 30;
   const net = usePoll<Status>("public_data", refresh, "status");
@@ -285,7 +299,7 @@ function App() {
     60,
     "account",
     c?.address,
-    !!c?.address,
+    !!c?.address && mining && !!layout,
   );
   const analytics = usePoll<Point[]>(
     "public_data",
@@ -312,7 +326,7 @@ function App() {
   useEffect(() => {
     invoke<Setup>("configuration")
       .then((x) => {
-        if (x.linux || x.macos) setPage("Wallet");
+        setPage(startPage(initialLayout, !!(x.linux || x.macos)));
         if (x.updateStatus === "restored")
           setError("Update failed. The previous version was restored.");
         if (x.updateStatus === "failed")
@@ -322,7 +336,7 @@ function App() {
         setDraft(x.settings);
       })
       .catch((e) => setError(String(e)));
-  }, []);
+  }, [initialLayout]);
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(""), 3500);
@@ -424,6 +438,21 @@ function App() {
     return (
       <div className="p-8">{error || data?.error || "Opening MyMFC…"}</div>
     );
+  if (!layout && !active)
+    return <Features initial={null} unix={linux || macos} warning={error} apply={(next) => {
+      setLayout(next);
+      setPage(startPage(next, linux || macos));
+    }} />;
+  const showControl = mining || details || !!active;
+  const navPages = (Object.keys(pages) as Page[]).filter((p) => {
+    if (p === "Settings") return true;
+    if (p === "Wallet" || p === "Manage" || p === "Contacts") return visible("wallet");
+    if (p === "Network") return visible("overview");
+    if (p === "Miners") return visible("miners");
+    if (p === "Blocks") return visible("blocks");
+    return mining;
+  });
+  const networkStart = navPages.find(p => ["Network", "Miners", "Blocks"].includes(p));
   const cards = ids(c).map((id) => snap.devices.find((g) => g.uuid === id));
   const invalidCard = cards.some((g) => !g || !supportedGpu(g));
   const badThreads = (c.cpu || c.devices.hybrid) && c.threads > snap.capacity;
@@ -497,6 +526,7 @@ function App() {
     <div
       className={
         "shell concept" +
+        (showControl ? "" : " publicWide") +
         (rail ? " rail" : "") +
         (slim ? " slim" : "") +
         (found ? " found" : "")
@@ -512,14 +542,14 @@ function App() {
           </button>
         </div>
         <nav aria-label="Main navigation">
-          {(Object.keys(pages) as Page[]).map((p) => {
+          {navPages.map((p) => {
             const Icon = pages[p];
             return (
               <Fragment key={p}>
                 {p === "Overview" && <small>Mining</small>}
                 {p === "Wallet" && <small>Wallet</small>}
-                {p === "Network" && <small>Network</small>}
-                {p === "Node" && <small>System</small>}
+                {p === networkStart && <small>Network</small>}
+                {(p === "Node" || (!mining && p === "Settings")) && <small>System</small>}
                 <button
                   aria-label={labels[p]}
                   title={labels[p]}
@@ -566,7 +596,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
-          <p>0.9.2 · New desktop icons and automated builds for Windows, Linux and macOS.</p>
+          <p>0.9.2 · Customize the sidebar and start page in Settings → Appearance. Update checks and notifications are on by default.</p>
           {linux && <p>0.9.1 · Signed updates, hardware monitoring and tray controls.</p>}
           {macos && <p>0.9.1 · Signed updates, Hybrid CPU + Metal, Smart Mining and menu bar controls.</p>}
           <p>
@@ -1011,6 +1041,7 @@ function App() {
           {walletPage && (
             <Wallet
               key={privacy ? "private" : lockOnMinimize ? snap.walletEpoch : "visible"}
+              showMining={mining}
               openOnStart={firstWallet && !startup && !privacy}
               setFirstWallet={setFirstWallet}
               idleMinutes={idle ? minutes : 0}
@@ -1128,8 +1159,14 @@ function App() {
                   </div>
                 </Panel>
               )}
+              <Panel title="Appearance">
+                <Features initial={layout ?? fullLayout} unix={linux || macos} apply={(next) => {
+                  setLayout(next);
+                  setMessage("Layout saved");
+                }} />
+              </Panel>
               <WalletSecurity {...security} coversOnBlur={linux || macos} />
-              <Panel
+              {mining && <Panel
                 title="Public payout address"
                 action={
                   c.address && (
@@ -1168,7 +1205,7 @@ function App() {
                     </button>
                   </div>
                 </div>
-              </Panel>
+              </Panel>}
               <Notifications privacy={privacy} linux={linux} macos={macos} />
               <Updates
                 platform={macos ? "macOS" : linux ? "Linux" : "Windows"}
@@ -1176,7 +1213,7 @@ function App() {
                 state={updates}
                 open={() => external("releases")}
               />
-              <Panel
+              {mining && <Panel
                 title="Mining components"
                 action={
                   <button onClick={verify}>
@@ -1210,7 +1247,7 @@ function App() {
                   )}
                   </>}
                 </div>
-              </Panel>
+              </Panel>}
               <Panel title="Local storage">
                 <div className="rows">
                   <code>
@@ -1273,7 +1310,7 @@ function App() {
         </div>
       </main>
 
-      <aside className="control">
+      {showControl && <aside className="control">
         <header>
           <h2>{details ? "Wallet details" : "Mining control"}</h2>
           <button
@@ -1286,7 +1323,7 @@ function App() {
         </header>
         {details && <div ref={setWalletPanel} className="walletAside" />}
 
-        {walletPage && (
+        {walletPage && mining && (
           <button
             className="link walletToggle"
             onClick={() => setMiningPanel(!miningPanel)}
@@ -1294,10 +1331,10 @@ function App() {
             {details ? "Mining controls" : "Wallet details"} →
           </button>
         )}
-        <span className="phase">
+        {(mining || active) && <span className="phase">
           <i className={l.phase === "Error" ? "bad" : active ? "on" : ""} />
           {l.phase}
-        </span>
+        </span>}
 
         {(!details || active) && (
           <div className="primaryAction">
@@ -1338,7 +1375,7 @@ function App() {
             )}
           </div>
         )}
-        {!details && (
+        {!details && mining && (
           <>
             <section>
               <h2>Device</h2>
@@ -1538,7 +1575,7 @@ function App() {
             </section>
           </>
         )}
-      </aside>
+      </aside>}
     </div>
   );
 }

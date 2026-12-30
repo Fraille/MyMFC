@@ -4,6 +4,12 @@ For the Linux preview, follow the [Ubuntu build and native UI checks](LINUX.md).
 
 Run `node scripts/check-platforms.mjs` from the project root to check the three runtime dependency graphs and shared Rust sources. See [native acceptance steps](PORTABILITY.md).
 
+## First launch and layout
+
+On a fresh disposable profile, confirm that the welcome screen offers Wallet only and Show all. Verify the empty selection cannot be saved. Hide Mining and Network overview, choose Blocks as the start page and restart. Check that only selected sections and Settings remain and that the welcome screen does not repeat. Restore all sections in Settings → Appearance. Use simulated mining to verify that emergency stop remains reachable. Check update startup acknowledgement while the welcome screen is visible.
+
+On a fresh launch the mocked GitHub check should request a notification without downloading or installing. Disable the check, restart and verify the saved preference. Confirm existing Stable channel selections and explicit notification opt-outs survive an upgrade.
+
 ## Desktop builds and icons
 
 The [desktop workflow](../.github/workflows/desktop.yml) runs on pushes to dev and supports manual dispatch. A newer push cancels the previous push build for that branch. The three jobs run independently. Each uses Node 24, locked npm dependencies, Rust 1.101.0 and locked Cargo dependencies. Run the following from the repository root to reproduce the common checks.
@@ -51,12 +57,12 @@ On isolated desktops use two consecutive signed builds starting with dev.5, disp
 Build the reviewed package on the target platform. Verify the embedded version, architecture, package contents and provenance there. Record its SHA-256 on the trusted build host before transfer. Starting with 0.9.2-dev.3, manually install the new build on every platform before testing subsequent updates. Earlier builds trust a different key. Never sign the old installers as the new bootstrap. On the signing Mac use the reviewed checkout and locked CLI. The signer reads the MyMFC item for com.fraille.mymfc.updater from the login Keychain. Use the independent lowercase SHA-256 values from the corresponding CI job summaries.
 
 ```sh
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.6_amd64.deb "$UbuntuHash"
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.6_aarch64.dmg "$MacHash"
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.6_x64-setup.exe "$WindowsHash"
+node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.7_amd64.deb "$UbuntuHash"
+node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.7_aarch64.dmg "$MacHash"
+node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.7_x64-setup.exe "$WindowsHash"
 ```
 
-Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.2-dev.6. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
+Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.2-dev.7. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
 
 ## Windows update discovery (after 0.7.0 dev.1)
 

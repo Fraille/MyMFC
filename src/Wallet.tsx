@@ -27,6 +27,7 @@ type Activity = {
   }[];
 };
 type Props = {
+  showMining: boolean;
   openOnStart: boolean;
   setFirstWallet: (first: boolean) => void;
   idleMinutes: number;
@@ -86,6 +87,7 @@ function Receive({ address }: { address: string }) {
 }
 
 function Details({
+  showMining,
   local,
   address,
   active,
@@ -203,13 +205,13 @@ function Details({
                 </small>
               )}
             </section>
-            <section>
+            {showMining && <section>
               <small>
                 {current
                   ? "Current mining payout address"
                   : "Not used for mining"}
               </small>
-            </section>
+            </section>}
           </>,
           side,
         )}
@@ -262,14 +264,14 @@ function Details({
             )}
 
             <div className="walletSetting">
-              <div>
+              {showMining && <div>
                 Mining payout{" "}
                 <small>
                   {current ? "Current payout address" : "Not used for mining"}
                 </small>
-              </div>
+              </div>}
               <div className="walletActions">
-                {!current && (
+                {showMining && !current && (
                   <>
                     <button
                       disabled={active || busy}
@@ -290,7 +292,7 @@ function Details({
                 )}
               </div>
               {message && <small role="status">{message}</small>}
-              {active && !current && (
+              {showMining && active && !current && (
                 <small>Stop mining before changing the payout address.</small>
               )}
             </div>
@@ -926,7 +928,7 @@ function WalletView({
               <option key={a} value={a}>
                 {names[a]
                   ? names[a] + " · "
-                  : a === props.payout
+                  : props.showMining && a === props.payout
                     ? "Payout · "
                     : local.includes(a)
                       ? "Local · "

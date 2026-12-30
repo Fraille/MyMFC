@@ -130,8 +130,11 @@ def switch_away_and_back(wid):
         other.destroy()
 
 
-def launch():
+def launch(first=False):
     proc = subprocess.Popen([sys.argv[1]], stdin=subprocess.DEVNULL)
+    if first:
+        find("Continue", "button", timeout=12)
+        click("Continue")
     find("My wallet", "button", timeout=12)
     wid = xd(
         "search", "--onlyvisible", "--pid", str(proc.pid), "--name", "MyMFC for MFCoin"
@@ -140,7 +143,7 @@ def launch():
     return proc, wid
 
 
-proc, wid = launch()
+proc, wid = launch(first=True)
 try:
     find("No wallets yet", "heading")
     time.sleep(1)
@@ -252,7 +255,7 @@ try:
     time.sleep(.5)
     import os
     os.environ["XDG_DATA_HOME"]=str(Path.home()/"restore")
-    proc, wid = launch()
+    proc, wid = launch(first=True)
     click("Restore from backup")
     click("Choose file")
     picker = focus_picker("Open encrypted wallet backup")
