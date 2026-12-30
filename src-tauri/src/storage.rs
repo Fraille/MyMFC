@@ -16,7 +16,7 @@ pub fn now() -> i64 {
 pub struct Store(pub Connection);
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
-        let c = Connection::open(path)?;
+        let c = crate::platform::database(path, false)?;
         let version: u32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         ensure!(version <= 2, "Unsupported database version");
         if version == 0 {

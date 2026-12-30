@@ -5,10 +5,10 @@ import { resolve } from "node:path";
 import assert from "node:assert/strict";
 if (!process.argv[2]) throw Error("Pass the path to the built mymfc.exe");
 const exe = resolve(process.argv[2]);
-function run(op, reject = false) {
+function run(op, reject = false, worker = exe) {
   const input =
     typeof op === "string" && op !== "Generate" ? op : JSON.stringify(op);
-  const child = spawnSync(exe, ["--wallet-worker-v1"], {
+  const child = spawnSync(worker, ["--wallet-worker-v1"], {
     windowsHide: true,
     env: {},
     timeout: 30000,
@@ -48,6 +48,19 @@ const backup = run({ Export: [rotated, a, next, pass] }).Backup;
 assert.ok(run({ Inspect: [backup, pass] }).Address === a);
 const restored = run({ Restore: [backup, a, pass, first] }).Sealed;
 assert.equal(run({ Verify: [restored, a, first] }), "Verified");
+// Optional second trusted build. Exchange synthetic v1 data entirely in memory.
+if (process.argv[3]) {
+  const previous = resolve(process.argv[3]);
+  const previousRun = (op) => run(op, false, previous);
+  const portable = "portable fixture · café";
+  const legacy = previousRun({ Restore: [backup, a, pass, portable] }).Sealed;
+  assert.equal(previousRun({ Verify: [legacy, a, portable] }), "Verified");
+  const fromLegacy = previousRun({ Export: [legacy, a, portable, pass] }).Backup;
+  assert.ok(run({ Inspect: [fromLegacy, pass] }).Address === a);
+  const roundTrip = run({ Restore: [fromLegacy, a, pass, next] }).Sealed;
+  assert.equal(run({ Verify: [roundTrip, a, next] }), "Verified");
+  console.log("Both builds restored the same synthetic account.");
+}
 backup[backup.length - 1] ^= 1;
 run({ Inspect: [backup, pass] }, true);
 // Public destination vector and impossible all-zero offline checkpoint.

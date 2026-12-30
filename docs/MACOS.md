@@ -1,4 +1,4 @@
-# Apple Silicon preview · 0.9.1-dev.4
+# Apple Silicon preview · 0.9.1-dev.5
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
@@ -25,6 +25,8 @@ open "$app"
 Use the local bundle without replacing anything in Applications. The app uses a separate preview identifier and profile under ~/Library/Application Support/com.fraille.mymfc.preview. Close exits by default. Only one instance can hold the profile lock.
 
 ## Wallet checks
+
+Switching to another application hides the wallet view and locks a local account. The native AppKit backup picker and confirmation dialog may take focus while the wallet stays covered. Returning from a normal app switch requires the local password. See [Unix database access](SECURITY.md#unix-database-access) if a profile fails to open.
 
 Use only disposable empty accounts. This preview connects to Mainnet. Stop screen sharing before entering any password or recovery words. Privacy mode obscures the wallet in the app but macOS can still capture the screen.
 

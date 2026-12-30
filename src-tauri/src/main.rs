@@ -418,7 +418,7 @@ async fn export_analytics(
 async fn local_analytics(rig: App<'_>, topic: String) -> Result<Value, String> {
     let path = rig.root.join("history.sqlite");
     tauri::async_runtime::spawn_blocking(move || {
-        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        platform::database(&path, true)
             .map_err(|e| e.to_string())
             .and_then(|conn| Store(conn).dashboard(&topic).map_err(|e| e.to_string()))
     })
@@ -769,6 +769,8 @@ fn main() {
             let root = root.join("development");
             #[cfg(debug_assertions)]
             platform::prepare_profile(&root)?;
+            #[cfg(unix)]
+            platform::prepare_databases(&root)?;
             let store = Store::open(&root.join("history.sqlite"))?;
             let rig = Arc::new(Rig::new(root, lock, store)?);
             app.manage(rig.clone());

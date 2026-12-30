@@ -1089,10 +1089,10 @@ function App() {
               {macos ? (<>
                 <Panel title="macOS preview">
                   <div className="rows">
-                    <div className="pair">MyMFC<b>0.9.1-dev.4 · Apple Silicon</b></div>
+                    <div className="pair">MyMFC<b>0.9.1-dev.5 · Apple Silicon</b></div>
                     {background}
                     <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. CPU and Metal mining require the bundled ARM64 components.</p>
-                    <small>Screen capture is not blocked. Privacy mode hides wallet details in this window.</small>
+                    <small>Wallet locks when you switch apps. Screen capture remains possible.</small>
                   </div>
                 </Panel>
               </>) : null}
@@ -1100,10 +1100,11 @@ function App() {
                 <Panel title="Linux preview">
                   <div className="rows">
                     <div className="pair">
-                      MyMFC<b>0.9.1-dev.4 · x86_64</b>
+                      MyMFC<b>0.9.1-dev.5 · x86_64</b>
                     </div>
                     {background}
                     <p>CPU, NVIDIA CUDA and Hybrid require the optional mining package.</p>
+                    <small>Wallet locks when you switch apps. Screen capture remains possible.</small>
                   </div>
                 </Panel>
               )}

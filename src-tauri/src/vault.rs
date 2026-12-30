@@ -22,7 +22,7 @@ const INVALID: &str = "Check the English recovery phrase and its word order.";
 const FAILED: &str = "Could not verify the password and local account.";
 const STORAGE: &str = "Local account storage unavailable.";
 pub(crate) fn open(root: &Path) -> Result<Connection> {
-    let db = Connection::open(root.join("wallet-v1.sqlite"))?;
+    let db = crate::platform::database(&root.join("wallet-v1.sqlite"), false)?;
     db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS accounts(address TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL, salt BLOB NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL);")?;
     Ok(db)
 }

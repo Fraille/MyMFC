@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     net::{TcpStream, ToSocketAddrs},
-    sync::Mutex,
+    sync::{Mutex, atomic::Ordering},
     time::{Duration, Instant},
 };
 use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
@@ -23,7 +23,34 @@ const ED: u128 = 1_000_000_000;
 const UNIT: u128 = 1_000_000_000_000;
 const OFFLINE: &str = "Cannot verify Mainnet or its runtime. No transfer was submitted.";
 const STALE: &str = "Transfer details changed or expired. Review again.";
-static REVIEW: Mutex<Option<Quote>> = Mutex::new(None);
+// Retain a revocable token while a native prompt or network recheck is pending.
+// The quote itself can be claimed only once.
+struct Review {
+    token: String,
+    epoch: u32,
+    quote: Option<Quote>,
+}
+impl Review {
+    fn new(quote: Quote, epoch: u32) -> Self {
+        Self {
+            token: quote.token.clone(),
+            epoch,
+            quote: Some(quote),
+        }
+    }
+    fn current(&self, token: &str, epoch: u32) -> bool {
+        self.epoch == epoch && self.token == token
+    }
+    fn claim(&mut self, token: &str, epoch: u32) -> Option<Quote> {
+        if !self.current(token, epoch) {
+            return None;
+        }
+        self.quote
+            .take()
+            .filter(|q| q.created.elapsed() < Duration::from_secs(120))
+    }
+}
+static REVIEW: Mutex<Option<Review>> = Mutex::new(None);
 pub(crate) static SEND: Mutex<()> = Mutex::new(());
 
 fn amount(text: &str) -> Result<u128> {
@@ -532,6 +559,8 @@ pub async fn review_transfer(
     amount_text: String,
     maximum: Option<bool>,
 ) -> Result<Value, String> {
+    let state = rig.inner().clone();
+    let epoch = state.wallet_epoch.load(Ordering::Acquire);
     let root = rig.root.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
         id(&from).map_err(|_| "Invalid sender.")?;
@@ -600,13 +629,18 @@ pub async fn review_transfer(
             );
         }
         let view = q.view();
-        *REVIEW.lock().unwrap() = Some(q);
+        if state.wallet_epoch.load(Ordering::Acquire) != epoch
+            || state.exiting.load(Ordering::Acquire)
+        {
+            return Err(STALE.into());
+        }
+        *REVIEW.lock().unwrap() = Some(Review::new(q, epoch));
         Ok(view)
     })
     .await
     .map_err(|_| OFFLINE)?
 }
-fn revoke(slot: &mut Option<Quote>, token: &str) {
+fn revoke(slot: &mut Option<Review>, token: &str) {
     if slot.as_ref().is_some_and(|q| q.token == token) {
         *slot = None;
     }
@@ -654,27 +688,37 @@ pub async fn confirm_transfer(
         return Err(STALE.into());
     }
     let owner = crate::platform::dialog_owner(&window).map_err(|_| STALE)?;
-    let root = rig.root.clone();
+    let state = rig.inner().clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
         let _lock = SEND.try_lock().map_err(|_| "A transfer is in progress.")?;
+        let current =
+            || {
+                !state.exiting.load(Ordering::Acquire)
+                    && REVIEW.lock().unwrap().as_ref().is_some_and(|r| {
+                        r.current(&token, state.wallet_epoch.load(Ordering::Acquire))
+                    })
+            };
         let q = REVIEW
             .lock()
             .unwrap()
-            .take()
-            .filter(|q| q.token == token && q.created.elapsed() < Duration::from_secs(120))
+            .as_mut()
+            .and_then(|r| r.claim(&token, state.wallet_epoch.load(Ordering::Acquire)))
             .ok_or(STALE)?;
+        if !current() {
+            return Err(STALE.into());
+        }
         if q.chain != MAIN || !crate::platform::confirm_payment(owner, &consent_text(&q)) {
             return Err("Transfer cancelled. Nothing was signed.".into());
         }
-        if q.created.elapsed() >= Duration::from_secs(120) {
+        if !current() || q.created.elapsed() >= Duration::from_secs(120) {
             return Err(STALE.into());
         }
-        let db = store(&root).map_err(|_| "Local storage unavailable.")?;
+        let db = store(&state.root).map_err(|_| "Local storage unavailable.")?;
         if pending(&db, &q.tx.from).unwrap_or(true) {
             return Err("Wait for the previous transaction.".into());
         }
         let mut node = Rpc::connect().map_err(|_| OFFLINE)?;
-        let receipt = execute(&db, &mut node, &q, &password)?;
+        let receipt = execute(&db, &mut node, &q, &password, current)?;
         Ok(json!(receipt))
     })
     .await
@@ -685,12 +729,13 @@ fn execute(
     node: &mut impl Node,
     q: &Quote,
     password: &str,
+    current: impl Fn() -> bool,
 ) -> Result<Receipt, String> {
-    if node.chain() != q.chain || pending(db, &q.tx.from).unwrap_or(true) {
+    if !current() || node.chain() != q.chain || pending(db, &q.tx.from).unwrap_or(true) {
         return Err(STALE.into());
     }
     let fresh = quote(node, q.tx.clone()).map_err(|_| OFFLINE)?;
-    if !q.matches(&fresh) {
+    if !current() || !q.matches(&fresh) {
         return Err(STALE.into());
     }
     let signature = vault::sign_transfer(
@@ -708,7 +753,7 @@ fn execute(
     )
     .map_err(|_| "Could not unlock the account. Review and check your password.")?;
 
-    if !q.matches(&fresh) {
+    if !current() || !q.matches(&fresh) {
         return Err(STALE.into());
     }
     let public = schnorrkel::PublicKey::from_bytes(&id(&fresh.tx.from).map_err(|_| STALE)?)
@@ -718,6 +763,9 @@ fn execute(
         .verify_simple(b"substrate", &fresh.payload().map_err(|_| STALE)?, &proof)
         .map_err(|_| STALE)?;
     let signed = fresh.signed(signature).map_err(|_| STALE)?;
+    if !current() {
+        return Err(STALE.into());
+    }
     let receipt = submit(db, node, &fresh, &signed)
         .map_err(|_| "Could not record the transfer. Nothing was submitted.")?;
     Ok(receipt)
@@ -878,11 +926,35 @@ mod tests {
         assert!(consent_text(&small).contains("Send 0.000000000001 MFC"));
         assert!(consent_text(&small).contains("fee exceeds"));
         assert!(!text.contains("fee exceeds"));
-        let mut slot = Some(q);
+        let mut slot = Some(Review::new(q, 0));
         revoke(&mut slot, "wrong");
         assert!(slot.is_some());
         revoke(&mut slot, "test");
         assert!(slot.is_none());
+    }
+    #[test]
+    fn locked_or_cancelled_reviews_cannot_be_used() {
+        let mut r = Review::new(fixture(), 7);
+        assert!(r.claim("wrong", 7).is_none());
+        assert!(r.claim("test", 8).is_none());
+        assert!(r.claim("test", 7).is_some());
+        assert!(r.claim("test", 7).is_none());
+        assert!(!r.current("test", 8));
+        let mut slot = Some(r);
+        revoke(&mut slot, "test");
+        assert!(slot.is_none());
+        let mut stale = fixture();
+        stale.created -= Duration::from_secs(121);
+        assert!(Review::new(stale, 7).claim("test", 7).is_none());
+        let db = Connection::open_in_memory().unwrap();
+        let mut node = Lost(0);
+        assert_eq!(
+            execute(&db, &mut node, &fixture(), "fixture", || false)
+                .err()
+                .as_deref(),
+            Some(STALE)
+        );
+        assert_eq!(node.0, 0);
     }
     #[test]
     fn review_fails_closed() {
@@ -927,7 +999,9 @@ mod tests {
         assert!(submit(&db, &mut node, &q, b"fixture").is_err());
         assert_eq!(node.0, 0);
         assert_eq!(
-            execute(&db, &mut node, &q, "test").err().as_deref(),
+            execute(&db, &mut node, &q, "test", || true)
+                .err()
+                .as_deref(),
             Some(STALE)
         );
     }

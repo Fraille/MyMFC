@@ -3,6 +3,7 @@ use super::*;
 use std::{
     fs::File,
     io::{Read, Seek, Write},
+    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 
@@ -72,6 +73,13 @@ fn owner(window: &tauri::WebviewWindow) -> Result<crate::platform::DialogOwner, 
     crate::platform::dialog_owner(window)
 }
 
+fn session(state: &crate::Rig) -> Result<u32, String> {
+    if state.exiting.load(Ordering::Acquire) {
+        return Err(EXPIRED.into());
+    }
+    Ok(state.wallet_epoch.load(Ordering::Acquire))
+}
+
 fn prepare(db: &Connection, account: &str, password: &str, pass: &str) -> Result<Vec<u8>, String> {
     if pass == password {
         return Err("Choose a separate backup password.".into());
@@ -105,21 +113,28 @@ pub async fn export_backup(
     let password = Zeroizing::new(password);
     let pass = Zeroizing::new(backup_password);
     let handle = owner(&window)?;
-    let root = rig.root.clone();
+    let state = rig.inner().clone();
+    let epoch = session(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
         let data = {
             prepare(
-                &open(&root).map_err(|_| STORAGE)?,
+                &open(&state.root).map_err(|_| STORAGE)?,
                 &account,
                 &password,
                 &pass,
             )?
         };
         drop(password);
+        if session(&state)? != epoch {
+            return Err(EXPIRED.into());
+        }
         let Some(path) = crate::platform::choose_backup_path(handle, true)? else {
             return Ok(false);
         };
+        if session(&state)? != epoch {
+            return Err(EXPIRED.into());
+        }
         save_file(&path, &data, &pass, &account).map_err(|e| {
             if e.downcast_ref::<std::io::Error>()
                 .is_some_and(|x| x.kind() == std::io::ErrorKind::AlreadyExists)
@@ -137,21 +152,34 @@ pub async fn export_backup(
 
 struct Selection {
     token: String,
-    data: Vec<u8>,
+    epoch: u32,
+    // A restore takes the bytes once. Keep the token revocable until commit.
+    data: Option<Vec<u8>>,
     at: Instant,
 }
+impl Selection {
+    fn matches(&self, token: &str, epoch: u32) -> bool {
+        self.token == token && self.epoch == epoch && self.at.elapsed() < Duration::from_secs(300)
+    }
+}
 static SELECTED: Mutex<Option<Selection>> = Mutex::new(None);
-fn selected(token: &str, consume: bool) -> Result<Vec<u8>, String> {
+fn selected(token: &str, epoch: u32, consume: bool) -> Result<Vec<u8>, String> {
     let mut slot = SELECTED.lock().map_err(|_| EXPIRED)?;
     let item = slot
-        .as_ref()
-        .filter(|s| s.token == token && s.at.elapsed() < Duration::from_secs(300))
+        .as_mut()
+        .filter(|s| s.matches(token, epoch))
         .ok_or(EXPIRED)?;
-    let data = item.data.clone();
     if consume {
-        *slot = None
+        item.data.take()
+    } else {
+        item.data.clone()
     }
-    Ok(data)
+    .ok_or_else(|| EXPIRED.into())
+}
+fn current(token: &str, epoch: u32) -> bool {
+    SELECTED
+        .lock()
+        .is_ok_and(|slot| slot.as_ref().is_some_and(|s| s.matches(token, epoch)))
 }
 #[tauri::command]
 pub fn forget_backup(token: String) {
@@ -162,10 +190,16 @@ pub fn forget_backup(token: String) {
     }
 }
 #[tauri::command]
-pub async fn choose_backup(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+pub async fn choose_backup(
+    window: tauri::WebviewWindow,
+    rig: App<'_>,
+) -> Result<Option<String>, String> {
+    let state = rig.inner().clone();
+    let epoch = session(&state)?;
     let handle = owner(&window)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
+        *SELECTED.lock().map_err(|_| EXPIRED)? = None;
         let Some(path) = crate::platform::choose_backup_path(handle, false)? else {
             return Ok(None);
         };
@@ -179,10 +213,14 @@ pub async fn choose_backup(window: tauri::WebviewWindow) -> Result<Option<String
             .and_then(|mut f| {
                 read_file(&mut f).map_err(|_| "Damaged or unsupported MyMFC backup.")
             })?;
+        if session(&state)? != epoch {
+            return Err(EXPIRED.into());
+        }
         let token = hex::encode(random::<24>().map_err(|_| STORAGE)?);
         *SELECTED.lock().map_err(|_| EXPIRED)? = Some(Selection {
             token: token.clone(),
-            data,
+            data: Some(data),
+            epoch,
             at: Instant::now(),
         });
         Ok(Some(token))
@@ -191,12 +229,23 @@ pub async fn choose_backup(window: tauri::WebviewWindow) -> Result<Option<String
     .map_err(|_| STORAGE)?
 }
 #[tauri::command]
-pub async fn inspect_backup(token: String, password: String) -> Result<String, String> {
+pub async fn inspect_backup(
+    window: tauri::WebviewWindow,
+    rig: App<'_>,
+    token: String,
+    password: String,
+) -> Result<String, String> {
     let pass = Zeroizing::new(password);
+    owner(&window)?;
+    let state = rig.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
-        let data = selected(&token, false)?;
-        inspect(data, &pass).map_err(|_| BAD.into())
+        let data = selected(&token, session(&state)?, false)?;
+        let address = inspect(data, &pass).map_err(|_| BAD)?;
+        if !current(&token, session(&state)?) {
+            return Err(EXPIRED.into());
+        }
+        Ok(address)
     })
     .await
     .map_err(|_| BAD)?
@@ -207,6 +256,7 @@ fn restore(
     backup: &str,
     expected: &str,
     local: &str,
+    authorized: impl Fn() -> bool,
 ) -> Result<(), String> {
     if backup == local {
         return Err("Choose a separate local password.".into());
@@ -233,6 +283,9 @@ fn restore(
     }
     store_record(&tx, expected, sealed).map_err(|_| STORAGE)?;
     verify(&tx, expected, local).map_err(|_| STORAGE)?;
+    if !authorized() {
+        return Err(EXPIRED.into());
+    }
     tx.commit().map_err(|_| STORAGE.to_owned())
 }
 #[tauri::command]
@@ -247,17 +300,21 @@ pub async fn restore_backup(
     let pass = Zeroizing::new(password);
     let local = Zeroizing::new(local_password);
     owner(&window)?;
-    let root = rig.root.clone();
+    let state = rig.inner().clone();
+    let epoch = session(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = BUSY.try_lock().map_err(|_| BUSY_MSG)?;
-        let data = selected(&token, true)?;
-        restore(
-            &mut open(&root).map_err(|_| STORAGE)?,
+        let data = selected(&token, epoch, true)?;
+        let result = restore(
+            &mut open(&state.root).map_err(|_| STORAGE)?,
             &data,
             &pass,
             &expected,
             &local,
-        )
+            || session(&state).is_ok_and(|now| now == epoch && current(&token, now)),
+        );
+        forget_backup(token);
+        result
     })
     .await
     .map_err(|_| STORAGE)?
@@ -279,24 +336,51 @@ mod tests {
             assert!(validate(&bytes).is_err());
         }
     }
+    #[cfg(unix)]
+    #[test]
+    fn backup_files_are_private_and_links_are_refused() {
+        use std::os::unix::fs::{MetadataExt, symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("offline.mymfc");
+        let file = crate::platform::create_backup(&path).unwrap();
+        assert_eq!(file.metadata().unwrap().mode() & 0o077, 0);
+        let link = dir.path().join("link.mymfc");
+        symlink(&path, &link).unwrap();
+        assert!(crate::platform::create_backup(&link).is_err());
+        let mut options = File::options();
+        options.read(true);
+        crate::platform::restrict_backup_read(&mut options);
+        assert!(options.open(link).is_err());
+        let mut folder = options.open(dir.path()).unwrap();
+        assert!(read_file(&mut folder).is_err());
+    }
+
     #[test]
     fn selection_is_scoped_and_single_use() {
         *SELECTED.lock().unwrap() = Some(Selection {
             token: "once".into(),
-            data: vec![1],
+            data: Some(vec![1]),
+            epoch: 2,
             at: Instant::now(),
         });
         forget_backup("other".into());
-        assert!(selected("other", true).is_err());
-        assert!(selected("once", false).is_ok());
-        assert!(selected("once", true).is_ok());
-        assert!(selected("once", false).is_err());
+        assert!(selected("other", 2, true).is_err());
+        assert!(selected("once", 3, false).is_err());
+        assert!(selected("once", 3, true).is_err());
+        assert!(selected("once", 2, false).is_ok());
+        assert!(selected("once", 2, true).is_ok());
+        assert!(selected("once", 2, false).is_err());
+        assert!(current("once", 2));
+        assert!(!current("once", 3));
+        forget_backup("once".into());
+        assert!(!current("once", 2));
         *SELECTED.lock().unwrap() = Some(Selection {
             token: "old".into(),
-            data: vec![],
+            data: Some(vec![]),
+            epoch: 2,
             at: Instant::now() - Duration::from_secs(301),
         });
-        assert!(selected("old", false).is_err());
+        assert!(selected("old", 2, false).is_err());
         forget_backup("old".into());
     }
     #[test]
@@ -337,16 +421,29 @@ mod tests {
         }
         {
             let mut db = open(&dir).unwrap();
-            assert!(restore(&mut db, &bytes, pass, "other", local).is_err());
-            assert!(restore(&mut db, &bytes, pass, &addr, pass).is_err());
+            assert!(restore(&mut db, &bytes, pass, "other", local, || true).is_err());
+            assert!(restore(&mut db, &bytes, pass, &addr, pass, || true).is_err());
             assert!(list(&db).unwrap().is_empty());
             db.execute_batch("CREATE TEMP TRIGGER damage AFTER INSERT ON accounts BEGIN UPDATE accounts SET sealed=zeroblob(32) WHERE address=NEW.address; END;").unwrap();
-            assert!(restore(&mut db, &saved, pass, &addr, local).is_err());
+            assert!(restore(&mut db, &saved, pass, &addr, local, || true).is_err());
             assert!(list(&db).unwrap().is_empty());
             db.execute_batch("DROP TRIGGER damage").unwrap();
-            restore(&mut db, &saved, pass, &addr, local).unwrap();
             assert_eq!(
-                restore(&mut db, &bytes, pass, &addr, "other password fixture").unwrap_err(),
+                restore(&mut db, &saved, pass, &addr, local, || false).unwrap_err(),
+                EXPIRED
+            );
+            assert!(list(&db).unwrap().is_empty());
+            restore(&mut db, &saved, pass, &addr, local, || true).unwrap();
+            assert_eq!(
+                restore(
+                    &mut db,
+                    &bytes,
+                    pass,
+                    &addr,
+                    "other password fixture",
+                    || true
+                )
+                .unwrap_err(),
                 DUPLICATE
             );
         }

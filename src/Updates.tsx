@@ -125,7 +125,7 @@ export function Updates({
       }
     >
       <fieldset className="rows" disabled={!!s.busy}>
-        <small>Installed · {platform === "Windows" ? "0.8.0-dev.3" : "0.9.1-dev.4"}</small>
+        <small>Installed · {platform === "Windows" ? "0.8.0-dev.3" : "0.9.1-dev.5"}</small>
         <label className="pair">
           Update channel
           <select

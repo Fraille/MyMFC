@@ -1,6 +1,6 @@
 # MyMFC for MFCoin 2.0
 
-Independent desktop app by [Fraille](https://fraille.com). Windows 11 x64 uses version 0.8.0-dev.3. The [Ubuntu x86-64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md) development builds use 0.9.1-dev.4.
+Independent desktop app by [Fraille](https://fraille.com). Windows 11 x64 uses version 0.8.0-dev.3. The [Ubuntu x86-64](docs/LINUX.md) and [Apple Silicon](docs/MACOS.md) development builds use 0.9.1-dev.5.
 
 On Ubuntu and macOS, open Mining setup or Settings to keep MyMFC running when you minimize or close the window. The tray or menu bar shows session status and lets you reopen logs, manually start or stop mining, or stop and quit. Hiding locks the wallet view. Background mode is off by default and never starts mining.
 
@@ -17,6 +17,8 @@ The unsigned Ubuntu build supports encrypted local accounts, backup and recovery
 Open Wallet → My wallet to receive native MFC at an existing Mainnet address. A payout address only appears in Wallet after you explicitly add it. Dashboard still shows its public balance. Use Receive to show the QR code. In Wallet → Manage, choose Watch address to add a public mfcx address. Rename saves an optional local nickname in the app WebView storage. Check the full address before any payment. Wallet details can be switched to mining controls without closing the wallet. Verify the full address against your own wallet before sharing the QR code. Anyone can watch a public address. Only the owner of the keys can spend its funds.
 
 Local accounts require a password to view balances, transfers and management controls. The view locks after five minutes without wallet interaction, on account change, on leaving Wallet, in privacy mode and on minimize or tray hide. Select Lock now to close the view immediately. Newly created and restored accounts open directly. Viewing never authorizes spending. Public addresses, nicknames and watch-only data can still be visible. Use privacy mode to hide the entire wallet.
+
+On Ubuntu and macOS, switching away covers the wallet and locks the local account view. Native backup and payment prompts temporarily cover the wallet while their operation is in progress. Screen capture remains possible while the wallet or a prompt is visible. Stop screen sharing before using recovery words or passwords.
 
 On Windows the app requests capture exclusion for the main window while Wallet is open. If the request fails, the wallet stays hidden. This does not protect other dialogs or every capture method.
 

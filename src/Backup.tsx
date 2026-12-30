@@ -1,3 +1,4 @@
+import { walletDialog } from "./walletDialog";
 import { useRef, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
@@ -72,7 +73,7 @@ export function Backup({ account, restoring, accounts, close, done }: Props) {
     setBusy(true);
     try {
       if (choosing) {
-        const id = await invoke<string | null>("choose_backup");
+        const id = await walletDialog<string | null>("choose_backup");
         if (id) {
           if (mounted.current) setToken(id);
           else forget(id);
@@ -118,7 +119,7 @@ export function Backup({ account, restoring, accounts, close, done }: Props) {
         recordBackup(expected);
         if (mounted.current) done(expected);
       } else {
-        const ok = await invoke<boolean>("export_backup", {
+        const ok = await walletDialog<boolean>("export_backup", {
           account,
           password,
           backupPassword: pass,

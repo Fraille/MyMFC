@@ -161,10 +161,7 @@ fn csv(rows: &Value, filter: &str) -> Result<String> {
 }
 
 pub fn export(db: &Path, dir: &Path, period: &str, filter: &str) -> Result<String> {
-    let store = Store(rusqlite::Connection::open_with_flags(
-        db,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?);
+    let store = Store(crate::platform::database(db, true)?);
     let body = csv(&store.analytics(period)?, filter)?;
     let stamp = now();
     for index in 0..100 {

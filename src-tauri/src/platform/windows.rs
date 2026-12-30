@@ -40,6 +40,20 @@ const COMPONENTS: [(&str, &str); 3] = [
     ),
 ];
 
+pub(crate) fn database(
+    path: &std::path::Path,
+    read_only: bool,
+) -> anyhow::Result<rusqlite::Connection> {
+    if read_only {
+        Ok(rusqlite::Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?)
+    } else {
+        Ok(rusqlite::Connection::open(path)?)
+    }
+}
+
 pub fn prepare_profile(path: &Path) -> io::Result<()> {
     std::fs::create_dir_all(path)
 }

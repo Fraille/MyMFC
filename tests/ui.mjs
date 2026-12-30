@@ -146,7 +146,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? (linux || macos ? "v0.9.1-dev.5" : "v0.8.0-dev.3") : null;
+          return args.preview ? (linux || macos ? "v0.9.1-dev.6" : "v0.8.0-dev.3") : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -410,8 +410,14 @@ function fixtures(qr) {
             throw "Invalid export.";
           return true;
         case "choose_backup":
+          if (window.simulatePicker) {
+            window.dispatchEvent(new Event("blur"));
+            await new Promise((resolve) => (window.closePicker = resolve));
+            window.dispatchEvent(new Event("focus"));
+          }
           return "fake-file";
         case "forget_backup":
+          window.forgottenBackup = args.token;
           return;
         case "inspect_backup":
           if (
@@ -1392,11 +1398,11 @@ try {
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
   const checkUnixUpdates = async (button) => {
-    await page.getByText("Installed · 0.9.1-dev.4").waitFor();
+    await page.getByText("Installed · 0.9.1-dev.5").waitFor();
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v0.9.1-dev.5").waitFor();
+    await page.getByText("Available · v0.9.1-dev.6").waitFor();
     await page.evaluate(() => (window.badSignature = true));
     await page.getByText("Download and verify").click();
     await page.getByText(/signature verification failed/).waitFor();
@@ -1806,6 +1812,63 @@ try {
   assert.equal(await walletButton("Use for mining").count(), 0);
   for (const target of ["linux", "macos"]) {
     await page.goto(server.resolvedUrls.local[0] + "?" + target);
+    await walletButton("Import from phrase").click();
+    await page.getByLabel("English recovery phrase").fill(recovery);
+    await walletButton("Preview address").click();
+    await page.getByLabel("New local password").fill("fixture password");
+    await page.getByLabel("Repeat password").fill("fixture password");
+    await walletButton("Encrypt and save").click();
+    await walletButton("Send").click();
+    await page.getByLabel("Recipient address").fill(other);
+    await page.getByLabel("Amount in MFC").fill("1.2");
+    await walletButton("Review transfer").click();
+    await page.getByText("1.2015 MFC", { exact: true }).waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.waitForFunction(() => window.cancelledToken === "fixture");
+    assert(await page.locator("main .content").isHidden());
+    assert(await page.locator(".walletAside").isHidden());
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await unlockView();
+    await page.evaluate(() => (window.walletEpoch = 1));
+    await unlockView();
+    assert.equal(await page.evaluate(() => window.calls.includes("confirm_transfer")), false);
+    await go("Manage");
+    await walletButton("Restore from backup").click();
+    await page.evaluate((a) => {
+      window.simulatePicker = true;
+      window.restoreAddress = a;
+    }, other);
+    await walletButton("Choose file").click();
+    await page.waitForFunction(() => typeof window.closePicker === "function");
+    assert(await page.locator("main .content").isHidden());
+    await page.evaluate(() => window.closePicker());
+    await page.getByLabel("Backup password").fill("portable fixture password");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.waitForFunction(() => window.forgottenBackup === "fake-file");
+    await page.evaluate(() => {
+      window.simulatePicker = false;
+      window.dispatchEvent(new Event("focus"));
+    });
+    await unlockView();
+    assert.equal(await page.getByLabel("Backup password").count(), 0);
+    await walletButton("Restore from backup").click();
+    await walletButton("Choose file").click();
+    assert.equal(await page.getByLabel("Backup password").inputValue(), "");
+    await page.getByLabel("Backup password").fill("portable fixture password");
+    await walletButton("Verify backup").click();
+    await page.getByLabel("New local password").fill("restored fixture password");
+    await page.getByLabel("Repeat password").fill("restored fixture password");
+    await walletButton("Restore account").click();
+    await walletButton("Send").waitFor();
+    assert.equal(await page.getByLabel("Wallet address").inputValue(), other);
+    await go("Manage");
+    await walletButton("Create account").click();
+    await walletButton("Generate 12 words").click();
+    await page.locator(".localAccount li").last().waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.locator(".localAccount li").first().waitFor({state:"detached"});
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await walletButton("Unlock view").waitFor({timeout:4000});
     await go("Settings");
     assert.equal(await page.evaluate(() => window.calls.includes("check_updates")), false);
     await page.getByLabel("Check GitHub at startup").check();

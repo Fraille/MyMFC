@@ -119,7 +119,7 @@ fn testnet_two_roundtrip() -> Result<()> {
         "Test units: funded {before}, amount {}, fee {}",
         tx.value, review.fee
     );
-    let receipt = execute(&db, &mut n, &review, &pass).map_err(anyhow::Error::msg)?;
+    let receipt = execute(&db, &mut n, &review, &pass, || true).map_err(anyhow::Error::msg)?;
     println!("Testnet transfer {} {}", receipt.hash, receipt.status);
     drop(db);
     let db = store(&dir)?;

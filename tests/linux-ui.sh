@@ -63,7 +63,7 @@ def find(name, role=None, timeout=6):
 
 
 def xd(*args):
-    return subprocess.check_output(["xdotool", *args], text=True).strip()
+    return subprocess.check_output(["xdotool", *args], text=True, timeout=10).strip()
 
 
 def click(name, role="button"):
@@ -83,6 +83,51 @@ def fill(name, value):
 def shot(name):
     time.sleep(0.3)
     ImageGrab.grab().save(name + ".png")
+
+
+def focus_picker(title):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        try:
+            picker = xd("search", "--onlyvisible", "--name", "^" + title + "$").splitlines()[0]
+        except (subprocess.CalledProcessError, IndexError):
+            time.sleep(0.1)
+            continue
+        xd("windowfocus", "--sync", picker)
+        return picker
+    raise AssertionError("File dialog did not open")
+
+
+def accept_picker(picker, wid):
+    # Xvfb has no window manager to restore focus when a transient closes.
+    xd("key", "Return")
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            focused = xd("getwindowfocus", "-f")
+        except subprocess.CalledProcessError:
+            focused = ""
+        if focused != picker:
+            xd("windowfocus", "--sync", wid)
+            return
+        time.sleep(0.05)
+    raise AssertionError("File dialog did not close")
+
+
+def switch_away_and_back(wid):
+    # A second native window gives WebKit a real focus transition under Xvfb.
+    other = Gtk.Window(title="MyMFC focus fixture")
+    other.show_all()
+    try:
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+        fixture = xd("search", "--onlyvisible", "--name", "^MyMFC focus fixture$").splitlines()[0]
+        xd("windowfocus", "--sync", fixture)
+        assert xd("getwindowfocus") == fixture
+        time.sleep(0.6)
+        xd("windowfocus", "--sync", wid)
+    finally:
+        other.destroy()
 
 
 def launch():
@@ -152,6 +197,9 @@ try:
         shot(page)
     proc.terminate()
     proc.wait(timeout=5)
+    # Model an older profile with broad file permissions inside this disposable home.
+    for name in ["history.sqlite", "wallet-v1.sqlite"]:
+        (profile / name).chmod(0o644)
     time.sleep(0.6)
     proc, wid = launch()
     find("Receive")
@@ -179,18 +227,22 @@ try:
     fill("Repeat password", "synthetic-pass1")
     click("Encrypt and save")
     find("Lock now", timeout=15)
-    print("Generation and phrase restore OK")
+    switch_away_and_back(wid)
+    find("Unlock view")
+    fill("Local password", "synthetic-pass1")
+    click("Unlock view")
+    find("Lock now", timeout=15)
+    print("Generation, phrase restore, focus lock and unlock OK")
     click("Manage")
     click("Back up wallet")
     fill("Local password", "synthetic-pass1")
     fill("New backup password", "synthetic-backup1")
     fill("Repeat password", "synthetic-backup1")
     click("Save backup")
-    time.sleep(2)
-    xd("windowfocus",xd("search", "--onlyvisible", "--name", "Save encrypted wallet backup").splitlines()[0])
+    picker = focus_picker("Save encrypted wallet backup")
     xd("key", "ctrl+a")
     xd("type", "--delay", "6",str(Path.home()/"test.mymfc"))
-    xd("key", "Return")
+    accept_picker(picker, wid)
     find("Done", timeout=12)
     assert (Path.home()/"test.mymfc").stat().st_mode & 0o777 == 0o600
     print("Export OK")
@@ -202,20 +254,24 @@ try:
     proc, wid = launch()
     click("Restore from backup")
     click("Choose file")
-    time.sleep(1)
-    xd("windowfocus",xd("search", "--onlyvisible", "--name", "Open encrypted wallet backup").splitlines()[0])
+    picker = focus_picker("Open encrypted wallet backup")
     xd("key", "ctrl+l")
     time.sleep(.4)
     xd("type", "--delay", "6",str(Path.home()/"test.mymfc"))
     time.sleep(.5)
-    xd("key", "Return")
+    accept_picker(picker, wid)
     fill("Backup password", "synthetic-backup1")
     click("Verify backup")
     fill("New local password", "synthetic-pass2")
     fill("Repeat password", "synthetic-pass2")
     click("Restore account")
     find("Lock now", timeout=12)
-    print("Restore OK")
+    switch_away_and_back(wid)
+    find("Unlock view")
+    fill("Local password", "synthetic-pass2")
+    click("Unlock view")
+    find("Lock now", timeout=15)
+    print("Restore, focus lock and new password OK")
 
 finally:
     if proc.poll() is None:

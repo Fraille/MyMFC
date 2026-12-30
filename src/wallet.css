@@ -295,3 +295,11 @@
   min-width: 0;
   flex: 1 1 320px;
 }
+
+/* Cover both the main view and its portal without hiding emergency controls. */
+.walletCovered main .content,
+.walletCovered .walletAside {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}

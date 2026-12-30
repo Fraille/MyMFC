@@ -1,3 +1,4 @@
+import { walletDialog } from "./walletDialog";
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpRight } from "lucide-react";
@@ -178,7 +179,7 @@ export function Send({
       } else if (review && password.current?.value) {
         const pass = password.current.value;
         password.current.value = "";
-        const result = await invoke<Receipt>("confirm_transfer", {
+        const result = await walletDialog<Receipt>("confirm_transfer", {
           token: review.token,
           password: pass,
         });

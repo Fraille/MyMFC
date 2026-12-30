@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 import { LockKeyhole, Copy, Plus, ArrowDownLeft, Check } from "lucide-react";
 import { Panel, Empty, Segments } from "./panels";
 import { usePoll, coins, short } from "./data";
 import "./wallet.css";
+import { walletDialogOpen } from "./walletDialog";
 import { Backup, backupRecorded } from "./Backup";
 import { Contacts, type Contact } from "./Contacts";
 import { Send } from "./Send";
@@ -519,6 +520,42 @@ export function Wallet(props: Props) {
       void invoke("protect_wallet_screen", { enabled: false }).catch(() => {});
     };
   }, [retry, props.linux, props.macos]);
+  useLayoutEffect(() => {
+    if ((!props.linux && !props.macos) || props.privacy) return;
+    const root = document.documentElement;
+    let deferred = false;
+    function cover() {
+      root.classList.add("walletCovered");
+      deferred = walletDialogOpen();
+      if (!deferred) setCycle((c) => c + 1);
+    }
+    function reveal() {
+      if (document.hidden) return;
+      deferred = false;
+      root.classList.remove("walletCovered");
+    }
+    function visibility() {
+      if (document.hidden) cover();
+      else if (document.hasFocus()) reveal();
+    }
+    if (!document.hasFocus() || document.hidden) cover();
+    window.addEventListener("blur", cover);
+    window.addEventListener("focus", reveal);
+    document.addEventListener("visibilitychange", visibility);
+    const timer = window.setInterval(() => {
+      if (deferred && !walletDialogOpen()) {
+        deferred = false;
+        if (!document.hasFocus()) setCycle((c) => c + 1);
+      }
+    }, 500);
+    return () => {
+      clearInterval(timer);
+      root.classList.remove("walletCovered");
+      window.removeEventListener("blur", cover);
+      window.removeEventListener("focus", reveal);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [props.linux, props.macos, props.privacy]);
   useEffect(() => {
     if (props.privacy) return;
     let last = Date.now();
@@ -589,8 +626,8 @@ export function Wallet(props: Props) {
     <>
       {(props.linux || props.macos) && props.manage && (
         <small role="note">
-          Screen capture is not blocked on {props.macos ? "macOS" : "Linux"}.
-          Stop screen sharing before handling recovery words or passwords.
+          {props.macos ? "macOS" : "Linux"} · Wallet locks when you switch apps.
+          Screen capture remains possible. Stop sharing before viewing secrets.
         </small>
       )}
       <WalletView

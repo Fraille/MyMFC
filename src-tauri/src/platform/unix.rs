@@ -1,6 +1,8 @@
 //! Desktop wallets and shared Unix profile rules. Linux mining uses separately verified native helpers.
 use super::LocalTime;
+mod database;
 use anyhow::Result;
+pub(crate) use database::{database, prepare_databases};
 use std::{fs::File, os::unix::fs::OpenOptionsExt, path::Path};
 
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
