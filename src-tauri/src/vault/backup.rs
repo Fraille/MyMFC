@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+const BACKUP_MIN: usize = 12;
 const MAGIC: &[u8] = b"MyMFC:backup:mainnet:sr25519:v1\n";
 const PREFIX: usize = MAGIC.len() + 16 + 24;
 const MAX: usize = PREFIX + 48;
@@ -18,7 +19,7 @@ const DUPLICATE: &str = "This account already exists. Nothing was replaced.";
 pub(super) fn encode(entropy: &[u8], pass: &str) -> Result<Vec<u8>> {
     let salt = random::<16>()?;
     let nonce = random::<24>()?;
-    let sealed = cipher(pass, &salt)?.encrypt(
+    let sealed = cipher(pass, &salt, BACKUP_MIN)?.encrypt(
         XNonce::from_slice(&nonce),
         Payload {
             msg: entropy,
@@ -37,7 +38,7 @@ fn validate(data: &[u8]) -> Result<()> {
 }
 pub(super) fn decode(data: &[u8], pass: &str) -> Result<Zeroizing<Vec<u8>>> {
     validate(data)?;
-    let key = cipher(pass, &data[MAGIC.len()..PREFIX - 24])?;
+    let key = cipher(pass, &data[MAGIC.len()..PREFIX - 24], BACKUP_MIN)?;
     Ok(Zeroizing::new(key.decrypt(
         XNonce::from_slice(&data[PREFIX - 24..PREFIX]),
         Payload {
@@ -394,7 +395,7 @@ mod tests {
         let entropy = [42u8; 32];
         let addr = address(&entropy).unwrap();
         let pass = "independent backup fixture";
-        let local = "independent local fixture";
+        let local = "local-08";
         let source = dir.join("source");
         std::fs::create_dir(&source).unwrap();
         let bytes = {

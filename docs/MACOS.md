@@ -1,4 +1,4 @@
-# Apple Silicon preview · 0.9.2-dev.1
+# Apple Silicon preview · 0.9.2-dev.2
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
@@ -32,11 +32,11 @@ Use the local bundle without replacing anything in Applications. The app uses a 
 
 ## Wallet checks
 
-Switching to another application hides the wallet view and locks a local account. The native AppKit backup picker and confirmation dialog may take focus while the wallet stays covered. Returning from a normal app switch requires the local password. See [Unix database access](SECURITY.md#unix-database-access) if a profile fails to open.
+Switching to another application hides the wallet view. The native AppKit backup picker and confirmation dialog may take focus while the wallet stays covered. Enable Settings → Wallet security → Lock wallet on minimize to require the password again after switching apps or minimizing. See [Unix database access](SECURITY.md#unix-database-access) if a profile fails to open.
 
 Use only disposable empty accounts. This preview connects to Mainnet. Stop screen sharing before entering any password or recovery words. Privacy mode obscures the wallet in the app but macOS can still capture the screen.
 
-1. Open My wallet → Create wallet. Generate 12 English words, record them offline and re-enter them. Check the full address and set a local password of 12 to 256 characters. Lock the view and verify that a wrong password fails.
+1. Open My wallet → Create wallet. Generate 12 English words, record them offline and re-enter them. Check the full address and set a local password of 8 to 256 characters. Lock the view and verify that a wrong password fails.
 2. To import a different account, choose Manage → Restore from phrase. Use a standard English BIP39 phrase with 12, 15, 18, 21 or 24 words for Sr25519, without an extra passphrase or derivation path. Verify the address before saving.
 3. Choose Manage → Back up wallet. Enter the local password and a separate backup password. Use the native Save panel and a new .mymfc filename. Wait for readback verification. Keep a separate offline copy.
 4. On an empty test profile, choose Restore from backup → Choose file. Verify the backup password and full address, then set a fresh local password. Existing accounts cannot be overwritten. Test cancellation, incorrect passwords and duplicate refusal.
@@ -69,7 +69,7 @@ Analytics → Energy uses optional CPU and GPU Energy Model counters during a ma
 
 Launch the bundled MyMFC.app. The bare executable has no notification identity. Select the MyMFC icon in the menu bar to see session status, sync progress or hashrate and recent GPU readings when available. Use **Hide MyMFC**, **Show MyMFC** or **Open mining logs** to control the window. **Start mining** requires a manual click and uses saved settings. Normal and emergency stop remain separate actions. **Stop and quit** ends the session and exits.
 
-1. By default, minimize sends the window to the Dock and close exits. In Mining setup or Settings, enable **Keep running in the menu bar on minimize or close**. You can change this during a session. Try minimizing and closing separately. Reopen the same window from the menu bar or Dock each time. Hiding locks the wallet view. Check that the preference survives a restart. If the menu cannot be created, closing exits.
+1. By default, minimize sends the window to the Dock and close exits. In Mining setup or Settings, enable **Keep running in the menu bar on minimize or close**. You can change this during a session. Try minimizing and closing separately. Reopen the same window from the menu bar or Dock each time. Check that hiding locks the view only when Lock wallet on minimize is enabled. Check that the preference survives a restart. If the menu cannot be created, closing exits.
 2. In Settings → Notifications click Send test. Allow the macOS prompt to display a test without wallet details. Check Notification Center and click the alert to bring MyMFC forward. If delivery is blocked, check System Settings → Notifications → MyMFC and Focus. A successful request does not guarantee a visible banner.
 3. Wallet, block, mining stop and node disconnect alerts are off by default. Enable only the categories you want. Incoming alerts query public local and watch addresses at mf.life about once per minute, even when locked. The first poll sets a baseline. Only the latest 30 events are checked. Outgoing alerts check pending receipts without submitting payments.
 4. Amounts are hidden by default. Privacy mode always masks amounts in new alerts. Previous notifications can remain visible in Notification Center or on the lock screen.

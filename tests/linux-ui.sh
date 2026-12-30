@@ -228,11 +228,12 @@ try:
     click("Encrypt and save")
     find("Lock now", timeout=15)
     switch_away_and_back(wid)
+    click("Lock now")
     find("Unlock view")
     fill("Local password", "synthetic-pass1")
     click("Unlock view")
     find("Lock now", timeout=15)
-    print("Generation, phrase restore, focus lock and unlock OK")
+    print("Generation, phrase restore, manual lock and unlock OK")
     click("Manage")
     click("Back up wallet")
     fill("Local password", "synthetic-pass1")
@@ -267,11 +268,12 @@ try:
     click("Restore account")
     find("Lock now", timeout=12)
     switch_away_and_back(wid)
-    find("Unlock view")
+    find("Lock now", timeout=15)
+    click("Lock now")
     fill("Local password", "synthetic-pass2")
     click("Unlock view")
     find("Lock now", timeout=15)
-    print("Restore, focus lock and new password OK")
+    print("Restore and default unlocked view after focus change OK")
 
 finally:
     if proc.poll() is None:

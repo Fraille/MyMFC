@@ -53,9 +53,11 @@ pub(crate) fn address(entropy: &[u8]) -> Result<String> {
     network::account(&addr)?;
     Ok(addr)
 }
-fn cipher(password: &str, salt: &[u8]) -> Result<XChaCha20Poly1305> {
+const LOCAL_MIN: usize = 8;
+
+fn cipher(password: &str, salt: &[u8], minimum: usize) -> Result<XChaCha20Poly1305> {
     ensure!(
-        (12..=256).contains(&password.chars().count())
+        (minimum..=256).contains(&password.chars().count())
             && !password.trim().is_empty()
             && salt.len() == 16,
         "Invalid password or salt"
@@ -92,7 +94,7 @@ fn seal(entropy: &[u8], expected: &str, password: &str) -> Result<Record> {
     ensure!(address(entropy)? == expected, "Address mismatch");
     let salt = random::<16>()?;
     let nonce = random::<24>()?;
-    let enc = cipher(password, &salt)?;
+    let enc = cipher(password, &salt, LOCAL_MIN)?;
     let ciphertext = enc.encrypt(
         XNonce::from_slice(&nonce),
         Payload {
@@ -121,7 +123,7 @@ fn record(db: &Connection, addr: &str) -> Result<Record> {
 }
 fn unlock(record: Record, addr: &str, password: &str) -> Result<Zeroizing<Vec<u8>>> {
     let (salt, nonce, sealed) = record;
-    let enc = cipher(password, &salt)?;
+    let enc = cipher(password, &salt, LOCAL_MIN)?;
     let secret = Zeroizing::new(enc.decrypt(
         XNonce::from_slice(&nonce),
         Payload {
@@ -318,7 +320,12 @@ mod tests {
         assert_eq!(address(&parse(PUBLIC_VECTOR).unwrap()).unwrap(), EXPECTED);
         assert!(parse(&PUBLIC_VECTOR.replace("about", "abandon")).is_err());
         assert!(parse("not a seed").is_err());
-        assert!(cipher("short", &[0; 16]).is_err());
+    }
+    #[test]
+    fn password_limits() {
+        assert!(cipher("1234567", &[0; 16], LOCAL_MIN).is_err());
+        assert!(cipher("        ", &[0; 16], LOCAL_MIN).is_err());
+        assert!(backup::encode(&[0; 16], "12345678901").is_err());
     }
     #[test]
     fn password_change_is_atomic() {
@@ -328,7 +335,7 @@ mod tests {
         ));
         std::fs::create_dir(&root).unwrap();
         let old = "original fixture password";
-        let new = "replacement fixture password";
+        let new = "local-08";
         {
             let mut db = open(&root).unwrap();
             insert(&db, &parse(PUBLIC_VECTOR).unwrap(), EXPECTED, old).unwrap();

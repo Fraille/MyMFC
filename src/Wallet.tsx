@@ -27,6 +27,8 @@ type Activity = {
   }[];
 };
 type Props = {
+  epoch: number;
+  lockOnMinimize: boolean;
   linux: boolean;
   macos: boolean;
   contactsPage: boolean;
@@ -503,6 +505,8 @@ export function Wallet(props: Props) {
     "pending",
   );
   const [retry, setRetry] = useState(0);
+  // Keep only the verified address across form resets, never a password.
+  const [verified, setVerified] = useState("");
   const [cycle, setCycle] = useState(0);
   const [selected, setSelected] = useState("");
   useEffect(() => {
@@ -524,10 +528,14 @@ export function Wallet(props: Props) {
     if ((!props.linux && !props.macos) || props.privacy) return;
     const root = document.documentElement;
     let deferred = false;
+    function resetView() {
+      if (props.lockOnMinimize) setVerified("");
+      setCycle((c) => c + 1);
+    }
     function cover() {
       root.classList.add("walletCovered");
       deferred = walletDialogOpen();
-      if (!deferred) setCycle((c) => c + 1);
+      if (!deferred) resetView();
     }
     function reveal() {
       if (document.hidden) return;
@@ -545,7 +553,7 @@ export function Wallet(props: Props) {
     const timer = window.setInterval(() => {
       if (deferred && !walletDialogOpen()) {
         deferred = false;
-        if (!document.hasFocus()) setCycle((c) => c + 1);
+        if (!document.hasFocus()) resetView();
       }
     }, 500);
     return () => {
@@ -555,12 +563,13 @@ export function Wallet(props: Props) {
       window.removeEventListener("focus", reveal);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [props.linux, props.macos, props.privacy]);
+  }, [props.linux, props.macos, props.privacy, props.lockOnMinimize]);
   useEffect(() => {
     if (props.privacy) return;
     let last = Date.now();
     const lock = () => {
       last = Date.now();
+      setVerified("");
       setCycle((c) => c + 1);
     };
     const expired = () => Date.now() - last >= idleLimit || Date.now() < last;
@@ -579,7 +588,8 @@ export function Wallet(props: Props) {
       } else last = Date.now();
     };
     const check = () => {
-      if (document.hidden || expired()) lock();
+      if (expired() || (document.hidden && props.lockOnMinimize)) lock();
+      else if (document.hidden) setCycle((c) => c + 1);
     };
     const events = ["pointerdown", "keydown", "wheel", "click"];
     for (const name of events)
@@ -599,7 +609,7 @@ export function Wallet(props: Props) {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };
-  }, [props.privacy]);
+  }, [props.privacy, props.lockOnMinimize]);
   if (props.privacy)
     return (
       <Empty>Disable privacy mode to view wallet addresses and balances.</Empty>
@@ -626,16 +636,21 @@ export function Wallet(props: Props) {
     <>
       {(props.linux || props.macos) && props.manage && (
         <small role="note">
-          {props.macos ? "macOS" : "Linux"} · Wallet locks when you switch apps.
+          {props.macos ? "macOS" : "Linux"} · Wallet details are hidden when you switch apps.
           Screen capture remains possible. Stop sharing before viewing secrets.
         </small>
       )}
       <WalletView
-        key={cycle}
+        key={`${props.epoch}:${cycle}`}
+        verified={verified}
+        setVerified={setVerified}
         {...props}
         selected={selected}
         setSelected={setSelected}
-        lock={() => setCycle((c) => c + 1)}
+        lock={() => {
+          setVerified("");
+          setCycle((c) => c + 1);
+        }}
       />
     </>
   );
@@ -711,11 +726,15 @@ function Unlock({ address, unlock }: { address: string; unlock: () => void }) {
   );
 }
 function WalletView({
+  verified,
+  setVerified,
   selected,
   setSelected,
   lock,
   ...props
 }: Props & {
+  verified: string;
+  setVerified: (address: string) => void;
   selected: string;
   setSelected: (a: string) => void;
   lock: () => void;
@@ -725,7 +744,6 @@ function WalletView({
   useEffect(() => {
     if (!props.contactsPage) setPrefill("");
   }, [props.contactsPage]);
-  const [verified, setVerified] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [names, setNames] = useState<Record<string, string>>(() => {

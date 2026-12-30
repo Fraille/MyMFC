@@ -41,6 +41,7 @@ export function Backup({ account, restoring, accounts, close, done }: Props) {
   const second = useRef<HTMLInputElement>(null);
   const repeat = useRef<HTMLInputElement>(null);
   const existing = !!expected && accounts.includes(expected);
+  const minimum = restoring ? 8 : 12;
   const choosing = restoring && !token;
   const inspecting = restoring && !!token && !expected;
   useEffect(() => {
@@ -96,8 +97,8 @@ export function Backup({ account, restoring, accounts, close, done }: Props) {
         return;
       }
       const pass = second.current!.value;
-      if (!pass.trim() || [...pass].length < 12 || [...pass].length > 256) {
-        setError("Use 12 to 256 characters.");
+      if (!pass.trim() || [...pass].length < minimum || [...pass].length > 256) {
+        setError(`Use ${minimum} to 256 characters.`);
         return;
       }
       if (pass !== repeat.current!.value) {
@@ -226,7 +227,7 @@ export function Backup({ account, restoring, accounts, close, done }: Props) {
                   />
                 </label>
                 <small>
-                  Use 12 to 256 characters. Changing the local password does not
+                  Use {minimum} to 256 characters. Changing the local password does not
                   change any backup file.
                 </small>
               </>

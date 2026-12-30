@@ -146,7 +146,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? "v0.9.2-dev.2" : null;
+          return args.preview ? "v0.9.2-dev.3" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -808,10 +808,18 @@ try {
     .waitFor({ timeout: 3000 });
   await capture("Locked");
   await unlockView();
-  await page.evaluate(() => {
-    window.walletEpoch = 1;
-  });
-  await unlockView();
+  const minimizeUnlocked = async () => {
+    const reads = await page.evaluate(() => {
+      window.walletEpoch = (window.walletEpoch || 0) + 1;
+      return window.calls.filter((cmd) => cmd === "local_accounts").length;
+    });
+    await page.waitForFunction(
+      (n) => window.calls.filter((cmd) => cmd === "local_accounts").length > n,
+      reads, { timeout: 5000 },
+    );
+    await walletButton("Lock now").waitFor({ timeout: 3000 });
+  };
+  await minimizeUnlocked();
   await page.evaluate(() => {
     const original = Date.now;
     Date.now = () => original() + 301000;
@@ -1038,7 +1046,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.9.2-dev.2").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.9.2-dev.3").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1398,11 +1406,11 @@ try {
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
   const checkUnixUpdates = async (button) => {
-    await page.getByText("Installed · 0.9.2-dev.1").waitFor();
+    await page.getByText("Installed · 0.9.2-dev.2").waitFor();
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v0.9.2-dev.2").waitFor();
+    await page.getByText("Available · v0.9.2-dev.3").waitFor();
     await page.evaluate(() => (window.badSignature = true));
     await page.getByText("Download and verify").click();
     await page.getByText(/signature verification failed/).waitFor();
@@ -1815,8 +1823,12 @@ try {
     await walletButton("Import from phrase").click();
     await page.getByLabel("English recovery phrase").fill(recovery);
     await walletButton("Preview address").click();
-    await page.getByLabel("New local password").fill("fixture password");
-    await page.getByLabel("Repeat password").fill("fixture password");
+    await page.getByLabel("New local password").fill("1234567");
+    await page.getByLabel("Repeat password").fill("1234567");
+    await walletButton("Encrypt and save").click();
+    await page.getByText("Use 8 to 256 characters.", { exact: true }).waitFor({ timeout: 3000 });
+    await page.getByLabel("New local password").fill("local-08");
+    await page.getByLabel("Repeat password").fill("local-08");
     await walletButton("Encrypt and save").click();
     await walletButton("Send").click();
     await page.getByLabel("Recipient address").fill(other);
@@ -1828,8 +1840,15 @@ try {
     assert(await page.locator("main .content").isHidden());
     assert(await page.locator(".walletAside").isHidden());
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await walletButton("Lock now").waitFor({ timeout: 3000 });
+    await minimizeUnlocked();
+    await go("Settings");
+    const preference = page.getByLabel("Lock wallet on minimize");
+    assert.equal(await preference.isChecked(), false);
+    await preference.check();
+    await go("My wallet");
     await unlockView();
-    await page.evaluate(() => (window.walletEpoch = 1));
+    await page.evaluate(() => window.walletEpoch++);
     await unlockView();
     assert.equal(await page.evaluate(() => window.calls.includes("confirm_transfer")), false);
     await go("Manage");
@@ -1878,6 +1897,8 @@ try {
     await page.waitForFunction(() => window.calls.includes("download_update"), null, {timeout: 5000});
     assert.deepEqual(await page.evaluate(() => window.updateRequest), {preview: true, notify: true});
     await go("Settings");
+    assert.equal(await preference.isChecked(), true);
+    await preference.uncheck();
     await page.getByText(/Signature verified/).waitFor();
     assert.equal(await page.evaluate(() => window.calls.includes("install_update")), false);
     await page.getByLabel("Notify on startup when an update is available").uncheck();

@@ -109,3 +109,7 @@ On Apple Silicon 97 offline Rust tests passed and three opt-in tests were skippe
 ## Desktop builds · 0.9.2-dev.1
 
 The desktop workflow replaces the Ubuntu-only opt-in job. Pushes to dev build the three native installers with separate job results, per-file checksums and 30-day artifacts. Release signing and publication stay separate. The Windows setup, application, tray, Ubuntu desktop and macOS bundle use the supplied artwork. Keep the source PNGs with the generated desktop icons. See [desktop checks](TESTING.md#desktop-builds-and-icons).
+
+## Wallet preferences · 0.9.2-dev.2
+
+Local passwords now accept 8 to 256 characters. Backup passwords still require at least 12. Lock wallet on minimize is opt-in and also applies to app switches on Linux and macOS. The five-minute timeout and independent transfer approval remain in place. Sign all three packages with the existing updater identity before publishing the preview.

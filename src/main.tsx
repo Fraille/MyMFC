@@ -205,6 +205,13 @@ function App() {
     blocks: 0,
   });
   const [found, setFound] = useState(false);
+  const [lockOnMinimize, setLockOnMinimize] = useState(() => {
+    try {
+      return localStorage.getItem("wallet-lock-on-minimize") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [page, setPage] = useState<Page>("Overview");
   const walletPage =
     page === "Wallet" || page === "Manage" || page === "Contacts";
@@ -997,7 +1004,9 @@ function App() {
           {page === "Blocks" && <Latest blocks={latest?.value} open={open} />}
           {walletPage && (
             <Wallet
-              key={snap.walletEpoch}
+              key={privacy ? "private" : lockOnMinimize ? snap.walletEpoch : "visible"}
+              epoch={snap.walletEpoch}
+              lockOnMinimize={lockOnMinimize}
               linux={linux}
               macos={macos}
               contactsPage={page === "Contacts"}
@@ -1094,7 +1103,7 @@ function App() {
                     <div className="pair">MyMFC<b>{version} · Apple Silicon</b></div>
                     {background}
                     <p>Experimental local wallets, encrypted backups and real Mainnet transfers. Use empty test accounts. CPU and Metal mining require the bundled ARM64 components.</p>
-                    <small>Wallet locks when you switch apps. Screen capture remains possible.</small>
+                    <small>Wallet details are hidden when you switch apps. Screen capture remains possible.</small>
                   </div>
                 </Panel>
               </>) : null}
@@ -1106,10 +1115,35 @@ function App() {
                     </div>
                     {background}
                     <p>CPU, NVIDIA CUDA and Hybrid require the optional mining package.</p>
-                    <small>Wallet locks when you switch apps. Screen capture remains possible.</small>
+                    <small>Wallet details are hidden when you switch apps. Screen capture remains possible.</small>
                   </div>
                 </Panel>
               )}
+              <Panel title="Wallet security">
+                <div className="rows">
+                  <label className="pair">
+                    Lock wallet on minimize
+                    <input
+                      type="checkbox"
+                      checked={lockOnMinimize}
+                      onChange={(event) => {
+                        const enabled = event.currentTarget.checked;
+                        try {
+                          localStorage.setItem("wallet-lock-on-minimize", enabled ? "1" : "0");
+                          setLockOnMinimize(enabled);
+                        } catch {
+                          setError("Could not save wallet lock preference.");
+                        }
+                      }}
+                    />
+                  </label>
+                  <small>
+                    Require the local password again after minimizing or hiding to tray.
+                    {(linux || macos) && " Also applies when switching apps."}
+                    {" "}The view always locks after 5 minutes of inactivity or when you leave Wallet.
+                  </small>
+                </div>
+              </Panel>
               <Panel
                 title="Public payout address"
                 action={

@@ -1,4 +1,4 @@
-# Ubuntu preview 0.9.2-dev.1
+# Ubuntu preview 0.9.2-dev.2
 
 Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
 
@@ -15,7 +15,7 @@ Every push to dev triggers an Ubuntu build alongside Windows and macOS. The work
 - Create a local wallet or import a recovery phrase. Choose a local password. To transfer accounts between profiles, use Manage to export a password-encrypted .mymfc file, then Restore from backup with a new local password. New files are owner-only and existing files cannot be overwritten. Public watch addresses are still supported. Check the entire address before sharing the receive QR. Watch access does not establish ownership.
 - The selected address is queried at mf.life. The app shows available, reserved and total balances, recent activity, contacts and public network data. Privacy mode hides the wallet UI. Linux screen capture is not blocked.
 - Rust checks the WebView command allowlist before dispatch. The isolated wallet worker handles key operations. Review the Mainnet transaction details in the native GTK dialog. Cancel is the default. Closing the dialog or losing access to the parent before prompting cannot approve a payment. The updater only accepts signed MyMFC Ubuntu amd64 packages.
-- Switching away from MyMFC covers the wallet and locks local accounts. Native GTK backup and payment dialogs can take focus while the wallet remains covered. Stop screen sharing before entering recovery words or passwords. See [Unix database access](SECURITY.md#unix-database-access) for file checks.
+- Switching away from MyMFC covers the wallet. Enable Settings → Wallet security → Lock wallet on minimize to require the password again after switching apps or minimizing. Native GTK backup and payment dialogs can take focus while the wallet remains covered. Stop screen sharing before entering recovery words or passwords. See [Unix database access](SECURITY.md#unix-database-access) for file checks.
 - The default data directory is ~/.local/share/com.fraille.mymfc. The watch list is in history.sqlite and contacts are in wallet-v1.sqlite. Nicknames use local WebView storage. Closing exits by default. Tray mode is opt-in and requires a registered indicator.
 - The profile must be a real directory owned by the user and not writable by other users. Start without sudo. WebKit can pre-create the directory, so startup restricts the creation mask and tightens owner-controlled profile permissions before opening SQLite.
 
@@ -45,7 +45,7 @@ Install the first updater-enabled package manually. In **Settings → Updates** 
 ## Tray and notifications
 
 - **Keep running in the tray on minimize or close** is off by default. Change it in Mining setup or Settings, even during a session. Ubuntu needs the Ayatana library and a running StatusNotifier host, such as the AppIndicator extension on GNOME. Allow a few seconds for registration. If unavailable, minimize works normally and closing exits. A saved preference takes effect again when the indicator returns.
-- **Hide MyMFC** hides the window once without changing the preference. **Show MyMFC** restores it. **Open mining logs** also opens the console. The menu shows session status, sync progress or hashrate and recent GPU readings when available. It offers manual start, normal stop, emergency stop and **Stop and quit**. Hiding locks the wallet view and leaves active sessions running. If the host disappears or stops responding while the app is hidden, the window should reopen automatically.
+- **Hide MyMFC** hides the window once without changing the preference. **Show MyMFC** restores it. **Open mining logs** also opens the console. The menu shows session status, sync progress or hashrate and recent GPU readings when available. It offers manual start, normal stop, emergency stop and **Stop and quit**. Hiding leaves active sessions running. If the host disappears or stops responding while the app is hidden, the window should reopen automatically.
 - **Settings → Notifications** has separate switches for incoming, finalized, failed or expired transfers, local blocks, mining stops and lost connections. All alerts start off. Amounts start hidden and Privacy mode overrides visible amounts. Incoming monitoring queries mf.life for all saved wallet addresses, including watch-only addresses, even with the wallet locked. See [notification privacy](SECURITY.md#desktop-notifications).
 - **Send test** sends only a fixed test message. Acceptance by the desktop service does not guarantee a banner. Check notification settings, lock-screen visibility and Do Not Disturb.
 
@@ -84,7 +84,7 @@ For a package smoke test without installed mining components, run as a non-root 
 
 ~~~sh
 sudo apt-get install xvfb xauth xdotool dbus-x11 fonts-dejavu-core at-spi2-core python3-gi python3-pil gir1.2-atspi-2.0 gir1.2-gtk-3.0
-deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.2-dev.1_amd64.deb
+deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.2-dev.2_amd64.deb
 apt-get -s install "./$deb"
 bash tests/linux-ui.sh "$deb"
 xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --locked native_cancel -- --ignored
@@ -92,7 +92,7 @@ xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml 
 
 Screenshots go to src-tauri/target/linux-ui. To install a trusted local build on a compatible machine, use sudo apt install with the path to the deb, then launch MyMFC from the desktop menu or run mymfc.
 
-The 0.9.1-dev.5 Xvfb checks for focus lock, unlock after restore and repair of legacy permissions require a new native Ubuntu run. The harness uses only its temporary home directory.
+The 0.9.1-dev.5 Xvfb checks for focus changes, manual locking and restore and repair of legacy permissions require a new native Ubuntu run. The harness uses only its temporary home directory.
 
 ## Verification record
 

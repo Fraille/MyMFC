@@ -98,8 +98,8 @@ export function LocalAccount({ action, address, close, done }: Props) {
         setError("Passwords do not match.");
         return;
       }
-      if ([...pass].length < 12 || [...pass].length > 256 || !pass.trim()) {
-        setError("Use 12 to 256 characters.");
+      if ([...pass].length < 8 || [...pass].length > 256 || !pass.trim()) {
+        setError("Use 8 to 256 characters.");
         return;
       }
       if (step === "change") {
@@ -270,10 +270,10 @@ export function LocalAccount({ action, address, close, done }: Props) {
                 </label>
                 <small>
                   {step === "change" ? (
-                    "Use 12 to 256 characters. Only this local copy changes. Your recovery phrase and address stay the same. Older backups still use the previous password."
+                    "Use 8 to 256 characters. Only this local copy changes. Your recovery phrase and address stay the same. Backup passwords stay the same."
                   ) : (
                     <>
-                      Use at least 12 characters. This password encrypts your
+                      Use at least 8 characters. This password encrypts your
                       local copy. Keep the recovery phrase offline. Saving looks
                       up this public address at mf.life and leaves mining
                       unchanged.
