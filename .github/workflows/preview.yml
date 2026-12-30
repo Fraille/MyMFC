@@ -1,0 +1,88 @@
+name: Refresh preview downloads
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-downloads
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Mirror the highest numbered signed preview without running its code
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, re, subprocess
+
+          def gh(*args):
+              return subprocess.check_output(['gh', *args])
+
+          def api(path):
+              return json.loads(gh('api', 'repos/' + os.environ['GH_REPO'] + '/' + path))
+
+          def check(condition, message):
+              if not condition:
+                  raise RuntimeError(message)
+
+          candidates = {}
+          mirror = None
+          for page in range(1, 101):
+              releases = api(f'releases?per_page=30&page={page}')
+              for release in releases:
+                  tag = release['tag_name']
+                  if tag == 'preview':
+                      mirror = release
+                  match = re.fullmatch(r'v([0-9]+)\.([0-9]+)\.([0-9]+)-dev\.([0-9]+)', tag)
+                  if match and release['prerelease'] and not release['draft']:
+                      candidates[tuple(map(int, match.groups()))] = release
+              if len(releases) < 30:
+                  break
+
+          source = candidates[max(candidates)]
+          tag = source['tag_name']
+          print('Source:', tag, flush=True)
+          assets = {a['name']: a for a in source['assets']}
+          files = {}
+          for suffix, alias in [('x64-setup.exe', 'MyMFC-Setup.exe'),
+                                ('amd64.deb', 'MyMFC.deb'), ('aarch64.dmg', 'MyMFC.dmg')]:
+              for ext in ['', '.sig']:
+                  name = f'MyMFC_{tag[1:]}_{suffix}{ext}'
+                  asset = assets[name]
+                  check(asset['state'] == 'uploaded' and asset['size'] > 0, name)
+                  data = gh('api', '-H', 'Accept: application/octet-stream',
+                            f"repos/{os.environ['GH_REPO']}/releases/assets/{asset['id']}")
+                  digest = 'sha256:' + hashlib.sha256(data).hexdigest()
+                  check(digest == asset['digest'] and len(data) == asset['size'], name)
+                  pathlib.Path(alias + ext).write_bytes(data)
+                  files[alias + ext] = digest
+
+          title = 'MyMFC Preview · ' + tag
+          notes = 'Permanent download links for testing. Original signed packages and source: https://github.com/' + os.environ['GH_REPO'] + '/releases/tag/' + tag
+          if mirror is None:
+              gh('release', 'create', 'preview', '--draft', '--prerelease',
+                 '--target', 'main', '--title', title, '--notes', notes)
+              existing = {}
+          else:
+              check(mirror['prerelease'], 'Refusing to overwrite a stable release')
+              existing = {a['name']: a['digest'] for a in mirror['assets']}
+          changed = [name for name in files if files[name] != existing.get(name)]
+          if changed:
+              gh('release', 'upload', 'preview', '--clobber', *changed)
+          published = json.loads(gh('release', 'view', 'preview', '--json', 'assets,isDraft'))
+          uploaded = {a['name']: a['digest'] for a in published['assets']}
+          check(uploaded == files, 'Mirror digest mismatch')
+          if published['isDraft'] or mirror['name'] != title or mirror['body'] != notes:
+              gh('release', 'edit', 'preview', '--draft=false', '--prerelease',
+                 '--latest=false', '--title', title, '--notes', notes)
+          print('Verified', len(files), 'assets. Updated:', changed)
