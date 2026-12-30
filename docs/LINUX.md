@@ -1,4 +1,4 @@
-# Ubuntu preview 0.9.2-dev.4
+# Ubuntu preview 0.9.2-dev.5
 
 Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
 
@@ -40,7 +40,9 @@ The Linux adapter requests elapsed milliseconds from GNOME Mutter over the sessi
 
 ## Signed updates
 
-Install the first updater-enabled package manually. In **Settings → Updates** choose Preview for development builds and **Check now**. Each newer amd64 deb needs a matching signature asset. Choose **Download and verify**, finish wallet and mining activity, then **Open installer and quit**. Cancel is the default. After confirmation MyMFC uses GIO to open the deb with the desktop handler. Complete the upgrade in App Center, then reopen MyMFC. If the desktop opens an archive viewer, select App Center as the default deb handler. The optional mining package is separate.
+The automatic restart flow requires an installed 0.9.2-dev.5 or newer. Earlier clients still use their original installation procedure. In **Settings → Updates** choose Preview for development builds, then **Check now** and **Download and verify**. Stop mining and finish wallet operations. Choose **Install and restart** and confirm in the native dialog. Cancel is the default.
+
+Requires the installed my-mfc amd64 Debian package, /usr/bin/mymfc, pkexec and a graphical authorization agent. Keep the current signed package and signature available in its GitHub release. MyMFC downloads and authenticates them for rollback before quitting. Ubuntu may request separate approval for installation and rollback. Only dpkg runs elevated. If authorization is denied or packages are broken, check the installed version and reinstall the trusted package manually if necessary. The optional mining package is separate.
 
 ## Tray and notifications
 
@@ -84,7 +86,7 @@ For a package smoke test without installed mining components, run as a non-root 
 
 ~~~sh
 sudo apt-get install xvfb xauth xdotool dbus-x11 fonts-dejavu-core at-spi2-core python3-gi python3-pil gir1.2-atspi-2.0 gir1.2-gtk-3.0
-deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.2-dev.4_amd64.deb
+deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.2-dev.5_amd64.deb
 apt-get -s install "./$deb"
 bash tests/linux-ui.sh "$deb"
 xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --locked native_cancel -- --ignored

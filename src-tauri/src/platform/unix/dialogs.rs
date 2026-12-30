@@ -69,9 +69,9 @@ pub fn confirm_update(owner: DialogOwner, text: &str) -> bool {
             gtk::ButtonsType::None,
             &text,
         );
-        d.set_title("MyMFC · Open verified update");
+        d.set_title("MyMFC · Install verified update");
         d.add_button("Cancel", ResponseType::Cancel);
-        d.add_button("Open update", ResponseType::Accept);
+        d.add_button("Install and restart", ResponseType::Accept);
         d.set_default_response(ResponseType::Cancel);
         let approved = d.run() == ResponseType::Accept;
         d.close();

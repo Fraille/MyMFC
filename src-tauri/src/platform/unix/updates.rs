@@ -14,6 +14,14 @@ use std::{
 };
 use tauri::Manager;
 
+#[path = "restart.rs"]
+pub(crate) mod restart;
+
+#[tauri::command]
+pub fn update_ready() {
+    restart::ready();
+}
+
 const RELEASES: &str = "https://api.github.com/repos/Fraille/MyMFC/releases?per_page=30";
 const LIMIT: u64 = 128 * 1024 * 1024;
 const SIG_LIMIT: u64 = 4096;
@@ -94,6 +102,7 @@ pub async fn check_updates(
     Ok(tag)
 }
 
+#[derive(Clone)]
 struct Package {
     tag: String,
     bytes: Vec<u8>,
@@ -126,6 +135,10 @@ fn verify_signature(
 impl Package {
     fn verify(&self, installed: &str) -> Result<()> {
         ensure!(newer(&self.tag, installed)?, "Invalid version");
+        self.authenticate()
+    }
+    fn authenticate(&self) -> Result<()> {
+        ensure!(key(&self.tag).is_some(), "Invalid tag");
         let data = &self.bytes;
         ensure!(data.len() as u64 <= LIMIT, "Oversized package");
         #[cfg(target_os = "linux")]
@@ -161,6 +174,15 @@ fn prepare(tag: String, installed: String) -> Result<(u64, String)> {
     ensure!(newer(&tag, &installed)?, "Invalid version");
     let mut slot = READY.try_lock().map_err(|_| anyhow::anyhow!("Busy"))?;
     slot.take();
+    let pkg = fetch(tag)?;
+    pkg.verify(&installed)?;
+    let size = pkg.bytes.len() as u64;
+    *slot = Some(pkg);
+    Ok((size, String::new()))
+}
+
+fn fetch(tag: String) -> Result<Package> {
+    ensure!(key(&tag).is_some(), "Invalid tag");
     let client = reqwest::blocking::Client::builder()
         .https_only(true)
         .timeout(Duration::from_secs(120))
@@ -197,15 +219,11 @@ fn prepare(tag: String, installed: String) -> Result<(u64, String)> {
     };
     let signature = String::from_utf8(get(&format!("{url}.sig"), SIG_LIMIT)?)?;
     let bytes = get(&url, LIMIT)?;
-    let size = bytes.len() as u64;
-    let pkg = Package {
+    Ok(Package {
         tag,
         bytes,
         signature,
-    };
-    pkg.verify(&installed)?;
-    *slot = Some(pkg);
-    Ok((size, String::new()))
+    })
 }
 #[tauri::command]
 pub async fn download_update(app: tauri::AppHandle, tag: String) -> Result<(u64, String), String> {
@@ -228,26 +246,6 @@ fn stage(pkg: &Package) -> Result<tempfile::TempDir> {
     file.write_all(&pkg.bytes)?;
     file.sync_all()?;
     Ok(dir)
-}
-fn launch(pkg: &Package) -> Result<()> {
-    let dir = stage(pkg)?;
-    #[cfg(target_os = "macos")]
-    let mut cmd = std::process::Command::new("/usr/bin/open");
-    #[cfg(target_os = "linux")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("/usr/bin/gio");
-        c.arg("open");
-        c
-    };
-    ensure!(
-        cmd.arg(dir.path().join(filename(&pkg.tag)))
-            .status()?
-            .success(),
-        "Cannot open installer"
-    );
-    // The desktop consumes the file asynchronously after MyMFC exits.
-    let _ = dir.keep();
-    Ok(())
 }
 const WAIT: &str = "Finish wallet operations, pending transfers and mining before updating.";
 
@@ -282,19 +280,23 @@ pub async fn install_update(
             return Err(WAIT.into());
         }
         let message = format!(
-            "Open {} and quit MyMFC? Complete installation in the system window, then reopen MyMFC.",
+            "Install {} and restart MyMFC? The updater will try to restore the previous version if startup fails. On Ubuntu, approve system prompts for installation and recovery.",
             filename(&tag)
         );
         if !platform::confirm_update(owner, &message) {
             return Err("Installation cancelled.".into());
         }
+        if crate::transfer::has_pending(&state.root).unwrap_or(true) {
+            return Err(WAIT.into());
+        }
+        let mut worker=restart::launch(pkg).map_err(|_| "Update preparation failed. Check the installation location, free space and availability of the previous release. No changes were applied.")?;
+        // Preparation may involve a download. Recheck all gates immediately before commit.
         let _send = crate::transfer::SEND.try_lock().map_err(|_| WAIT)?;
         let _wallet = crate::vault::BUSY.try_lock().map_err(|_| WAIT)?;
         reserve_exit(&state)?;
-        if launch(pkg).is_err() {
+        if worker.write_all(&[2]).is_err() {
             state.exiting.store(false, Ordering::Release);
-            let error = "Could not open the package. Check the system installer and free disk space.";
-            return Err(error.into());
+            return Err("Update helper unavailable.".into());
         }
         slot.take();
         app.exit(0);

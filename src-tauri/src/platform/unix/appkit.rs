@@ -54,7 +54,12 @@ pub fn confirm_payment(owner: DialogOwner, text: &str) -> bool {
 }
 
 pub fn confirm_update(owner: DialogOwner, text: &str) -> bool {
-    confirm(owner, text, "MyMFC · Open verified update", "Open update")
+    confirm(
+        owner,
+        text,
+        "MyMFC · Install verified update",
+        "Install and restart",
+    )
 }
 
 fn confirm(owner: DialogOwner, text: &str, title: &'static str, action: &'static str) -> bool {

@@ -26,7 +26,7 @@ function read() {
     return defaults;
   }
 }
-export function useUpdates(enabled: boolean) {
+export function useUpdates(enabled: boolean, unix: boolean) {
   const [prefs, setPrefs] = useState(read);
   const [result, setResult] = useState<string | null>();
   const [ready, setReady] = useState<[number, string]>();
@@ -83,7 +83,7 @@ export function useUpdates(enabled: boolean) {
   }, [enabled]);
   async function install() {
     if (!ready || !result || busy) return;
-    setBusy("Waiting for confirmation…");
+    setBusy(unix ? "Confirm installation and wait for rollback preparation…" : "Waiting for confirmation…");
     setError("");
     try {
       await invoke("install_update", { tag: result });
@@ -159,8 +159,8 @@ export function Updates({
           {platform === "Windows"
             ? "Portable copies update manually."
             : platform === "macOS"
-              ? "Only signed Apple Silicon updates are listed. After confirmation MyMFC quits. Drag MyMFC from the disk image to Applications, then reopen it."
-              : "Only signed Ubuntu amd64 updates are listed. After confirmation MyMFC quits. Finish installation in the system package manager, then reopen MyMFC."}
+              ? " MyMFC must be in a writable Applications folder. It restarts automatically and attempts rollback if startup fails."
+              : " MyMFC downloads a signed rollback package and restarts automatically. Ubuntu may request administrator approval for both installation and rollback."}
         </small>
         <div className="pair">
           <small role="status">
@@ -194,11 +194,7 @@ export function Updates({
               )}
               {active && <small>Stop mining before installation.</small>}
               <button className="primary" disabled={active} onClick={s.install}>
-                {platform === "Windows"
-                  ? "Install and restart"
-                  : platform === "macOS"
-                    ? "Open disk image and quit"
-                    : "Open installer and quit"}
+                Install and restart
               </button>
             </>
           ))}

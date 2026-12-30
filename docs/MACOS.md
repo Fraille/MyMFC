@@ -1,4 +1,4 @@
-# Apple Silicon preview · 0.9.2-dev.4
+# Apple Silicon preview · 0.9.2-dev.5
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
@@ -8,7 +8,9 @@ Sign in to GitHub, open [MyMFC desktop builds](https://github.com/Fraille/MyMFC/
 
 ## Signed updates
 
-Install the first updater-enabled app manually. In **Settings → Updates** choose Preview for development builds, then **Check now**. Only newer Apple Silicon disk images with a matching signature asset are listed. Choose **Download and verify**, finish all wallet and mining activity, then **Open disk image and quit**. Cancel is the default. After confirmation, drag MyMFC to Applications, replace the old copy, eject the image and reopen MyMFC. If Gatekeeper blocks installation, leave security protections enabled and wait for a notarized build.
+The automatic restart flow requires an installed 0.9.2-dev.5 or newer. Earlier clients still use their original installation procedure. In **Settings → Updates** choose Preview for development builds, then **Check now** and **Download and verify**. Stop mining and finish wallet operations. Choose **Install and restart** and confirm in the native dialog. Cancel is the default.
+
+Install MyMFC.app in a writable /Applications or ~/Applications folder. The supervisor mounts the verified DMG read-only, checks the bundle and stages it on the destination volume. It detaches the image before committing. After the original process exits, it exchanges the two bundles atomically and starts the new executable. If startup fails it tries to exchange them back and reopen the old version. If the reverse exchange fails, the previous bundle remains in a hidden .MyMFC- directory beside the installation. Gatekeeper and filesystem policy still apply. Do not disable system protections.
 
 ## Build on an Apple Silicon Mac
 

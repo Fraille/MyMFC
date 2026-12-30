@@ -112,7 +112,7 @@ const pages = {
   Settings,
 };
 type Page = keyof typeof pages;
-type Setup = { settings: Config; root: string; linux?: boolean; macos?: boolean };
+type Setup = { updateStatus?: "checking" | "restored" | "failed"; settings: Config; root: string; linux?: boolean; macos?: boolean };
 
 function DeviceMode({
   config,
@@ -196,7 +196,7 @@ function App() {
   const [setup, setSetup] = useState<Setup>();
   const linux = setup?.linux === true;
   const macos = setup?.macos === true;
-  const updates = useUpdates(!!setup);
+  const updates = useUpdates(!!setup, linux || macos);
   const [rail, setRail] = useState(false),
     [slim, setSlim] = useState(false),
     [privacy, setPrivacy] = useState(false);
@@ -230,6 +230,11 @@ function App() {
   const data = usePoll<Snapshot>("snapshot", 1);
   const snap = data?.value,
     l = snap?.live;
+  const rendered = !!snap && !!setup;
+  useEffect(() => {
+    if (!rendered || setup?.updateStatus !== "checking") return;
+    void invoke("update_ready").catch(() => setError("Update startup check failed."));
+  }, [rendered, setup?.updateStatus]);
   useEffect(() => {
     if (!l) return;
     const old = previous.current;
@@ -308,6 +313,10 @@ function App() {
     invoke<Setup>("configuration")
       .then((x) => {
         if (x.linux || x.macos) setPage("Wallet");
+        if (x.updateStatus === "restored")
+          setError("Update failed. The previous version was restored.");
+        if (x.updateStatus === "failed")
+          setError("Update incomplete. Check the installed version and reinstall manually if needed.");
         verify();
         setSetup(x);
         setDraft(x.settings);

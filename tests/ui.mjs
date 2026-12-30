@@ -146,7 +146,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? "v0.9.2-dev.5" : null;
+          return args.preview ? "v0.9.2-dev.6" : null;
         case "download_update":
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
@@ -511,8 +511,12 @@ function fixtures(qr) {
           return;
         case "integrity":
           return;
+        case "update_ready":
+          if (!window.calls.includes("snapshot")) throw Error("Premature acknowledgement");
+          return;
         case "configuration":
           return {
+            updateStatus: sessionStorage.getItem("updateFixture"),
             macos,
             root: linux || macos ? "/test/profile" : "C:/Test/MyMFC",
             settings,
@@ -1074,7 +1078,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.9.2-dev.5").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v0.9.2-dev.6").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1434,11 +1438,11 @@ try {
   await check("Linux Smart Mining");
   // Run this against both Unix fixtures. No native start/stop command is issued.
   const checkUnixUpdates = async (button) => {
-    await page.getByText("Installed · 0.9.2-dev.4").waitFor();
+    await page.getByText("Installed · 0.9.2-dev.5").waitFor();
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v0.9.2-dev.5").waitFor();
+    await page.getByText("Available · v0.9.2-dev.6").waitFor();
     await page.evaluate(() => (window.badSignature = true));
     await page.getByText("Download and verify").click();
     await page.getByText(/signature verification failed/).waitFor();
@@ -1519,7 +1523,7 @@ try {
     await check("Linux " + p);
   }
   await page.getByText("Linux preview", { exact: true }).waitFor();
-  await checkUnixUpdates("Open installer and quit");
+  await checkUnixUpdates("Install and restart");
   await toggles.last().waitFor();
   assert.equal(await toggles.count(), 7);
   assert.equal(await alerts.locator("input:checked").count(), 1);
@@ -1729,7 +1733,7 @@ try {
     await check("macOS " + p);
   }
   await page.getByText("macOS preview", { exact: true }).waitFor();
-  await checkUnixUpdates("Open disk image and quit");
+  await checkUnixUpdates("Install and restart");
   const menuBar = page.getByLabel(/Keep running in the menu bar/);
   await menuBar.check();
   await page.waitForFunction(() => window.menuBar);
@@ -1965,6 +1969,16 @@ try {
     await page.reload();
     await open();
   }
+  for (const target of ["linux", "macos"]) {
+    await page.evaluate(() => sessionStorage.setItem("updateFixture", "checking"));
+    await page.goto(server.resolvedUrls.local[0] + "?" + target);
+    await page.waitForFunction(() => window.calls.includes("update_ready"), null, { timeout: 5000 });
+    await page.evaluate(() => sessionStorage.setItem("updateFixture", "restored"));
+    await page.reload();
+    await page.getByText(/previous version was restored/).waitFor({ timeout: 5000 });
+    assert.equal(await page.evaluate(() => window.calls.includes("update_ready")), false);
+  }
+  await page.evaluate(() => sessionStorage.removeItem("updateFixture"));
   assert.deepEqual(errors, []);
   console.log("All views, phases and scaled viewport checks passed.");
 } finally {

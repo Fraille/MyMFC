@@ -345,7 +345,15 @@ fn snapshot(rig: App) -> Value {
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
-    json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root, "linux":cfg!(target_os="linux"), "macos":cfg!(target_os="macos")})
+    let config = json!({"settings":&*rig.config.lock().unwrap(),"root":rig.root, "linux":cfg!(target_os="linux"), "macos":cfg!(target_os="macos")});
+    #[cfg(unix)]
+    {
+        updates::restart::startup(config)
+    }
+    #[cfg(windows)]
+    {
+        config
+    }
 }
 #[tauri::command]
 async fn integrity(rig: App<'_>) -> Result<(), String> {
@@ -750,7 +758,16 @@ fn main() {
         vault::worker::serve();
     }
     #[cfg(unix)]
-    platform::restrict_new_files();
+    {
+        platform::restrict_new_files();
+        if updates::restart::supervisor_requested() {
+            std::process::exit(if updates::restart::run().is_ok() {
+                0
+            } else {
+                1
+            });
+        }
+    }
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -852,6 +869,8 @@ fn main() {
                 updates::check_updates,
                 updates::download_update,
                 updates::install_update,
+                #[cfg(unix)]
+                updates::update_ready,
                 save,
                 transfer::review_transfer,
                 transfer::cancel_transfer,
