@@ -1,6 +1,6 @@
 [package]
 name = "mymfc"
-version = "0.9.2-dev.8"
+version = "0.9.3-dev.1"
 edition = "2024"
 authors = ["Fraille"]
 

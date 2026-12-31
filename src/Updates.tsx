@@ -1,16 +1,21 @@
 import { version } from "../package.json";
 import { useState, useEffect } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
 import { readUpdateOptions, updateOptionsKey } from "./updateOptions";
 
 export function useUpdates(enabled: boolean, unix: boolean) {
   const [prefs, setPrefs] = useState(() => readUpdateOptions(version));
   const [result, setResult] = useState<string | null>();
+  const [notes, setNotes] = useState("");
+  const [progress, setProgress] = useState<[number, number | null]>();
   const [ready, setReady] = useState<[number, string]>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  function change(key: "automatic" | "preview" | "download" | "notify", on: boolean) {
+  function change(
+    key: "automatic" | "preview" | "download" | "notify",
+    on: boolean,
+  ) {
     const next = { ...prefs, [key]: on };
     try {
       localStorage.setItem(updateOptionsKey, JSON.stringify(next));
@@ -26,14 +31,22 @@ export function useUpdates(enabled: boolean, unix: boolean) {
   }
   async function download(tag: string) {
     setBusy("Downloading and verifying…");
+    setProgress([0, null]);
+    const progress = new Channel<[number, number | null]>(setProgress);
     setError("");
     try {
-      setReady(await invoke<[number, string]>("download_update", { tag }));
-    } catch {
+      setReady(
+        await invoke<[number, string]>("download_update", { tag, progress }),
+      );
+    } catch (e) {
       setError(
-        "Download or signature verification failed. No update installed.",
+        typeof e === "string" && e.startsWith("Download interrupted")
+          ? e
+          : "Download or signature verification failed. No update installed.",
       );
     } finally {
+      progress.onmessage = () => {};
+      setProgress(undefined);
       setBusy("");
     }
   }
@@ -43,12 +56,16 @@ export function useUpdates(enabled: boolean, unix: boolean) {
     setResult(undefined);
     setReady(undefined);
     try {
-      const tag = await invoke<string | null>("check_updates", {
-        preview: settings.preview,
-        notify: startup && settings.notify,
-      });
-      setResult(tag);
-      if (tag && settings.download) await download(tag);
+      const update = await invoke<{ tag: string; notes: string } | null>(
+        "check_updates",
+        {
+          preview: settings.preview,
+          notify: startup && settings.notify,
+        },
+      );
+      setNotes(update?.notes ?? "");
+      setResult(update?.tag ?? null);
+      if (update && settings.download) await download(update.tag);
     } catch {
       setError("Could not check GitHub. Try again later.");
     } finally {
@@ -61,7 +78,11 @@ export function useUpdates(enabled: boolean, unix: boolean) {
   }, [enabled]);
   async function install() {
     if (!ready || !result || busy) return;
-    setBusy(unix ? "Confirm installation and wait for rollback preparation…" : "Waiting for confirmation…");
+    setBusy(
+      unix
+        ? "Confirm installation and wait for rollback preparation…"
+        : "Waiting for confirmation…",
+    );
     setError("");
     try {
       await invoke("install_update", { tag: result });
@@ -75,6 +96,8 @@ export function useUpdates(enabled: boolean, unix: boolean) {
     prefs,
     change,
     result,
+    notes,
+    progress,
     ready,
     busy,
     error,
@@ -133,9 +156,10 @@ export function Updates({
           </label>
         ))}
         <small>
-          Preview includes pre-releases. Installation requires confirmation.
+          Preview includes development builds and release candidates.
+          Installation requires confirmation.
           {platform === "Windows"
-            ? "Portable copies update manually."
+            ? " Portable copies update manually."
             : platform === "macOS"
               ? " MyMFC must be in a writable Applications folder. It restarts automatically and attempts rollback if startup fails."
               : " MyMFC downloads a signed rollback package and restarts automatically. Ubuntu may request administrator approval for both installation and rollback."}
@@ -153,6 +177,38 @@ export function Updates({
             View releases
           </button>
         </div>
+        {s.result && s.notes && (
+          <details>
+            <summary>Release notes · GitHub (unsigned)</summary>
+            <p
+              style={{
+                whiteSpace: "pre-wrap",
+                overflowWrap: "anywhere",
+                maxHeight: "12rem",
+                overflowY: "auto",
+              }}
+            >
+              {s.notes}
+            </p>
+          </details>
+        )}
+        {s.progress && (
+          <div className="pair">
+            <progress
+              aria-label="Installer download"
+              max={s.progress[1] ?? 1}
+              value={s.progress[1] ? s.progress[0] : undefined}
+            />
+            <small>
+              {(s.progress[0] / 1048576).toFixed(1)} MiB
+              {s.progress[1]
+                ? " · " +
+                  Math.floor((100 * s.progress[0]) / s.progress[1]) +
+                  "%"
+                : ""}
+            </small>
+          </div>
+        )}
         {s.error && <small role="alert">{s.error}</small>}
         {s.result &&
           (!s.ready ? (
@@ -164,7 +220,7 @@ export function Updates({
               <small>
                 Signature verified · {(s.ready[0] / 1048576).toFixed(1)} MiB
               </small>
-              {s.ready[1] && (
+              {!s.notes && s.ready[1] && (
                 <details>
                   <summary>GitHub notes · unsigned</summary>
                   <p style={{ overflowWrap: "anywhere" }}>{s.ready[1]}</p>

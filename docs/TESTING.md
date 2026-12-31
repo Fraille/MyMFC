@@ -12,6 +12,12 @@ On a fresh launch the mocked GitHub check should request a notification without 
 
 On each platform, upgrade a Preview profile to 1.0.0 or a later stable build. The first startup request must use Stable. Enable Preview manually, restart and upgrade again. Preview must remain selected. Repeat with startup checks disabled and confirm migration still runs without a request.
 
+## Update acceptance for 0.9.3-dev.1
+
+Exercise dev.10 → rc.2 → rc.10 → final for the same base version on disposable installations. Stable must skip both prerelease forms. Check unsigned notes, determinate and unknown-length downloads, failed verification, cancellation, pending transaction gates and profile retention. Check Windows NSIS downgrade refusal and Unix rollback after a failed startup. For macOS use the [one-time migration](MACOS.md#profile-migration) with synthetic accounts and verify persisted WebKit settings as well as both databases. Test a conflicting destination and interrupted migration. Do not use a live profile.
+
+Deploy the RC-aware preview and downloads workflows to the default branch before offering RC packages through Pages. Test mirror selection before and after stable 1.0.0 without publishing a real stable release.
+
 ## Desktop builds and icons
 
 The [desktop workflow](../.github/workflows/desktop.yml) runs on pushes to dev and supports manual dispatch. A newer push cancels the previous push build for that branch. The three jobs run independently. Each uses Node 24, locked npm dependencies, Rust 1.101.0 and locked Cargo dependencies. Run the following from the repository root to reproduce the common checks.
@@ -59,12 +65,12 @@ On isolated desktops use two consecutive signed builds starting with dev.5, disp
 Build the reviewed package on the target platform. Verify the embedded version, architecture, package contents and provenance there. Record its SHA-256 on the trusted build host before transfer. Starting with 0.9.2-dev.3, manually install the new build on every platform before testing subsequent updates. Earlier builds trust a different key. Never sign the old installers as the new bootstrap. On the signing Mac use the reviewed checkout and locked CLI. The signer reads the MyMFC item for com.fraille.mymfc.updater from the login Keychain. Use the independent lowercase SHA-256 values from the corresponding CI job summaries.
 
 ```sh
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.8_amd64.deb "$UbuntuHash"
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.8_aarch64.dmg "$MacHash"
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.2-dev.8_x64-setup.exe "$WindowsHash"
+node scripts/sign-update-macos.mjs ./MyMFC_0.9.3-dev.1_amd64.deb "$UbuntuHash"
+node scripts/sign-update-macos.mjs ./MyMFC_0.9.3-dev.1_aarch64.dmg "$MacHash"
+node scripts/sign-update-macos.mjs ./MyMFC_0.9.3-dev.1_x64-setup.exe "$WindowsHash"
 ```
 
-Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.2-dev.8. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
+Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.3-dev.1. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
 
 ## Windows update discovery (after 0.7.0 dev.1)
 

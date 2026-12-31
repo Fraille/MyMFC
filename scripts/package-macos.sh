@@ -4,11 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $(uname -sm) == "Darwin arm64" ]] || exit 1
 version=$(node -p "require('./package.json').version")
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]] || exit 1
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|rc)\.[0-9]+)?$ ]] || exit 1
 bundle=src-tauri/target/release/bundle
 app="$bundle/macos/MyMFC.app"
 verify_app() {
   local path="$1"
+  [[ $(plutil -extract CFBundleIdentifier raw "$path/Contents/Info.plist") == "com.fraille.mymfc" ]]
   [[ $(plutil -extract CFBundleShortVersionString raw "$path/Contents/Info.plist") == "$version" ]]
   [[ $(lipo -archs "$path/Contents/MacOS/mymfc") == arm64 ]]
   cmp src-tauri/icons/icon.icns "$path/Contents/Resources/icon.icns"

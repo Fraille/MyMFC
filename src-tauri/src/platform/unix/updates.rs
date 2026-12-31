@@ -1,7 +1,7 @@
 //! GitHub supplies discovery only. A Tauri signature binds bytes, version and package name.
 use crate::{
-    App, network, platform,
-    release::{Release, key},
+    App, platform,
+    release::{self, Available, LIMIT, Progress, key},
 };
 use anyhow::{Context, Result, ensure};
 use base64::prelude::*;
@@ -17,14 +17,17 @@ use tauri::Manager;
 #[path = "restart.rs"]
 pub(crate) mod restart;
 
+const FORMAT: release::PackageFormat = release::PackageFormat {
+    suffix: SUFFIX,
+    manifest: false,
+};
+
 #[tauri::command]
 pub fn update_ready() {
     restart::ready();
 }
 
-const RELEASES: &str = "https://api.github.com/repos/Fraille/MyMFC/releases?per_page=30";
-const LIMIT: u64 = 128 * 1024 * 1024;
-const SIG_LIMIT: u64 = 4096;
+use release::SIG_LIMIT;
 #[cfg(target_os = "macos")]
 const SUFFIX: &str = "aarch64.dmg";
 #[cfg(target_os = "linux")]
@@ -45,32 +48,6 @@ fn newer(tag: &str, current: &str) -> Result<bool> {
     let current = key(current).context("Invalid installed version")?;
     Ok(key(tag).is_some_and(|k| k > current))
 }
-fn newest(data: serde_json::Value, preview: bool, current: &str) -> Result<Option<String>> {
-    let releases: Vec<Release> = serde_json::from_value(data)?;
-    let mut latest = None;
-    for r in releases {
-        let Some(rank) = key(&r.tag_name) else {
-            continue;
-        };
-        if r.draft
-            || (!preview && r.prerelease)
-            || r.prerelease != (rank.1 != u64::MAX)
-            || !newer(&r.tag_name, current)?
-        {
-            continue;
-        }
-        let file = filename(&r.tag_name);
-        let available = |name: &str, limit| {
-            r.assets
-                .iter()
-                .any(|a| a.name == name && a.state == "uploaded" && (1..=limit).contains(&a.size))
-        };
-        if available(&file, LIMIT) && available(&format!("{file}.sig"), SIG_LIMIT) {
-            latest = latest.max(Some((rank, r.tag_name)));
-        }
-    }
-    Ok(latest.map(|(_, tag)| tag))
-}
 fn current(app: &tauri::AppHandle) -> String {
     // The platform overlay overrides the shared Windows Cargo version.
     format!("v{}", app.package_info().version)
@@ -81,17 +58,11 @@ pub async fn check_updates(
     rig: App<'_>,
     preview: bool,
     notify: bool,
-) -> Result<Option<String>, String> {
+) -> Result<Option<Available>, String> {
     let http = rig.http.clone();
     let installed = current(&app);
     let tag = tauri::async_runtime::spawn_blocking(move || {
-        let response = http
-            .get(RELEASES)
-            .header("User-Agent", "MyMFC")
-            .header("Accept", "application/vnd.github+json")
-            .send()?;
-        ensure!(response.status().is_success(), "GitHub unavailable");
-        newest(network::read(response)?, preview, &installed)
+        release::discover(&http, preview, &installed, FORMAT)
     })
     .await
     .map_err(|_| "Update check interrupted")?
@@ -170,18 +141,18 @@ fn bounded(input: impl Read, limit: u64) -> Result<Vec<u8>> {
     ensure!((1..=limit).contains(&(bytes.len() as u64)), "Invalid size");
     Ok(bytes)
 }
-fn prepare(tag: String, installed: String) -> Result<(u64, String)> {
+fn prepare(tag: String, installed: String, progress: Progress) -> Result<(u64, String)> {
     ensure!(newer(&tag, &installed)?, "Invalid version");
     let mut slot = READY.try_lock().map_err(|_| anyhow::anyhow!("Busy"))?;
     slot.take();
-    let pkg = fetch(tag)?;
+    let pkg = fetch(tag, Some(&progress))?;
     pkg.verify(&installed)?;
     let size = pkg.bytes.len() as u64;
     *slot = Some(pkg);
     Ok((size, String::new()))
 }
 
-fn fetch(tag: String) -> Result<Package> {
+fn fetch(tag: String, progress: Option<&Progress>) -> Result<Package> {
     ensure!(key(&tag).is_some(), "Invalid tag");
     let client = reqwest::blocking::Client::builder()
         .https_only(true)
@@ -209,13 +180,22 @@ fn fetch(tag: String) -> Result<Package> {
         filename(&tag)
     );
     let get = |url: &str, limit: u64| -> Result<Vec<u8>> {
-        let response = client.get(url).header("User-Agent", "MyMFC").send()?;
+        let response = client
+            .get(url)
+            .header("User-Agent", "MyMFC")
+            .send()?
+            .error_for_status()?;
         ensure!(
             response.status() == reqwest::StatusCode::OK
                 && response.content_length().is_none_or(|n| n <= limit),
             "Invalid response"
         );
-        bounded(response, limit)
+        if limit == LIMIT {
+            let total = response.content_length();
+            release::receive(response, total, progress)
+        } else {
+            bounded(response, limit)
+        }
     };
     let signature = String::from_utf8(get(&format!("{url}.sig"), SIG_LIMIT)?)?;
     let bytes = get(&url, LIMIT)?;
@@ -226,11 +206,15 @@ fn fetch(tag: String) -> Result<Package> {
     })
 }
 #[tauri::command]
-pub async fn download_update(app: tauri::AppHandle, tag: String) -> Result<(u64, String), String> {
-    tauri::async_runtime::spawn_blocking(move || prepare(tag, current(&app)))
+pub async fn download_update(
+    app: tauri::AppHandle,
+    tag: String,
+    progress: Progress,
+) -> Result<(u64, String), String> {
+    tauri::async_runtime::spawn_blocking(move || prepare(tag, current(&app), progress))
         .await
         .map_err(|_| "Download interrupted")?
-        .map_err(|_| "Cannot verify this update.".into())
+        .map_err(release::download_error)
 }
 
 fn stage(pkg: &Package) -> Result<tempfile::TempDir> {
@@ -313,9 +297,12 @@ mod tests {
 
     #[test]
     fn signed_asset_pairs_and_channels() {
+        let newest = |data, preview, current: &str| -> Result<Option<String>> {
+            Ok(release::newest(data, preview, current, FORMAT)?.map(|item| item.tag))
+        };
         let release = |tag: &str| {
             let name = filename(tag);
-            json!({"tag_name":tag,"draft":false,"prerelease":tag.contains("-dev."),"assets":[
+            json!({"tag_name":tag,"draft":false,"prerelease":tag.contains('-'),"assets":[
                 {"name":name,"size":1024,"state":"uploaded"},
                 {"name":format!("{name}.sig"),"size":500,"state":"uploaded"}
             ]})

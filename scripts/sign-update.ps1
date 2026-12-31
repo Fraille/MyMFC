@@ -31,7 +31,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Unix') {
     $file = Join-Path $dir $name
     if ((Get-Item -LiteralPath $file).VersionInfo.ProductVersion -ne $v) {throw 'Unexpected setup version'}
 }
-if ($v -notmatch '^\d+\.\d+\.\d+(-dev\.\d+)?$') {throw 'Unsupported tag format'}
+if ($v -notmatch '^\d+\.\d+\.\d+(-(dev|rc)\.\d+)?$') {throw 'Unsupported tag format'}
 $keys = Join-Path $env:USERPROFILE '.tauri\MyMFC'
 if ((Get-Content -Raw "$keys\signing.key.pub").Trim() -cne $config.plugins.updater.pubkey) {throw 'Wrong signing identity'}
 if ($env:TAURI_SIGNING_PRIVATE_KEY -or $env:TAURI_SIGNING_PRIVATE_KEY_PATH -or $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -or $env:MYMFC_TEST_PUBLIC) {throw 'Use a clean shell'}

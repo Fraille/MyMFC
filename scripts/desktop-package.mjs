@@ -6,7 +6,7 @@ import { basename } from "node:path";
 
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 const { version } = json("package.json");
-assert.match(version, /^\d+\.\d+\.\d+(-dev\.\d+)?$/);
+assert.match(version, /^\d+\.\d+\.\d+(-(dev|rc)\.\d+)?$/);
 const lock = json("package-lock.json");
 assert.equal(lock.version, version);
 assert.equal(lock.packages[""].version, version);

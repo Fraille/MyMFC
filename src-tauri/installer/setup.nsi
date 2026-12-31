@@ -3,6 +3,13 @@ ManifestDPIAware true
 ManifestDPIAwareness PerMonitorV2
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+{{#if signed_plugins_path}}
+!addplugindir "{{signed_plugins_path}}"
+{{else}}
+{{#each additional_plugins_paths}}
+!addplugindir "{{this}}"
+{{/each}}
+{{/if}}
 !include MUI2.nsh
 !include LogicLib.nsh
 !include FileFunc.nsh
@@ -116,8 +123,9 @@ Function .onInit
   ${EndIf}
   ReadRegStr $0 HKCU "${KEY}" "DisplayVersion"
   ${If} $0 != ""
-    ${VersionCompare} "$0" "${VERSION}" $1
-    ${If} $1 == 1
+    nsis_tauri_utils::SemverCompare "${VERSION}" "$0"
+    Pop $1
+    ${If} $1 == -1
       MessageBox MB_ICONSTOP|MB_OK "A newer version of MyMFC is already installed." /SD IDOK
       Abort
     ${EndIf}

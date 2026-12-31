@@ -140,6 +140,7 @@ function fixtures(qr) {
   }
   window.calls = [];
   window.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
     async invoke(cmd, args) {
       window.calls.push(cmd);
       switch (cmd) {
@@ -149,8 +150,10 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? "v0.9.2-dev.9" : null;
+          return args.preview ? {tag:"v1.0.0-rc.1",notes:"Candidate changes"} : null;
         case "download_update":
+          args.progress.onmessage([2621440,5242880]);
+          if (window.holdDownload) await new Promise(resolve => {window.finishDownload = resolve;});
           if (window.badSignature) throw "Bad signature";
           return [5242880, "Fixture notes"];
         case "install_update":
@@ -1125,7 +1128,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v0.9.2-dev.9").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v1.0.0-rc.1").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1491,9 +1494,13 @@ try {
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v0.9.2-dev.9").waitFor();
-    await page.evaluate(() => (window.badSignature = true));
+    await page.getByText("Available · v1.0.0-rc.1").waitFor();
+    await page.getByText("Release notes · GitHub (unsigned)").click();
+    await page.getByText("Candidate changes").waitFor();
+    await page.evaluate(() => { window.badSignature = true; window.holdDownload = true; });
     await page.getByText("Download and verify").click();
+    await page.getByText("2.5 MiB · 50%").waitFor({timeout:5000});
+    await page.evaluate(() => {window.holdDownload = false; window.finishDownload();});
     await page.getByText(/signature verification failed/).waitFor();
     assert.equal(await page.getByText(button).count(), 0);
     await page.evaluate(() => (window.badSignature = false));

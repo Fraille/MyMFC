@@ -594,11 +594,11 @@ function App() {
           }
           onClick={() => changes.current?.showModal()}
         >
-          <span>v{version.split("-")[0]}</span> {updates.result ? "NEW" : "DEV"}
+          <span>v{version.split("-")[0]}</span> {updates.result ? "NEW" : version.includes("-rc.") ? "RC" : version.includes("-dev.") ? "DEV" : ""}
         </button>
         <dialog ref={changes}>
           <header>
-            <h2>MyMFC · Development build</h2>
+            <h2>MyMFC · {version}</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
           {updates.result && (
@@ -606,6 +606,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
+          <p>0.9.3 · Preview now includes release candidates. Review release notes and follow download progress in Settings → Updates.</p>
           <p>0.9.2 · Customize the sidebar and start page in Settings → Appearance. Update checks and notifications are on by default.</p>
           {linux && <p>0.9.1 · Signed updates, hardware monitoring and tray controls.</p>}
           {macos && <p>0.9.1 · Signed updates, Hybrid CPU + Metal, Smart Mining and menu bar controls.</p>}

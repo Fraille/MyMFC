@@ -1,0 +1,74 @@
+name: Publish versioned download links
+on:
+  workflow_run:
+    workflows: ["Refresh permanent downloads"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: download-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Link to the original installers selected by the permanent mirror
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json, pathlib, re, subprocess
+
+          def release(tag):
+              data = json.loads(subprocess.check_output([
+                  'gh', 'api', 'repos/Fraille/MyMFC/releases/tags/' + tag]))
+              if data['draft']:
+                  raise ValueError('Unpublished release')
+              assets = {a['name']: a['digest'] for a in data['assets']
+                        if a['state'] == 'uploaded' and a['size'] and a['digest']}
+              return data['name'], assets
+
+          title, mirror = release('preview')
+          match = re.fullmatch(r'MyMFC (?:Preview|Stable) · v([0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?)', title)
+          if not match:
+              raise ValueError('Unexpected mirror title')
+          version = match[1]
+          _, original = release('v' + version)
+          root = pathlib.Path('public')
+          links = []
+          for platform, suffix, alias in [
+              ('windows', 'x64-setup.exe', 'MyMFC-Setup.exe'),
+              ('macos', 'aarch64.dmg', 'MyMFC.dmg'),
+              ('linux', 'amd64.deb', 'MyMFC.deb')]:
+              name = f'MyMFC_{version}_{suffix}'
+              for ext in ['', '.sig']:
+                  if original[name + ext] != mirror[alias + ext]:
+                      raise ValueError('Mirror mismatch: ' + name + ext)
+              url = f'https://github.com/Fraille/MyMFC/releases/download/v{version}/{name}'
+              folder = root / platform
+              folder.mkdir(parents=True, exist_ok=True)
+              (folder / 'index.html').write_text(
+                  '<!doctype html><html lang="en"><meta charset="utf-8">'
+                  '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                  f'<meta http-equiv="refresh" content="0;url={url}">'
+                  '<title>Download MyMFC</title><body>'
+                  f'<p>If the download does not start, <a href="{url}">download {name}</a>.</p></body></html>')
+              links.append(f'<p><a href="{platform}/">{name}</a></p>')
+              print(platform, url)
+          (root / 'index.html').write_text('<!doctype html><title>MyMFC downloads</title><h1>MyMFC downloads</h1>' + ''.join(links))
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -73,7 +73,7 @@ impl Plan {
                 && Path::new("/usr/bin/pkexec").is_file(),
             "Expected installed MyMFC"
         );
-        let old = super::super::fetch(format!("v{VERSION}"))?;
+        let old = super::super::fetch(format!("v{VERSION}"), None)?;
         old.authenticate()?;
         let old = Deb::new(old)?;
         let next = Deb::new(pkg.clone())?;

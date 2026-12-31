@@ -17,6 +17,7 @@ test("only an installed final build from 1.0.0 switches the default", () => {
     "0.9.2-dev.8",
     "0.9.9",
     "1.0.0-dev.1",
+    "1.0.0-rc.1",
     "1.1.0-dev.1",
   ]) {
     expect(readUpdateOptions(version, store, true).preview).toBe(true);

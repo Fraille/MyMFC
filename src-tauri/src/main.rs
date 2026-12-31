@@ -769,6 +769,18 @@ fn main() {
             });
         }
     }
+    #[cfg(target_os = "macos")]
+    if !platform::migration::before_start() {
+        return;
+    }
+    let context = tauri::generate_context!();
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    let context = {
+        // Debug launches must not create an empty destination before migration.
+        let mut debug = context;
+        debug.config_mut().identifier.push_str(".development");
+        debug
+    };
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -903,7 +915,7 @@ fn main() {
             ];
             handle(invoke)
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Unable to open MyMFC")
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]

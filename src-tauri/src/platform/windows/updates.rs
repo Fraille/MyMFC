@@ -1,61 +1,35 @@
 //! GitHub discovery is advisory. Tauri authenticates installer bytes and version.
-use crate::release::{Release, key};
+use crate::release::{self, Available, LIMIT, Progress, key};
 use crate::{App, network};
 use anyhow::{Result, ensure};
+#[cfg(test)]
 use serde_json::Value;
 use std::{
-    io::Read,
     sync::{Mutex, atomic::Ordering},
     time::Duration,
 };
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const RELEASES: &str = "https://api.github.com/repos/Fraille/MyMFC/releases?per_page=30";
 const CURRENT: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
-fn newest(data: Value, preview: bool) -> Result<Option<String>> {
-    let releases: Vec<Release> = serde_json::from_value(data)?;
-    let current = key(CURRENT).ok_or_else(|| anyhow::anyhow!("Invalid build version"))?;
-    let latest = releases
-        .into_iter()
-        .filter_map(|r| {
-            let k = key(&r.tag_name)?;
-            if r.draft || (!preview && r.prerelease) || r.prerelease != (k.1 != u64::MAX) {
-                return None;
-            }
-            let installer = format!("MyMFC_{}_x64-setup.exe", &r.tag_name[1..]);
-            let legacy = format!("MyMFC_{}.{}.{}_x64-setup.exe", k.0[0], k.0[1], k.0[2]);
-            r.assets
-                .iter()
-                .any(|a| {
-                    (a.name == installer || a.name == legacy) && a.state == "uploaded" && a.size > 0
-                })
-                .then_some((k, r.tag_name))
-        })
-        .max();
-    ensure!(!preview || latest.is_some(), "No applicable releases");
-    Ok(latest.filter(|(k, _)| *k > current).map(|(_, tag)| tag))
-}
-fn fetch(http: &reqwest::blocking::Client, preview: bool) -> Result<Option<String>> {
-    let response = http
-        .get(RELEASES)
-        .header("User-Agent", "MyMFC-Windows")
-        .header("Accept", "application/vnd.github+json")
-        .send()?;
-    ensure!(response.status().is_success(), "GitHub unavailable");
-    newest(network::read(response)?, preview)
-}
+const FORMAT: release::PackageFormat = release::PackageFormat {
+    suffix: "x64-setup.exe",
+    manifest: true,
+};
+
 #[tauri::command]
 pub async fn check_updates(
     rig: App<'_>,
     preview: bool,
     notify: bool,
-) -> Result<Option<String>, String> {
+) -> Result<Option<Available>, String> {
     let http = rig.http.clone();
-    let tag = tauri::async_runtime::spawn_blocking(move || fetch(&http, preview))
-        .await
-        .map_err(|_| "Update check interrupted")?
-        .map_err(|_| "Could not check GitHub. Try again later.")?;
+    let tag = tauri::async_runtime::spawn_blocking(move || {
+        release::discover(&http, preview, CURRENT, FORMAT)
+    })
+    .await
+    .map_err(|_| "Update check interrupted")?
+    .map_err(|_| "Could not check GitHub. Try again later.")?;
     if notify && tag.is_some() {
         rig.alerts.emit(crate::notifications::Event::Update);
     }
@@ -68,10 +42,14 @@ struct Package {
 }
 static READY: Mutex<Option<Package>> = Mutex::new(None);
 static DOWNLOAD: Mutex<()> = Mutex::new(());
-const LIMIT: u64 = 128 * 1024 * 1024;
-fn prepare(app: tauri::AppHandle, tag: String) -> Result<(u64, String)> {
+
+fn prepare(app: tauri::AppHandle, tag: String, progress: Progress) -> Result<(u64, String)> {
     let _lock = DOWNLOAD.try_lock().map_err(|_| anyhow::anyhow!("Busy"))?;
     ensure!(key(&tag) > key(CURRENT), "Invalid version");
+    READY
+        .try_lock()
+        .map_err(|_| anyhow::anyhow!("Busy"))?
+        .take();
     let base = format!("https://github.com/Fraille/MyMFC/releases/download/{tag}");
     let endpoint = format!("{base}/latest.json");
     let http = reqwest::blocking::Client::builder()
@@ -79,6 +57,7 @@ fn prepare(app: tauri::AppHandle, tag: String) -> Result<(u64, String)> {
         .timeout(Duration::from_secs(90))
         .redirect(reqwest::redirect::Policy::custom(|a| {
             if a.previous().len() < 4
+                && a.url().scheme() == "https"
                 && matches!(
                     a.url().host_str(),
                     Some(
@@ -117,8 +96,8 @@ fn prepare(app: tauri::AppHandle, tag: String) -> Result<(u64, String)> {
         response.content_length().is_none_or(|n| n <= LIMIT),
         "Too large"
     );
-    let mut bytes = Vec::new();
-    response.take(LIMIT + 1).read_to_end(&mut bytes)?;
+    let total = response.content_length();
+    let bytes = release::receive(response, total, Some(&progress))?;
     ensure!(
         bytes.len() as u64 <= LIMIT && bytes.starts_with(b"MZ"),
         "Invalid installer"
@@ -138,13 +117,15 @@ fn prepare(app: tauri::AppHandle, tag: String) -> Result<(u64, String)> {
     Ok(info)
 }
 #[tauri::command]
-pub async fn download_update(app: tauri::AppHandle, tag: String) -> Result<(u64, String), String> {
-    tauri::async_runtime::spawn_blocking(move || prepare(app, tag))
+pub async fn download_update(
+    app: tauri::AppHandle,
+    tag: String,
+    progress: Progress,
+) -> Result<(u64, String), String> {
+    tauri::async_runtime::spawn_blocking(move || prepare(app, tag, progress))
         .await
         .map_err(|_| "Download interrupted")?
-        .map_err(|_| {
-            "Cannot verify this update. Check the connection and signed release files.".into()
-        })
+        .map_err(release::download_error)
 }
 
 fn installed() -> bool {
@@ -236,9 +217,12 @@ pub async fn install_update(
 mod tests {
     use super::*;
     use serde_json::json;
+    fn newest(data: Value, preview: bool) -> Result<Option<String>> {
+        Ok(release::newest(data, preview, CURRENT, FORMAT)?.map(|item| item.tag))
+    }
     fn release(tag: &str) -> Value {
-        let base = tag.trim_start_matches('v').split('-').next().unwrap();
-        json!({"tag_name":tag,"draft":false,"prerelease":tag.contains("-dev."),"assets":[{"name":format!("MyMFC_{base}_x64-setup.exe"),"state":"uploaded","size":123}]})
+        let base = tag.trim_start_matches('v');
+        json!({"tag_name":tag,"draft":false,"prerelease":tag.contains('-'),"assets":[{"name":format!("MyMFC_{base}_x64-setup.exe"),"state":"uploaded","size":123},{"name":"latest.json","state":"uploaded","size":500}]})
     }
     #[test]
     #[ignore = "Requires a local signing fixture or built installer"]
@@ -323,12 +307,12 @@ mod tests {
         draft["draft"] = json!(true);
         let mut missing = release("v8.0.0");
         missing["assets"] = json!([]);
-        assert!(newest(json!([draft, missing]), true).is_err());
+        assert!(newest(json!([draft, missing]), true).unwrap().is_none());
         assert!(newest(json!({"message":"offline"}), true).is_err());
     }
     #[test]
     #[ignore = "Read-only public GitHub release check"]
     fn github() {
-        fetch(&network::client().unwrap(), true).unwrap();
+        release::discover(&network::client().unwrap(), true, CURRENT, FORMAT).unwrap();
     }
 }

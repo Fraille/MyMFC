@@ -1,4 +1,4 @@
-# Apple Silicon preview · 0.9.2-dev.8
+# Apple Silicon preview · 0.9.3-dev.1
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
@@ -6,9 +6,15 @@ The macOS overlay targets arm64. This local development app is ad hoc signed. Th
 
 Sign in to GitHub, open [MyMFC desktop builds](https://github.com/Fraille/MyMFC/actions/workflows/desktop.yml) and download the aarch64 DMG for the desired commit. Check its SHA-256 against the job summary. Open the disk image, drag MyMFC to Applications and eject the image. Keep macOS protections enabled if Gatekeeper blocks the preview.
 
+## Profile migration
+
+For a build with the old `com.fraille.mymfc.preview` identifier (including 0.9.2-dev.8), back up the wallet, stop mining, finish pending transfers and quit the app completely. The old updater correctly rejects a different bundle identifier. Replace the app once using the 0.9.3-dev.1 DMG or later in Applications. Launch the new app and check the account list, settings, backup indicators and transaction history before use. Do not run the old copy again.
+
+Before WebKit starts, the packaged build locks the old profile and moves its directory under `~/Library/Application Support` to `com.fraille.mymfc`. It also moves the matching WebKit directory under `~/Library/WebKit` when present. This preserves the complete SQLite file sets without copying chain data. If migration stops, quit all copies and retry. When two profiles exist, keep both and seek assistance. MyMFC never merges them. macOS may require new notification permissions. Debug builds skip this migration.
+
 ## Signed updates
 
-The automatic restart flow requires an installed 0.9.2-dev.5 or newer. Earlier clients still use their original installation procedure. In **Settings → Updates** choose Preview for development builds, then **Check now** and **Download and verify**. Stop mining and finish wallet operations. Choose **Install and restart** and confirm in the native dialog. Cancel is the default.
+Automatic restart requires a matching bundle identifier. Use the new identifier for all updates from 0.9.3-dev.1 onward. Earlier clients still use their original installation procedure. In **Settings → Updates** choose Preview for development builds, then **Check now** and **Download and verify**. Stop mining and finish wallet operations. Choose **Install and restart** and confirm in the native dialog. Cancel is the default.
 
 Install MyMFC.app in a writable /Applications or ~/Applications folder. The supervisor mounts the verified DMG read-only, checks the bundle and stages it on the destination volume. It detaches the image before committing. After the original process exits, it exchanges the two bundles atomically and starts the new executable. If startup fails it tries to exchange them back and reopen the old version. If the reverse exchange fails, the previous bundle remains in a hidden .MyMFC- directory beside the installation. Gatekeeper and filesystem policy still apply. Do not disable system protections.
 
