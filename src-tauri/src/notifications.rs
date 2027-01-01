@@ -1,4 +1,5 @@
 //! Only typed events can reach the desktop. No wallet IDs, keys, logs or raw network strings.
+mod atom;
 use crate::{App, Rig, Store, network, transfer, vault, wallet};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,8 @@ pub struct Preferences {
     block: bool,
     stop: bool,
     disconnected: bool,
+    #[serde(default = "Preferences::network_default")]
+    network: bool,
     hide_amounts: bool,
 }
 impl Default for Preferences {
@@ -33,11 +36,15 @@ impl Default for Preferences {
             block: false,
             stop: false,
             disconnected: false,
+            network: Self::network_default(),
             hide_amounts: true,
         }
     }
 }
 impl Preferences {
+    fn network_default() -> bool {
+        true
+    }
     fn load(db: &Store) -> Self {
         db.0.query_row("SELECT settings FROM notifications WHERE id=1", [], |r| {
             r.get::<_, String>(0)
@@ -56,6 +63,7 @@ impl Preferences {
 }
 pub enum Event {
     Update,
+    Network(bool),
     Incoming(u128),
     Finalized(u128),
     Failed,
@@ -75,6 +83,14 @@ impl Event {
             format!("{} MFC", number.trim_end_matches('0').trim_end_matches('.'))
         };
         Some(match self {
+            Self::Network(required) if p.network => (
+                if *required {
+                    "MFCoin Mainnet · Action required"
+                } else {
+                    "MFCoin network update"
+                },
+                "See Settings → Notifications in MyMFC for the official notice.".into(),
+            ),
             Self::Update => (
                 "MyMFC update available",
                 "Open Settings to review the new version.".into(),
@@ -114,6 +130,7 @@ impl Event {
     }
 }
 pub struct Alerts {
+    pub(crate) network_status: Mutex<atom::Status>,
     settings: Arc<Mutex<Preferences>>,
     privacy: Arc<AtomicBool>,
     queue: mpsc::SyncSender<(Event, bool)>,
@@ -124,6 +141,7 @@ impl Alerts {
         let settings = Arc::new(Mutex::new(Preferences::load(db)));
         let privacy = Arc::new(AtomicBool::new(false));
         let result = Self {
+            network_status: Mutex::default(),
             settings: settings.clone(),
             privacy: privacy.clone(),
             queue,
@@ -166,7 +184,8 @@ pub async fn save_notifications(rig: App<'_>, settings: Preferences) -> Result<(
     #[cfg(target_os = "macos")]
     {
         let before = rig.alerts.prefs();
-        if (settings.incoming && !before.incoming)
+        if (settings.network && !before.network)
+            || (settings.incoming && !before.incoming)
             || (settings.finalized && !before.finalized)
             || (settings.failed && !before.failed)
         {
@@ -282,6 +301,7 @@ fn poll(rig: &Rig, cursors: &mut HashMap<String, Option<u64>>) -> Result<()> {
     Ok(())
 }
 pub fn start(rig: Arc<Rig>) {
+    atom::start(rig.clone());
     let state = rig.clone();
     thread::spawn(move || {
         let mut cursors = HashMap::new();
@@ -314,10 +334,22 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn upgrading_preserves_previous_opt_ins() {
+        let mut old = json!(Preferences::default());
+        old.as_object_mut().unwrap().remove("network");
+        old["block"] = json!(true);
+        let p: Preferences = serde_json::from_value(old).unwrap();
+        assert!(p.block && p.network);
+    }
+    #[test]
     fn preferences_are_independent_and_persist() {
         let db = Store::open(std::path::Path::new(":memory:")).unwrap();
-        let off = Preferences::load(&db);
+        let mut off = Preferences::load(&db);
         assert_eq!(off, Preferences::default());
+        assert!(off.network);
+        off.network = false;
+        off.save(&db).unwrap();
+        assert_eq!(Preferences::load(&db), off);
         assert!(off.hide_amounts);
         let events = [
             Event::Incoming(1),
@@ -326,6 +358,7 @@ mod tests {
             Event::Block(Some(7)),
             Event::Stop,
             Event::Disconnected,
+            Event::Network(true),
         ];
         for (i, key) in [
             "incoming",
@@ -334,6 +367,7 @@ mod tests {
             "block",
             "stop",
             "disconnected",
+            "network",
         ]
         .iter()
         .enumerate()

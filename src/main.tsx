@@ -89,6 +89,7 @@ import {
   Sessions,
 } from "./panels";
 import mark from "./assets/mymfc.png";
+import appLicense from "../LICENSE?raw";
 import dependencyText from "../docs/licenses/dependencies.txt?url";
 import notices from "../THIRD_PARTY_NOTICES.md?raw";
 import minerLicense from "../docs/licenses/MFCMiner.txt?raw";
@@ -1219,7 +1220,7 @@ function App() {
                   </div>
                 </div>
               </Panel>}
-              <Notifications privacy={privacy} linux={linux} macos={macos} />
+              <Notifications notices={snap.networkNotices} openAlerts={() => external("network-alerts")} privacy={privacy} linux={linux} macos={macos} />
               <Updates
                 platform={macos ? "macOS" : linux ? "Linux" : "Windows"}
                 active={!!active}
@@ -1313,9 +1314,7 @@ function App() {
                     <small>About and licenses</small>
                   </summary>
                   <pre>
-                    {[notices, minerLicense, coinLicense, licenses].join(
-                      "\n\n",
-                    )}
+                    {[appLicense, notices, minerLicense, coinLicense, licenses].join("\n\n")}
                   </pre>
                 </details>
               </section>

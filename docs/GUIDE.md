@@ -75,6 +75,10 @@ Each file backs up one local Mainnet account. Names, watch lists, receipts, pend
 
 ### Desktop notifications
 
+**Settings → Notifications → MFCoin network → Important Mainnet alerts** is on by default for new and upgraded profiles. Turning it off stops feed checks and the choice persists across restarts. On macOS, the first alert may prompt for notification permission. When enabled, MyMFC reads the [official Atom feed](https://mf.life/alerts/feed.xml) at startup and every 15 minutes while running, including in the tray. The request contains no wallet address. Use **View official alerts** to open the [official notices](https://mf.life/alerts/).
+
+The first check skips historical notifications except action requests updated in the last 30 days. Subsequent checks report new or revised Mainnet and network notices from the last seven days, plus action requests from the last 30 days. MyMFC groups each batch into one desktop notification. Settings shows up to three recent titles, prioritizing action requests. A feed error marks previous notices as outdated. Testnet, wallet releases, treasury announcements and ordinary news are excluded. No notice can install software, start mining or authorize a payment.
+
 Open Settings → Notifications. Enable each alert separately. Settings save immediately, including during active mining. Send test requests a generic notification without wallet data. Desktop notification settings and Do Not Disturb control presentation. MyMFC must stay open, including in the tray.
 
 Incoming alerts use public addresses for local and watch-only accounts at mf.life, including while the wallet view is locked. The first successful check per account establishes a baseline. Subsequent checks run about once a minute and sum finalized incoming transfers and deposits per account from the latest 30 Explorer entries. Older events or events during downtime can be missed. Outgoing alerts track pending MyMFC receipts until finalized, failed or expired. They never submit a payment.
