@@ -1,4 +1,4 @@
-# Apple Silicon · 1.0.1 Beta
+# Apple Silicon · 1.0.2 Beta
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
