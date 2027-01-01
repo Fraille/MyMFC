@@ -607,6 +607,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
+          <p>1.0.2 Beta · Important MFCoin Mainnet alerts are on by default. Manage them in Settings → Notifications. MyMFC is now licensed under MIT.</p>
           <p>1.0.1 Beta · Mainnet ASERT support. Verify node 0.2.2 in Settings → Mining components before mining.</p>
           <p>1.0.0 Beta · Public testing build. Use disposable wallet accounts only.</p>
           <p>0.9.3 · Preview now includes release candidates. Review release notes and follow download progress in Settings → Updates.</p>

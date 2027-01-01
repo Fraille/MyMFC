@@ -1,6 +1,6 @@
 # MyMFC User & Feature Guide
 
-Detailed feature reference, operational notes, and Windows build/run instructions for MyMFC (`1.0.1-dev.1`). See [README](../README.md) for the project overview and download links.
+Detailed feature reference, operational notes, and Windows build/run instructions for MyMFC (`1.0.2-dev.1`). See [README](../README.md) for the project overview and download links.
 
 ## Choose your layout
 
@@ -16,9 +16,9 @@ Every push to `dev` starts [MyMFC desktop builds](https://github.com/Fraille/MyM
 
 | Platform | Artifact | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | `MyMFC_1.0.1-dev.1_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
-| Ubuntu 26.04 amd64 | `MyMFC_1.0.1-dev.1_amd64.deb` | Open in App Center. The mining package is separate. |
-| Apple Silicon | `MyMFC_1.0.1-dev.1_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
+| Windows 11 x64 | `MyMFC_1.0.2-dev.1_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
+| Ubuntu 26.04 amd64 | `MyMFC_1.0.2-dev.1_amd64.deb` | Open in App Center. The mining package is separate. |
+| Apple Silicon | `MyMFC_1.0.2-dev.1_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
 
 These builds are for testing. Windows and Ubuntu installers are unsigned. The macOS app is ad hoc signed and has no Apple notarization. Automated builds do not use private release keys. See [build checks](TESTING.md#desktop-builds-and-icons) for details.
 
@@ -190,7 +190,7 @@ Release metadata is advisory. Verified packages remain in memory until handoff, 
 
 ## Run an existing Windows build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_1.0.1-dev.1_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_1.0.2-dev.1_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Interactive setup selects Mining components by default. Clear it for wallet-only use. The desktop shortcut is opt-in. Silent updates skip the optional download. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
 
