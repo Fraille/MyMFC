@@ -1,0 +1,94 @@
+.analytics .trend .plot {
+  min-width: 0;
+  overflow: clip;
+}
+.analytics .trend > header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.analytics .trend > small {
+  margin-top: 6px;
+}
+.analytics .csvAction {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  min-width: 0;
+  gap: 4px;
+}
+.csvAction small {
+  overflow-wrap: anywhere;
+}
+.analyticTools,
+.analyticTools > div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.analyticTools .segments {
+  flex-wrap: wrap;
+}
+.analyticTools .segments button[aria-pressed="true"] {
+  border-color: transparent;
+  border-bottom-color: var(--accent);
+  background: none;
+  border-radius: 0;
+}
+.analyticNumbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 14px;
+}
+.analyticNumbers div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 1.5cqw;
+}
+.analyticNumbers strong {
+  display: block;
+  font-size: clamp(16px, 2.4cqw, 24px);
+  font-weight: 600;
+  letter-spacing: -0.45px;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.modeBar {
+  display: grid;
+  grid-template-columns: 56px 1fr 105px;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.modeBar div {
+  background: var(--line);
+  height: 5px;
+}
+.modeBar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  min-width: 1px;
+}
+.modeBar b {
+  text-align: right;
+  font-weight: 550;
+}
+.analytics .tariff {
+  max-width: 130px;
+  text-align: right;
+}
+.analytics .scroll + small {
+  display: block;
+  margin-top: 12px;
+}
+@container (max-width:680px) {
+  .analyticNumbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analyticNumbers div:nth-child(3) {
+    padding: 0;
+    border: 0;
+  }
+}

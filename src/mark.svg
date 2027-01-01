@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" width="512" height="512">
+<rect width="21" height="21" rx="3" fill="#080808"/>
+<g fill="#2fe0e8">
+<path id="bracket" d="M4 7h2v1H5v1H4v1H3v1h1v1h1v1h1v1H4v-1H3v-1H2v-1H1v-1h1V9h1V8h1Z"/>
+<use href="#bracket" transform="translate(21) scale(-1 1)"/>
+<path d="M13 7h1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v1H7v-1h1v-1h1v-1h1v-1h1V9h1V8h1Z"/>
+</g></svg>

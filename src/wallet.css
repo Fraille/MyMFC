@@ -1,0 +1,305 @@
+.walletBar,
+.walletActions,
+.walletConfirm,
+.walletForm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.walletBar,
+.walletConfirm {
+  justify-content: space-between;
+}
+.walletForm {
+  margin-bottom: 10px;
+}
+.walletForm input {
+  min-width: 0;
+  flex: 1 1 260px;
+  font:
+    13px "JetBrains Mono",
+    monospace;
+}
+.walletReceive {
+  display: grid;
+  grid-template-columns: 135px 1fr;
+  align-items: center;
+  gap: 22px;
+  margin-top: 14px;
+}
+.receiveQR {
+  width: 100%;
+  max-width: 164px;
+}
+.walletInfo {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.walletInfo code {
+  font:
+    14px/1.65 "JetBrains Mono",
+    monospace;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.walletConfirm {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.walletActivity + small {
+  display: block;
+  margin-top: 12px;
+}
+@container (max-width:580px) {
+  .walletReceive {
+    grid-template-columns: 116px 1fr;
+    gap: 14px;
+  }
+}
+@container (max-width:400px) {
+  .walletReceive {
+    grid-template-columns: 1fr;
+  }
+}
+
+.localAccount {
+  display: grid;
+  gap: 18px;
+  max-width: 660px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.localAccount input,
+.localAccount code {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.localAccount ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+.localAccount li {
+  padding: 12px 8px;
+  background: #101112;
+  font:
+    14px "JetBrains Mono",
+    monospace;
+}
+.localAccount li small {
+  display: inline-block;
+  width: 26px;
+}
+.localAccount [role="alert"] {
+  color: #ff9696;
+}
+@container (max-width:480px) {
+  .localAccount ol {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.sendBody,
+.sendBody form,
+.receipt {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  font-size: 14px;
+}
+.sendBody {
+  margin-top: 14px;
+}
+.sendBody button {
+  justify-self: start;
+}
+.sendBody code {
+  font:
+    13px/1.6 "JetBrains Mono",
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sendBody input {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  min-width: 0;
+}
+.sendBody label {
+  min-width: 0;
+}
+.sendBody .pair {
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.sendBody [role="alert"] {
+  color: #ff9696;
+}
+.receipt {
+  border-left: 2px solid var(--line);
+  padding-left: 14px;
+}
+
+.walletBar select {
+  max-width: 100%;
+}
+.walletBalance > button.link {
+  margin-inline-start: 14px;
+  color: var(--accent);
+}
+.walletBalance > div > strong {
+  font-size: clamp(24px, 4.6cqw, 38px);
+  font-weight: 560;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.walletBalance > div:first-of-type {
+  margin: 7px 0 15px;
+  color: var(--muted);
+}
+.walletSetting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  margin-top: 15px;
+  padding-top: 15px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.walletSetting small {
+  display: block;
+  margin-top: 5px;
+}
+.walletAdd,
+.walletSetting + .walletForm,
+.walletInfo {
+  margin-top: 14px;
+}
+.walletAside code {
+  display: block;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.6 "JetBrains Mono",
+    monospace;
+  user-select: text;
+}
+.walletAside .pair {
+  flex-wrap: wrap;
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
+.walletAside .link,
+.walletToggle {
+  color: var(--accent);
+}
+.control .walletToggle {
+  align-self: flex-start;
+  margin: 20px 0 12px;
+}
+.walletFallback {
+  display: none;
+  margin-bottom: 15px;
+}
+.slim .walletFallback,
+.shell:not(:has(.walletAside)) .walletFallback {
+  display: block;
+}
+
+.activityFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.activityFilters .segments {
+  flex-wrap: wrap;
+}
+.activityFilters select {
+  max-width: min(100%, 160px);
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.activityFilters small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.walletActivity {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.walletActivity li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.walletActivity li div:last-child {
+  text-align: right;
+}
+.walletActivity small {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.walletActivity li div:last-child small {
+  text-transform: capitalize;
+}
+.walletBalance .sendBody > .walletActions > .primary {
+  background: #f5f6f7;
+  color: #101112;
+}
+.walletBalance .sendBody > .walletActions > .primary:enabled:hover {
+  background: var(--accent);
+}
+
+.contactPicker {
+  width: 100%;
+  max-width: 100%;
+  display: block;
+  margin-top: 7px;
+}
+.contactRow code {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font:
+    13px/1.6 "JetBrains Mono",
+    monospace;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.contactRow > div:first-child {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+/* Cover both the main view and its portal without hiding emergency controls. */
+.walletCovered main .content,
+.walletCovered .walletAside {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}

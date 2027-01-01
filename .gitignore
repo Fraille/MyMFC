@@ -1,0 +1,14 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.log
+*.tsbuildinfo
+wallet-v1.sqlite*
+*.mymfc
+*.dpapi
+*.key
+.env*
+
+docs/licenses/dependencies-linux.txt
+docs/licenses/dependencies-darwin.txt

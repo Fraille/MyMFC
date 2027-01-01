@@ -45,14 +45,14 @@ jobs:
                       mirror = release
                   if release['draft']:
                       continue
-                  match = re.fullmatch(r'v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-dev\.([0-9]+))?', tag)
+                  match = re.fullmatch(r'v([0-9]+)\.([0-9]+)\.([0-9]+)(?:-(dev|rc)\.([0-9]+))?', tag)
                   if not match:
                       continue
                   version = tuple(map(int, match.groups()[:3]))
-                  dev = match.group(4)
-                  if release['prerelease'] and dev is not None:
-                      previews[version + (int(dev),)] = release
-                  elif not release['prerelease'] and dev is None and version >= (1, 0, 0):
+                  channel, number = match.groups()[3:]
+                  if release['prerelease'] and channel is not None:
+                      previews[version + (channel == "rc", int(number))] = release
+                  elif not release['prerelease'] and channel is None and version >= (1, 0, 0):
                       stable[version] = release
               if len(releases) < 30:
                   break
