@@ -9,7 +9,7 @@ use std::{
 };
 
 #[cfg(any(target_os = "linux", test))]
-pub const COMPONENT_DIR: &str = "/usr/lib/mymfc/mining/1.10.2";
+pub const COMPONENT_DIR: &str = "/usr/lib/mymfc/mining/1.10.4";
 pub const NODE: &str = "mfc-node";
 #[cfg(any(target_os = "linux", test))]
 pub const CUDA: &str = "MFCCudaMiner";
@@ -17,11 +17,11 @@ pub const CUDA: &str = "MFCCudaMiner";
 const PINS: [(&str, &str); 3] = [
     (
         NODE,
-        "4881272b432799789d08ea931d8f130fcebfb114e25d627109d1d0d65d0985b8",
+        "64625be4e1d17f9449889ba06a2e443cc8f3411d4e0b0222f933c0f380ee1efe",
     ),
     (
         CUDA,
-        "5319c10cdc617c75064be8cd64e6b6100788aaab3937100af8cd432277c43225",
+        "1c23300d926bc680df2c8d25d74e441958e97a4d35d3d29b7bf2a9620bd73fbc",
     ),
     (
         "chain-spec.raw.json",
@@ -54,7 +54,7 @@ pub fn verify(dir: &Path) -> Result<Vec<File>> {
     for parent in dir.ancestors() {
         let meta = parent
             .symlink_metadata()
-            .context("Install mymfc-mining 1.10.2")?;
+            .context("Install mymfc-mining 1.10.4")?;
         ensure!(
             meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o022 == 0,
             "Unsafe component directory"

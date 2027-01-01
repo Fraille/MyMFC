@@ -29,3 +29,10 @@ test("orders UTC network intervals, drops duplicates and leaves gaps", () => {
     100,
   ]);
 });
+
+test("keeps consecutive six-second difficulty changes across ASERT activation", () => {
+  const points = ["300", "281", "315"].map((difficulty, i) => ({
+    at: 1800000000 + i * 6, difficulty, hashrate: 1,
+  }));
+  expect(difficultyHistory(points).map(p => p.value)).toEqual([300, 281, 315]);
+});

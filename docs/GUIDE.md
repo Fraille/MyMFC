@@ -1,6 +1,6 @@
 # MyMFC User & Feature Guide
 
-Detailed feature reference, operational notes, and Windows build/run instructions for MyMFC (`0.9.3-dev.1`). See [README](../README.md) for the project overview and download links.
+Detailed feature reference, operational notes, and Windows build/run instructions for MyMFC (`1.0.1-dev.1`). See [README](../README.md) for the project overview and download links.
 
 ## Choose your layout
 
@@ -16,9 +16,9 @@ Every push to `dev` starts [MyMFC desktop builds](https://github.com/Fraille/MyM
 
 | Platform | Artifact | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | `MyMFC_0.9.3-dev.1_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
-| Ubuntu 26.04 amd64 | `MyMFC_0.9.3-dev.1_amd64.deb` | Open in App Center. The mining package is separate. |
-| Apple Silicon | `MyMFC_0.9.3-dev.1_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
+| Windows 11 x64 | `MyMFC_1.0.1-dev.1_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
+| Ubuntu 26.04 amd64 | `MyMFC_1.0.1-dev.1_amd64.deb` | Open in App Center. The mining package is separate. |
+| Apple Silicon | `MyMFC_1.0.1-dev.1_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
 
 These builds are for testing. Windows and Ubuntu installers are unsigned. The macOS app is ad hoc signed and has no Apple notarization. Automated builds do not use private release keys. See [build checks](TESTING.md#desktop-builds-and-icons) for details.
 
@@ -161,6 +161,16 @@ $env:CARGO_BUILD_JOBS = '2'
 npm run tauri build
 ```
 
+## Mainnet mining upgrade · 1.0.1 Beta
+
+Stop mining before upgrading. Mainnet changes its difficulty rule at block 632,700. Do not use older Windows or Linux miners after activation. Wallet-only users need no mining components. Keep the existing node key, chain specification and database during the upgrade.
+
+- Windows in-app updates refresh existing components in a separate 1.10.4 directory. If the download fails, rerun Setup with Mining components selected.
+- Ubuntu users must upgrade the separate [mymfc-mining package](LINUX.md#optional-mining-components). Updating the wallet package alone does not install it.
+- Apple Silicon builds include the verified node and Metal helper.
+
+Check Settings → Mining components → Verify files before manually starting a session. MyMFC refuses missing or mismatched binaries. If an older node ran past activation and synchronization stalls, stop mining and consult the [official recovery notice](https://mf.life/alerts/). Never remove your application profile.
+
 ## Checking for updates
 
 **One-time Mac migration.** Older Apple Silicon previews using the preview bundle ID need one manual replacement. Follow the [profile migration instructions](MACOS.md#profile-migration) first.
@@ -176,7 +186,7 @@ Release metadata is advisory. Verified packages remain in memory until handoff, 
 
 ## Run an existing Windows build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_0.9.3-dev.1_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_1.0.1-dev.1_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Interactive setup selects Mining components by default. Clear it for wallet-only use. The desktop shortcut is opt-in. Silent updates skip the optional download. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
 

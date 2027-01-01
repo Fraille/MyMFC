@@ -107,7 +107,7 @@ impl Live {
         }
         self.logs.push_back((now(), line));
     }
-    fn output(&mut self, line: &str, id: &str) {
+    fn output(&mut self, line: &str, id: &str) -> Option<u64> {
         let gpu = id != "cpu";
         #[cfg(target_os = "macos")]
         let sample = if id == platform::METAL_ID {
@@ -122,8 +122,9 @@ impl Live {
         {
             worker.sample = Some((load, rate, Instant::now()));
         }
-        if !gpu && line.contains("Successfully mined block on top of:") {
-            self.blocks += 1;
+        let height = if gpu { None } else { mined_height(line) };
+        if height.is_some() {
+            self.blocks = self.blocks.saturating_add(1);
         }
         let lower = line.to_ascii_lowercase();
         if [
@@ -137,7 +138,7 @@ impl Live {
         .iter()
         .any(|s| lower.contains(s))
         {
-            return;
+            return None;
         }
         self.log(format!(
             "{}  {}",
@@ -155,6 +156,7 @@ impl Live {
                 .take(400)
                 .collect::<String>()
         ));
+        height
     }
     pub fn finish(&mut self, error: Option<String>) {
         self.phase = if error.is_some() {
@@ -314,26 +316,20 @@ fn tick(l: &mut Live, gates: &mut [impl Control], s: Sync) -> Result<()> {
     Ok(())
 }
 
-// The log identifies the parent, never the mined block itself.
-fn mined_height(line: &str, node: &Node<'_>) -> Option<u64> {
-    let parent = line
-        .split_once("Successfully mined block on top of:")?
-        .1
-        .split_whitespace()
-        .next()?;
-    if parent.len() != 66
-        || !parent
-            .strip_prefix("0x")?
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit())
-    {
-        return None;
-    }
-    let header = node.rpc("chain_getHeader", json!([parent])).ok()?;
-    u64::from_str_radix(header["number"].as_str()?.strip_prefix("0x")?, 16)
-        .ok()?
-        .checked_add(1)
+// The pinned node reports each locally imported block independently of RUST_LOG.
+// An import is an observation, not evidence of finality or a reward.
+fn mined_height(line: &str) -> Option<u64> {
+    let (number, hash) = line
+        .strip_prefix("MFC_BLOCK_FOUND height=")?
+        .split_once(" hash=0x")?;
+    let height = number.parse::<u32>().ok()?;
+    (height > 0
+        && number == height.to_string()
+        && hash.len() == 64
+        && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+    .then_some(u64::from(height))
 }
+
 #[derive(Clone)]
 struct LogSource {
     id: i64,
@@ -357,21 +353,13 @@ fn drain(stream: impl Read + Send + 'static, rig: Arc<Rig>, source: LogSource, p
                 break;
             }
             let raw = String::from_utf8_lossy(&bytes);
-            let before = l.blocks;
-            l.output(raw.trim(), &source.device);
-            if l.blocks != before
-                && let Some(url) = &source.endpoint
+            if let Some(found) = l.output(raw.trim(), &source.device)
+                && source.endpoint.is_some()
             {
                 let at = now();
                 let rate = l.rate;
                 drop(l);
-                let height = mined_height(
-                    &raw,
-                    &Node {
-                        url: url.clone(),
-                        http: &rig.http,
-                    },
-                );
+                let height = Some(found);
                 rig.alerts.emit(crate::notifications::Event::Block(height));
                 let result = rig.store.lock().unwrap().found(source.id, at, rate, height);
                 if result.is_err() {
@@ -1087,7 +1075,17 @@ mod tests {
         advance(&mut l, &mut f, state(), 50).unwrap();
         assert_eq!(l.phase, Phase::Starting);
         l.output("MFC_CUDA_HASHRATE load=50 hps=234567", "");
-        l.output("Successfully mined block on top of: 0x0", "cpu");
+        let marker = format!("MFC_BLOCK_FOUND height=632700 hash=0x{}", "ab".repeat(32));
+        assert_eq!(
+            l.output("Successfully mined block on top of: 0x0", "cpu"),
+            None
+        );
+        assert_eq!(
+            l.output("MFC_BLOCK_FOUND height=632700 hash=0xab", "cpu"),
+            None
+        );
+        assert_eq!(l.output(&marker, "gpu"), None);
+        assert_eq!(l.output(&marker, "cpu"), Some(632700));
         advance(&mut l, &mut f, state(), 50).unwrap();
         assert_eq!(l.phase, Phase::Mining);
         assert_eq!(l.rate, Some(234567));

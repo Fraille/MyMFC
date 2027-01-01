@@ -21,7 +21,7 @@ const PINS: [(&str, &str); 3] = [
     ),
     (
         NODE,
-        "474700441ebae09d3cf3c87c85c7a030c94f685ea36a218aa4f89d90ed71d958",
+        "ba3698194ec773de98716dcba95f27f74f472b1bf8fc2d9ecef10152010fc4c3",
     ),
     (
         "chain-spec.raw.json",

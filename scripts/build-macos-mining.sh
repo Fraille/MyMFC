@@ -14,9 +14,9 @@ if [[ $# == 1 ]]; then
   cp "$1" "$work/source.dmg"
 else
   curl --proto '=https' --proto-redir '=https' -fsSL \
-    https://github.com/TheHmmka/MFCMiner/releases/download/v1.9.4/MFC-Miner-1.9.4-macOS-arm64.dmg -o "$work/source.dmg"
+    https://github.com/TheHmmka/MFCMiner/releases/download/v1.9.5/MFC-Miner-1.9.5-macOS-arm64.dmg -o "$work/source.dmg"
 fi
-(cd "$work"; echo '73234379dc3441b1e29c74ce2cb84ecd68e47603c9c5ac48853a62e8d0457aea  source.dmg' | shasum -a 256 -c -)
+(cd "$work"; echo '2878b7a68021ebf3add8bff9da2084a8145974956ea9a0e0f45fe74ce087a8d8  source.dmg' | shasum -a 256 -c -)
 mkdir "$work/mount"
 hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$work/mount" "$work/source.dmg" >/dev/null
 mounted=true
@@ -31,7 +31,7 @@ verify() (
   cd "$1"
   shasum -a 256 -c - <<'PINS'
 6f6d918315f375f899b45a2cdb24dd5c48f11a4e4b243dc8f14ecdb71fd3552a  MFCMetalMiner
-474700441ebae09d3cf3c87c85c7a030c94f685ea36a218aa4f89d90ed71d958  mfc-node
+ba3698194ec773de98716dcba95f27f74f472b1bf8fc2d9ecef10152010fc4c3  mfc-node
 2c74a788aabd72f069a0fa6157a0b9ff0154c48cd2e132972d827106ca706dda  chain-spec.raw.json
 dbd9bc9bac4a96355aa00505a6cccc5517373552a0c18342f1a92cfd2d48f427  LICENSE.txt
 88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd  MFCoin-node-LICENSE.txt

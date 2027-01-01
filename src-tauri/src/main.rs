@@ -281,7 +281,7 @@ impl Rig {
             platform::components_dir().unwrap_or_default()
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        self.root.join("components/1.10.2")
+        self.root.join("components/1.10.4")
     }
     fn cancelled(&self) -> bool {
         self.stop.load(Ordering::Acquire)

@@ -150,7 +150,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? {tag:"v1.0.0-rc.1",notes:"Candidate changes"} : null;
+          return args.preview ? {tag:"v1.0.1-rc.1",notes:"Candidate changes"} : null;
         case "download_update":
           args.progress.onmessage([2621440,5242880]);
           if (window.holdDownload) await new Promise(resolve => {window.finishDownload = resolve;});
@@ -1128,7 +1128,7 @@ try {
     await check(p);
   }
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v1.0.0-rc.1").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v1.0.1-rc.1").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1494,7 +1494,7 @@ try {
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v1.0.0-rc.1").waitFor();
+    await page.getByText("Available · v1.0.1-rc.1").waitFor();
     await page.getByText("Release notes · GitHub (unsigned)").click();
     await page.getByText("Candidate changes").waitFor();
     await page.evaluate(() => { window.badSignature = true; window.holdDownload = true; });
