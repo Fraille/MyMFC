@@ -1,4 +1,4 @@
-# Ubuntu preview 0.9.3-dev.1
+# Ubuntu preview 1.0.1-dev.1
 
 Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
 
@@ -21,14 +21,16 @@ Every push to dev triggers an Ubuntu build alongside Windows and macOS. The work
 
 ## Optional mining components
 
-Ubuntu amd64 uses the upstream [Linux 1.10.2 preview](https://github.com/TheHmmka/MFCMiner/releases/tag/v1.10.2-linux-preview). Build the companion package as a regular user. The script checks the upstream deb hash before extraction and three individual hashes before packaging. It never installs or runs upstream software. Pass a local copy of the upstream deb as an optional argument for offline builds.
+For ASERT, stop mining and quit MyMFC. Install the separate `mymfc-mining_1.10.4-1_amd64.deb` artifact from the same desktop build using App Center or the apt command below. This upgrades the 1.10.2 package without changing the user profile. Skip the build command if you already downloaded the package. Verify files in Settings before starting. No helper is started by the package.
+
+Ubuntu amd64 uses the upstream [Linux 1.10.4 preview](https://github.com/TheHmmka/MFCMiner/releases/tag/v1.10.4-linux-preview). Build the companion package as a regular user. The script checks the upstream deb hash before extraction and three individual hashes before packaging. It never installs or runs upstream software. Pass a local copy of the upstream deb as an optional argument for offline builds.
 
 ~~~sh
 bash scripts/build-linux-components.sh
-sudo apt install ./mymfc-mining_1.10.2-1_amd64.deb
+sudo apt install ./mymfc-mining_1.10.4-1_amd64.deb
 ~~~
 
-Settings → Mining components → Verify files checks the root-owned directory /usr/lib/mymfc/mining/1.10.2 and each file. The same checks run before starting a session. The application does not install a service or start mining on launch. Choose a public Mainnet payout address in Settings or Manage. Select CPU, NVIDIA CUDA or Hybrid in Mining setup. Start mining explicitly. A local node synchronizes first. The existing supervisor checks Mainnet genesis, sync and peers before allowing work. Node data stays in the private profile across restarts.
+Settings → Mining components → Verify files checks the root-owned directory /usr/lib/mymfc/mining/1.10.4 and each file. The same checks run before starting a session. The application does not install a service or start mining on launch. Choose a public Mainnet payout address in Settings or Manage. Select CPU, NVIDIA CUDA or Hybrid in Mining setup. Start mining explicitly. A local node synchronizes first. The existing supervisor checks Mainnet genesis, sync and peers before allowing work. Node data stays in the private profile across restarts.
 
 CPU mode needs no NVIDIA driver. CUDA and Hybrid require a compatible NVIDIA driver with /usr/bin/nvidia-smi, compute capability 7.5 or newer and a valid temperature. Missing sensors or overheating stop GPU sessions. Development builds read the optional [Linux powercap](https://docs.kernel.org/power/powercap/powercap.html) energy_uj counter for a single intel-rapl package-0 zone. Analytics → Energy requires read access as the current user and valid power readings for all selected GPUs. Restricted counters, multiple packages and counter resets leave gaps. Keep system permissions intact and run MyMFC as a regular user. Quitting requests a normal stop. Emergency stop signals tracked workers using Linux pidfds. Use a native Ubuntu desktop for hardware acceptance.
 
@@ -86,7 +88,7 @@ For a package smoke test without installed mining components, run as a non-root 
 
 ~~~sh
 sudo apt-get install xvfb xauth xdotool dbus-x11 fonts-dejavu-core at-spi2-core python3-gi python3-pil gir1.2-atspi-2.0 gir1.2-gtk-3.0
-deb=src-tauri/target/release/bundle/deb/MyMFC_0.9.3-dev.1_amd64.deb
+deb=src-tauri/target/release/bundle/deb/MyMFC_1.0.1-dev.1_amd64.deb
 apt-get -s install "./$deb"
 bash tests/linux-ui.sh "$deb"
 xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --locked native_cancel -- --ignored

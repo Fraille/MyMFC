@@ -28,7 +28,7 @@ use windows_sys::Win32::{
 const COMPONENTS: [(&str, &str); 3] = [
     (
         NODE,
-        "914482be7c6182bcd496e967e2aad0b3668132106e41a5f027abe0b7e49285ff",
+        "de93aa62e4b54c87d9e2a090e67f3c828313a625a10a8fcff2cdd86e10e37f32",
     ),
     (
         CUDA,

@@ -6,7 +6,7 @@ if [[ $EUID == 0 || $# != 1 ]]; then
   echo "Run as an ordinary user: bash tests/linux-ui.sh path/to/MyMFC_amd64.deb" >&2
   exit 1
 fi
-if [[ -d /usr/lib/mymfc/mining/1.10.2 ]]; then
+if [[ -d /usr/lib/mymfc/mining/1.10.4 ]]; then
   echo "Use a clean test environment without installed mining components to avoid hardware queries." >&2
   exit 1
 fi

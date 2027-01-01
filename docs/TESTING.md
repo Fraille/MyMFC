@@ -18,6 +18,10 @@ Exercise dev.10 → rc.2 → rc.10 → final for the same base version on dispos
 
 Deploy the RC-aware preview and downloads workflows to the default branch before offering RC packages through Pages. Test mirror selection before and after stable 1.0.0 without publishing a real stable release.
 
+## ASERT upgrade checks
+
+Use a disposable Windows profile with an old 1.10.2 helper placeholder to check the updater installs 1.10.4. Repeat without the placeholder to check wallet-only behavior. Confirm a bad digest blocks startup before spawning a helper. On Ubuntu simulate package replacement and verify root ownership. Keep both tests offline with respect to Mainnet. For macOS verify the bundled hashes and signatures without running helpers. The Rust fixtures exercise structured local block notifications. The chart fixture covers difficulty changes six seconds apart.
+
 ## Desktop builds and icons
 
 The [desktop workflow](../.github/workflows/desktop.yml) runs on pushes to dev and supports manual dispatch. A newer push cancels the previous push build for that branch. The three jobs run independently. Each uses Node 24, locked npm dependencies, Rust 1.101.0 and locked Cargo dependencies. Run the following from the repository root to reproduce the common checks.
@@ -34,7 +38,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 
 The source artwork is in `src-tauri/icons/source`. Run `npm run icons` with the locked Tauri CLI to regenerate the Windows ICO from the square PNG and the macOS ICNS and desktop PNG from the rounded image. The macOS job runs `npm run icons -- --check`. The tray uses the default window icon. The separate horizontal wordmark stays in the sidebar.
 
-Windows checks the application and NSIS version resources. Ubuntu checks the architecture, version, payload, icon, dependencies and simulated installation. macOS checks the ARM64 app, bundled helpers, signature, icon and Applications link on a read-only mounted image. Each job exercises the isolated wallet worker and runs `node scripts/desktop-package.mjs` to check the installer name, format and size and report SHA-256. Only the corresponding installer is uploaded. No release is created and no application GUI or mining helper runs. Test real installation and upgrades separately on disposable profiles.
+Windows checks the application and NSIS version resources. Ubuntu checks the architecture, version, payload, icon, dependencies and simulated installation. macOS checks the ARM64 app, bundled helpers, signature, icon and Applications link on a read-only mounted image. Each job exercises the isolated wallet worker and runs `node scripts/desktop-package.mjs` to check the installer name, format and size and report SHA-256. Ubuntu also uploads the optional mining DEB separately. No release is created and no application GUI or mining helper runs. Test real installation and upgrades separately on disposable profiles.
 
 ## Wallet security on Linux and macOS (0.9.1-dev.5)
 
@@ -65,12 +69,12 @@ On isolated desktops use two consecutive signed builds starting with dev.5, disp
 Build the reviewed package on the target platform. Verify the embedded version, architecture, package contents and provenance there. Record its SHA-256 on the trusted build host before transfer. Starting with 0.9.2-dev.3, manually install the new build on every platform before testing subsequent updates. Earlier builds trust a different key. Never sign the old installers as the new bootstrap. On the signing Mac use the reviewed checkout and locked CLI. The signer reads the MyMFC item for com.fraille.mymfc.updater from the login Keychain. Use the independent lowercase SHA-256 values from the corresponding CI job summaries.
 
 ```sh
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.3-dev.1_amd64.deb "$UbuntuHash"
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.3-dev.1_aarch64.dmg "$MacHash"
-node scripts/sign-update-macos.mjs ./MyMFC_0.9.3-dev.1_x64-setup.exe "$WindowsHash"
+node scripts/sign-update-macos.mjs ./MyMFC_1.0.1-dev.1_amd64.deb "$UbuntuHash"
+node scripts/sign-update-macos.mjs ./MyMFC_1.0.1-dev.1_aarch64.dmg "$MacHash"
+node scripts/sign-update-macos.mjs ./MyMFC_1.0.1-dev.1_x64-setup.exe "$WindowsHash"
 ```
 
-Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v0.9.3-dev.1. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
+Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v1.0.1-dev.1. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
 
 ## Windows update discovery (after 0.7.0 dev.1)
 

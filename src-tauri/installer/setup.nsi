@@ -243,7 +243,15 @@ Section "MyMFC" Core
 SectionEnd
 
 Section "Mining components" Mining
-  IfSilent done
+  ; Preserve wallet-only installs during in-app updates. Silent clean installs
+  ; still download nothing. Existing miners get a separate verified directory.
+  ${If} $UpdateMode == 1
+    IfFileExists "$LOCALAPPDATA\${BUNDLEID}\components\1.10.4\mfc-node.exe" refresh
+    IfFileExists "$LOCALAPPDATA\${BUNDLEID}\components\1.10.2\mfc-node.exe" refresh done
+  ${Else}
+    IfSilent done
+  ${EndIf}
+  refresh:
   InitPluginsDir
   File "/oname=$PLUGINSDIR\install-components.ps1" "{{tauri_dir}}\..\scripts\install-components.ps1"
   retry:

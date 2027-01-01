@@ -126,7 +126,9 @@ fn hybrid_rates_history_and_sync() {
     assert_eq!(live.rate, None);
     assert_eq!(live.workers[0].rate, Some(100));
     live.output("MFC_CUDA_HASHRATE load=50 hps=300", SECOND);
-    live.output("Successfully mined block on top of: 0x0", FIRST);
+    let marker = format!("MFC_BLOCK_FOUND height=632701 hash=0x{}", "cd".repeat(32));
+    assert_eq!(live.output(&marker, FIRST), None);
+    assert_eq!(live.output(&marker, "cpu"), Some(632701));
     live.output("Successfully mined block on top of: 0x0", "cpu");
     tick(&mut live, &mut gates, ready()).unwrap();
     assert_eq!((live.rate, live.blocks), (Some(600), 1));

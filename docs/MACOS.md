@@ -1,4 +1,4 @@
-# Apple Silicon preview · 0.9.3-dev.1
+# Apple Silicon · 1.0.1 Beta
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
@@ -54,7 +54,7 @@ Local keys use the shared Argon2id and XChaCha20-Poly1305 vault in wallet-v1.sql
 
 ## Apple Silicon CPU and Metal mining
 
-The build script verifies the pinned MFC Miner 1.9.4 disk image, mounts it read-only and copies the signed ARM64 mfc-node 0.2.2 and MFCMetalMiner executables, Mainnet specification and notices. It accepts an optional local DMG path. No helper runs during packaging. A plain Tauri build omits the optional components. Rebuild with the script for mining. See [component provenance](../THIRD_PARTY_NOTICES.md).
+The build script verifies the pinned MFC Miner 1.9.5 disk image, mounts it read-only and copies the signed ARM64 mfc-node 0.2.2 and MFCMetalMiner executables, Mainnet specification and notices. It accepts an optional local DMG path. No helper runs during packaging. A plain Tauri build omits the optional components. Rebuild with the script for mining. See [component provenance](../THIRD_PARTY_NOTICES.md).
 
 - Open Settings → Mining components and choose Verify files. The app checks the bundled files at startup and before launching either executable. Check available disk space before initial sync. The database grows under the preview profile in node-data.
 - Set a public Mainnet payout address in Settings or select Use for mining in Manage. No local wallet or private key is required. In Mining setup → Mining device choose CPU, Apple GPU · Metal or Hybrid · CPU + Metal. New profiles default to CPU with one thread. The app remembers the last selection and always opens idle.

@@ -598,7 +598,7 @@ function App() {
         </button>
         <dialog ref={changes}>
           <header>
-            <h2>MyMFC · {version === betaVersion ? "1.0.0 Beta" : version}</h2>
+            <h2>MyMFC · {version === betaVersion ? version.split("-")[0] + " Beta" : version}</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
           {updates.result && (
@@ -606,6 +606,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
+          <p>1.0.1 Beta · Mainnet ASERT support. Verify node 0.2.2 in Settings → Mining components before mining.</p>
           <p>1.0.0 Beta · Public testing build. Use disposable wallet accounts only.</p>
           <p>0.9.3 · Preview now includes release candidates. Review release notes and follow download progress in Settings → Updates.</p>
           <p>0.9.2 · Customize the sidebar and start page in Settings → Appearance. Update checks and notifications are on by default.</p>
@@ -1235,24 +1236,25 @@ function App() {
                 }
               >
                 <div className="rows">
+                  <small>Mainnet ASERT requires node 0.2.2 from block #632,700. Older nodes are blocked.</small>
                   {macos ? <>
                     <div className="pair">Node 0.2.2 + Metal · ARM64<b className={ok ? "" : "bad"}>{verification}</b></div>
                     <code>{setup.root}/node-data</code>
                     {!ok && <small>Use a MyMFC.app build with the verified mining components.</small>}
                   </> : <>
                   <div className="pair">
-                    {linux ? "Linux amd64" : "Windows x64"} · 1.10.2
+                    {linux ? "Linux amd64" : "Windows x64"} · 1.10.4
                     <b className={ok ? "" : "bad"}>{verification}</b>
                   </div>
                   {linux ? (
-                    <code>/usr/lib/mymfc/mining/1.10.2</code>
+                    <code>/usr/lib/mymfc/mining/1.10.4</code>
                   ) : (
-                    <code>{setup.root}\components\1.10.2</code>
+                    <code>{setup.root}\components\1.10.4</code>
                   )}
                   {!ok && (
                     <small>
                       {linux
-                        ? "Install mymfc-mining 1.10.2 and verify files."
+                        ? "Install mymfc-mining 1.10.4 and verify files."
                         : "Run MyMFC Setup and select Mining components to add the verified files."}{" "}
                       Wallet features work without them.
                     </small>

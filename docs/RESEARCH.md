@@ -10,7 +10,15 @@ The official [site](https://mf.life/), [mining guide](https://mf.life/mining/), 
 
 [Fraille](https://fraille.com) uses pixel-style typography and a small mark. The original logo was absent from this checkout. MyMFC uses a temporary text link with restrained tracking.
 
-## Native Windows
+## Mainnet ASERT · MyMFC 1.0.1 Beta
+
+The [network notice](https://mf.life/alerts/) requires the Mainnet activation rule at block 632,700. The pinned [MFC Miner source](https://github.com/TheHmmka/MFCMiner/tree/bd3c080ca07c8cf9f52dba3293d3f713444d09a6) is MIT licensed. Windows and Linux 1.10.4 and macOS 1.9.5 report [node 0.2.2](https://github.com/PavelMuntyan/mfcoin-2/tree/e46c69103086f73fcb1441906a3e1ed4dd6e7fe7) under the Unlicense with the upstream mining controls patch. The CUDA source revision remains 3375c2fe488b58ddf182bae7a3a461c165049d88.
+
+The release archive SHA-256 values and embedded node hashes were checked separately on all three platforms. MyMFC verifies pinned bytes before launching any node. These patched platform builds have different hashes from the standalone reference Linux binary. No live consensus validation or independent rebuild is implied.
+
+The patched node reports its own imports through MFC_BLOCK_FOUND when the mining gate is configured. Count only that structured line from the node. Ignore the previous parent log to avoid double counting. The local counter does not imply a finalized reward. The network chart uses observed difficulty samples, without assuming sixty-block intervals.
+
+## Historical Windows review · 1.10.2
 
 The [Windows release](https://github.com/TheHmmka/MFCMiner/releases/tag/v1.10.2-windows) is the newest Windows tag found. GitHub's generic latest endpoint returned v1.9.3 and main pointed to a Linux preview. Pin [2664720518e30502e306f61866bb30e31b96a2fa](https://github.com/TheHmmka/MFCMiner/tree/2664720518e30502e306f61866bb30e31b96a2fa). Review included [Windows build notes](https://github.com/TheHmmka/MFCMiner/blob/v1.10.2-windows/docs/BUILD-WINDOWS.md), [builder](https://github.com/TheHmmka/MFCMiner/blob/v1.10.2-windows/Scripts/build-windows.ps1), [scripts](https://github.com/TheHmmka/MFCMiner/tree/v1.10.2-windows/Scripts), [Windows CI](https://github.com/TheHmmka/MFCMiner/blob/v1.10.2-windows/.github/workflows/windows-preview.yml), [session code](https://github.com/TheHmmka/MFCMiner/blob/v1.10.2-windows/Sources/Session/miner_session.py), [Windows process handling](https://github.com/TheHmmka/MFCMiner/blob/v1.10.2-windows/Sources/Windows/Session/windows_process.py), [patches and licenses](https://github.com/TheHmmka/MFCMiner/tree/v1.10.2-windows/ThirdParty), [MIT terms](https://github.com/TheHmmka/MFCMiner/blob/v1.10.2-windows/LICENSE) and [Linux preview notes](https://github.com/TheHmmka/MFCMiner/blob/v1.10.2-linux-preview/docs/BUILD-LINUX.md). No upstream UI, wallet, Python supervisor or CPU miner was ported.
 
