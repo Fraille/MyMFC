@@ -8,7 +8,7 @@ export function readUpdateOptions(
   const stable = /^[1-9]\d*\.\d+\.\d+$/.test(installed);
   const defaults = {
     automatic: true,
-    preview: !stable,
+    preview: false,
     download: false,
     notify: true,
     stableChannelMigrated: stable,

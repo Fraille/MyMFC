@@ -5,7 +5,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
 const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-const defaultPreview = version.startsWith("0.") || version.includes("-");
+const defaultPreview = false;
 
 function fixtures(qr) {
   const now = Math.floor(Date.now() / 1000);
@@ -150,7 +150,7 @@ function fixtures(qr) {
           return;
         case "check_updates":
           window.updateRequest = args;
-          return args.preview ? {tag:"v1.0.2-rc.1",notes:"Candidate changes"} : null;
+          return args.preview ? {tag:"v1.0.3-rc.1",notes:"Candidate changes"} : null;
         case "download_update":
           args.progress.onmessage([2621440,5242880]);
           if (window.holdDownload) await new Promise(resolve => {window.finishDownload = resolve;});
@@ -1129,8 +1129,10 @@ try {
     await capture(p);
     await check(p);
   }
+  assert.equal(await page.getByLabel("Update channel").inputValue(), "Stable");
+  await page.getByLabel("Update channel").selectOption("Preview");
   await page.getByRole("button", { name: "Check now", exact: true }).click();
-  await page.getByText("Available · v1.0.2-rc.1").waitFor({ timeout: 3000 });
+  await page.getByText("Available · v1.0.3-rc.1").waitFor({ timeout: 3000 });
   await page.evaluate(() => (window.badSignature = true));
   await page.getByText("Download and verify").click();
   await page
@@ -1503,7 +1505,7 @@ try {
     assert.equal(await page.getByText("Install and restart").count(), 0);
     await page.getByLabel("Update channel").selectOption("Preview");
     await page.getByRole("button", { name: "Check now", exact: true }).click();
-    await page.getByText("Available · v1.0.2-rc.1").waitFor();
+    await page.getByText("Available · v1.0.3-rc.1").waitFor();
     await page.getByText("Release notes · GitHub (unsigned)").click();
     await page.getByText("Candidate changes").waitFor();
     await page.evaluate(() => { window.badSignature = true; window.holdDownload = true; });

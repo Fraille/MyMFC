@@ -11,7 +11,7 @@ function profile() {
   };
 }
 
-test("only an installed final build from 1.0.0 switches the default", () => {
+test("fresh profiles use Stable even in experimental builds", () => {
   const store = profile();
   for (const version of [
     "0.9.2-dev.8",
@@ -20,13 +20,13 @@ test("only an installed final build from 1.0.0 switches the default", () => {
     "1.0.0-rc.1",
     "1.1.0-dev.1",
   ]) {
-    expect(readUpdateOptions(version, store, true).preview).toBe(true);
+    expect(readUpdateOptions(version, store, true).preview).toBe(false);
   }
   expect(store.getItem(updateOptionsKey)).toBeNull();
   expect(readUpdateOptions("1.0.0", store, true).preview).toBe(false);
 });
 
-test.each(["1.0.0", "1.2.3", "2.0.0"])(
+test.each(["1.0.0", "1.0.2", "1.2.3", "2.0.0"])(
   "migrate once on %s before startup checks",
   (version) => {
     const store = profile();
