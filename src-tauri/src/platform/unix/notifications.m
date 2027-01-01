@@ -41,7 +41,34 @@ void mymfc_init_alerts(void (*openApp)(void)) {
     UNUserNotificationCenter.currentNotificationCenter.delegate = delegate;
 }
 
-// Both calls run on background workers. Blocks retain their state even after timeout.
+// Called only on background workers. Blocks retain their state after timeout.
+// Keep this protocol in sync with mac_desktop.rs.
+int mymfc_notification_status(void) {
+    @autoreleasepool {
+        if (!delegate) return -2;
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        __block int result = -1;
+        [UNUserNotificationCenter.currentNotificationCenter
+            getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+                if (settings) {
+                    switch (settings.authorizationStatus) {
+                        case UNAuthorizationStatusNotDetermined: result = 0; break;
+                        case UNAuthorizationStatusDenied: result = 1; break;
+                        case UNAuthorizationStatusAuthorized:
+                        case UNAuthorizationStatusProvisional:
+                            result = (settings.alertSetting == UNNotificationSettingEnabled &&
+                                      settings.alertStyle != UNAlertStyleNone) ? 2 : 3;
+                            break;
+                        default: break;
+                    }
+                }
+                dispatch_semaphore_signal(done);
+            }];
+        if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC))) return -1;
+        return result;
+    }
+}
+
 bool mymfc_authorize(void) {
     @autoreleasepool {
         if (!delegate) return false;

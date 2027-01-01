@@ -183,7 +183,7 @@ function fixtures(qr) {
         case "test_notification":
           if (window.noAlerts) throw "Notification service unavailable.";
           window.notificationTest = true;
-          return;
+          return window.testBanners ?? null;
         case "notification_privacy":
           window.notificationPrivacy = args.enabled;
           return;
@@ -1832,6 +1832,9 @@ try {
   });
   await alerts.getByText("Send test").click();
   await alerts.getByText(/Test accepted by macOS/).waitFor();
+  await page.evaluate(() => { window.testBanners = false; });
+  await alerts.getByText("Send test").click();
+  await alerts.getByText(/Banners are off/).waitFor();
   await go("My wallet");
   await go("Settings");
   await alerts.getByLabel("MFC received").waitFor();

@@ -148,6 +148,10 @@ impl Alerts {
         };
         thread::spawn(move || {
             while let Ok((event, hidden)) = receiver.recv() {
+                #[cfg(target_os = "macos")]
+                if desktop::authorize().is_err() {
+                    continue;
+                }
                 let current = *settings.lock().unwrap();
                 if let Some((title, body)) =
                     event.message(current, hidden || privacy.load(Ordering::Acquire))
@@ -192,7 +196,7 @@ pub async fn save_notifications(rig: App<'_>, settings: Preferences) -> Result<(
             tauri::async_runtime::spawn_blocking(desktop::authorize)
                 .await
                 .map_err(|_| desktop::HELP)?
-                .map_err(|_| desktop::HELP)?;
+                .map_err(|e| e.to_string())?;
         }
     }
     let mut current = rig.alerts.settings.lock().unwrap();
@@ -207,15 +211,18 @@ pub fn notification_privacy(rig: App, enabled: bool) {
     rig.alerts.privacy.store(enabled, Ordering::Release);
 }
 #[tauri::command]
-pub async fn test_notification() -> Result<(), String> {
+pub async fn test_notification() -> Result<Option<bool>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         #[cfg(target_os = "macos")]
-        desktop::authorize()?;
+        let banners = Some(desktop::authorize().map_err(|e| e.to_string())?);
+        #[cfg(not(target_os = "macos"))]
+        let banners = None;
         desktop::show("MyMFC", "Test notification. No wallet data included.")
+            .map_err(|_| desktop::HELP.to_string())?;
+        Ok(banners)
     })
     .await
     .map_err(|_| "Notification unavailable.")?
-    .map_err(|_| desktop::HELP.into())
 }
 
 #[derive(Default)]

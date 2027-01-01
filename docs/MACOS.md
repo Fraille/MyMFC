@@ -1,4 +1,4 @@
-# Apple Silicon · 1.0.2 Beta
+# Apple Silicon · 1.0.3-dev.1
 
 The macOS overlay targets arm64. This local development app is ad hoc signed. The update signature is independent of Apple Developer ID and notarization. Both Apple distribution steps are pending.
 
@@ -78,7 +78,12 @@ Analytics → Energy uses optional CPU and GPU Energy Model counters during a ma
 Launch the bundled MyMFC.app. The bare executable has no notification identity. Select the MyMFC icon in the menu bar to see session status, sync progress or hashrate and recent GPU readings when available. Use **Hide MyMFC**, **Show MyMFC** or **Open mining logs** to control the window. **Start mining** requires a manual click and uses saved settings. Normal and emergency stop remain separate actions. **Stop and quit** ends the session and exits.
 
 1. By default, minimize sends the window to the Dock and close exits. In Mining setup or Settings, enable **Keep running in the menu bar on minimize or close**. You can change this during a session. Try minimizing and closing separately. Reopen the same window from the menu bar or Dock each time. Check that hiding locks the view only when Lock wallet on minimize is enabled. Check that the preference survives a restart. If the menu cannot be created, closing exits.
-2. In Settings → Notifications click Send test. Allow the macOS prompt to display a test without wallet details. Check Notification Center and click the alert to bring MyMFC forward. If delivery is blocked, check System Settings → Notifications → MyMFC and Focus. A successful request does not guarantee a visible banner.
+2. In Settings → Notifications click Send test. Allow the macOS prompt to display a test without wallet details. Repeat the test with permission already granted. No second authorization request should be made. Disable banners while keeping notifications enabled and confirm the banner warning. Restore banners and check both foreground and background delivery. Check Notification Center and click the alert to bring MyMFC forward. If delivery is blocked, check System Settings → Notifications → MyMFC and Focus. A successful request does not guarantee a visible banner.
 3. Wallet, block, mining stop and node disconnect alerts are off by default. Enable only the categories you want. Incoming alerts query public local and watch addresses at mf.life about once per minute, even when locked. The first poll sets a baseline. Only the latest 30 events are checked. Outgoing alerts check pending receipts without submitting payments.
 4. Amounts are hidden by default. Privacy mode always masks amounts in new alerts. Previous notifications can remain visible in Notification Center or on the lock screen.
 5. Stop and quit stops background checks. Disable background mode to restore the default exit behavior.
+
+
+### Update notification checks
+
+With a newer signed release on the selected channel, enable startup checks and update notifications, then quit and reopen the installed app. Check Notification Center. Manual **Check now** displays the result in Settings only. No update notification is expected when the installed release is current. Verify that denying notifications leaves update discovery working. Use **Send test** to distinguish a permission problem from disabled banners. Acceptance by macOS does not guarantee a visible banner.

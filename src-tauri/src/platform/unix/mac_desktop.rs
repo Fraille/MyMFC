@@ -13,6 +13,7 @@ static HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 unsafe extern "C" {
     fn mymfc_observe_minimize(window: *mut std::ffi::c_void, callback: extern "C" fn());
     fn mymfc_init_alerts(open: extern "C" fn());
+    fn mymfc_notification_status() -> i32;
     fn mymfc_authorize() -> bool;
     fn mymfc_alert(title: *const c_char, body: *const c_char) -> bool;
 }
@@ -23,10 +24,37 @@ extern "C" fn open_wallet() {
     }
 }
 
-pub fn authorize() -> Result<()> {
+// Serialize prompts from startup checks, the feed and the test button.
+// Return whether macOS has enabled on-screen alerts.
+fn permission(status: impl Fn() -> i32, request: impl FnOnce() -> bool) -> Result<bool> {
+    let mut state = status();
+    if state == 0 {
+        let granted = request();
+        state = status();
+        ensure!(
+            granted || state != 0,
+            "macOS could not request permission. Check System Settings → Notifications → MyMFC and retry."
+        );
+    }
+    match state {
+        2 => Ok(true),
+        3 => Ok(false),
+        1 => anyhow::bail!(
+            "Notifications are off. Enable Allow Notifications in System Settings → Notifications → MyMFC."
+        ),
+        -2 => anyhow::bail!("Open the bundled MyMFC.app to use notifications."),
+        _ => anyhow::bail!("Could not read macOS notification settings. Reopen MyMFC and retry."),
+    }
+}
+
+pub fn authorize() -> Result<bool> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap();
     // SAFETY: no arguments, completion is awaited on a blocking worker.
-    ensure!(unsafe { mymfc_authorize() }, HELP);
-    Ok(())
+    permission(
+        || unsafe { mymfc_notification_status() },
+        || unsafe { mymfc_authorize() },
+    )
 }
 
 pub fn show(title: &str, body: &str) -> Result<()> {
@@ -63,6 +91,27 @@ extern "C" fn minimized() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prompt_only_for_undecided_permission() {
+        for (state, banners) in [(2, true), (3, false)] {
+            assert_eq!(permission(|| state, || unreachable!()).unwrap(), banners);
+        }
+        for state in [-2, -1, 1] {
+            assert!(permission(|| state, || unreachable!()).is_err());
+        }
+        let status = std::cell::Cell::new(0);
+        assert!(
+            permission(
+                || status.get(),
+                || {
+                    status.set(2);
+                    true
+                }
+            )
+            .unwrap()
+        );
+        assert!(permission(|| 0, || false).is_err());
+    }
     #[test]
     fn unbundled_tests_cannot_prompt_or_deliver() {
         assert!(authorize().is_err());

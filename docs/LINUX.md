@@ -1,4 +1,4 @@
-# Ubuntu preview 1.0.2
+# Ubuntu preview 1.0.3-dev.1
 
 Target: Ubuntu 26.04 x86-64, WebKitGTK 4.1. This is an unsigned development package. Windows continues to use its existing installer and wallet flow.
 
@@ -88,7 +88,7 @@ For a package smoke test without installed mining components, run as a non-root 
 
 ~~~sh
 sudo apt-get install xvfb xauth xdotool dbus-x11 fonts-dejavu-core at-spi2-core python3-gi python3-pil gir1.2-atspi-2.0 gir1.2-gtk-3.0
-deb=src-tauri/target/release/bundle/deb/MyMFC_1.0.2_amd64.deb
+deb=src-tauri/target/release/bundle/deb/MyMFC_1.0.3-dev.1_amd64.deb
 apt-get -s install "./$deb"
 bash tests/linux-ui.sh "$deb"
 xvfb-run -a dbus-run-session -- cargo test --manifest-path src-tauri/Cargo.toml --locked native_cancel -- --ignored

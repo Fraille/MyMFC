@@ -69,12 +69,12 @@ On isolated desktops use two consecutive signed builds starting with dev.5, disp
 Build the reviewed package on the target platform. Verify the embedded version, architecture, package contents and provenance there. Record its SHA-256 on the trusted build host before transfer. Starting with 0.9.2-dev.3, manually install the new build on every platform before testing subsequent updates. Earlier builds trust a different key. Never sign the old installers as the new bootstrap. On the signing Mac use the reviewed checkout and locked CLI. The signer reads the MyMFC item for com.fraille.mymfc.updater from the login Keychain. Use the independent lowercase SHA-256 values from the corresponding CI job summaries.
 
 ```sh
-node scripts/sign-update-macos.mjs ./MyMFC_1.0.2_amd64.deb "$UbuntuHash"
-node scripts/sign-update-macos.mjs ./MyMFC_1.0.2_aarch64.dmg "$MacHash"
-node scripts/sign-update-macos.mjs ./MyMFC_1.0.2_x64-setup.exe "$WindowsHash"
+node scripts/sign-update-macos.mjs ./MyMFC_1.0.3-dev.1_amd64.deb "$UbuntuHash"
+node scripts/sign-update-macos.mjs ./MyMFC_1.0.3-dev.1_aarch64.dmg "$MacHash"
+node scripts/sign-update-macos.mjs ./MyMFC_1.0.3-dev.1_x64-setup.exe "$WindowsHash"
 ```
 
-Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v1.0.2. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
+Publish each unchanged package and its adjacent .sig with the exact filenames under the corresponding GitHub pre-release tag, such as v1.0.3-dev.1. The CLI signs the filename and version. Unix clients do not consume latest.json. Keep the Windows setup and latest.json workflow below. Older Unix clients need a manual bootstrap. Test discovery from an earlier updater-enabled build against a newer signed pair.
 
 ## Windows update discovery (after 0.7.0 dev.1)
 

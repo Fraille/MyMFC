@@ -59,10 +59,12 @@ export function Notifications({
         setSettings(next);
         setMessage("Saved");
       } else {
-        await invoke("test_notification");
+        const banners = await invoke<boolean | null>("test_notification");
         setMessage(
           macos
-            ? "Test accepted by macOS. Check Notification Center."
+            ? banners === false
+              ? "Test accepted by macOS. Banners are off. Check System Settings → Notifications → MyMFC and enable alerts."
+              : "Test accepted by macOS. Check Notification Center. Focus or screen sharing may hide banners."
             : linux
               ? "Test accepted by the desktop notification service."
               : "Test sent to Windows. Check Notification Center.",
