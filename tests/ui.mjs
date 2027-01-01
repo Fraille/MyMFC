@@ -173,6 +173,7 @@ function fixtures(qr) {
               block: false,
               stop: false,
               disconnected: false,
+              network: true,
               hideAmounts: true,
             }
           );
@@ -192,6 +193,7 @@ function fixtures(qr) {
           const mining = phase === "Mining";
           const active = !["Idle", "Error", "Recovering"].includes(phase);
           return {
+            networkNotices: {checked: now, failed: false, latest: ["Mainnet fixture notice"], delivery_failed: false},
             trayAvailable: macos
               ? !window.trayMissing
               : !linux || !!window.trayReady,
@@ -1151,8 +1153,15 @@ try {
   const alerts = page.locator(".notificationPanel");
   const toggles = alerts.getByRole("checkbox");
   await toggles.last().waitFor();
-  assert.equal(await toggles.count(), 7);
+  assert.equal(await toggles.count(), 8);
   assert.equal(await toggles.last().isChecked(), true);
+  const networkToggle = alerts.getByLabel("Important Mainnet alerts");
+  assert.equal(await networkToggle.isChecked(), true);
+  await alerts.getByText("Mainnet fixture notice").waitFor({timeout:3000});
+  await alerts.getByText("View official alerts").click();
+  await page.waitForFunction(() => window.site === "network-alerts", null, {timeout:3000});
+  await networkToggle.uncheck();
+  await page.waitForFunction(() => window.notificationPrefs.network === false);
   for (let i = 0; i < 6; i++) await toggles.nth(i).check();
   await toggles.last().uncheck();
   await alerts.getByText("Send test").click();
@@ -1581,8 +1590,9 @@ try {
   await page.getByText("Linux preview", { exact: true }).waitFor();
   await checkUnixUpdates("Install and restart");
   await toggles.last().waitFor();
-  assert.equal(await toggles.count(), 7);
-  assert.equal(await alerts.locator("input:checked").count(), 1);
+  assert.equal(await toggles.count(), 8);
+  assert.equal(await alerts.locator("input:checked").count(), 2);
+  assert(await networkToggle.isChecked());
   assert(await toggles.last().isChecked());
   assert.equal(await alerts.getByText(/Windows/).count(), 0);
   await alerts.getByLabel("Block found").check();
@@ -1800,8 +1810,9 @@ try {
   await checkBackground(menuBar);
   await go("Settings");
   await toggles.last().waitFor();
-  assert.equal(await toggles.count(), 7);
+  assert.equal(await toggles.count(), 8);
   assert(await toggles.last().isChecked());
+  assert(await networkToggle.isChecked());
   assert.equal(await alerts.getByText(/Windows|CUDA/).count(), 0);
   await alerts.getByLabel("MFC received").check();
   await page.waitForFunction(() => window.notificationPrefs?.incoming);

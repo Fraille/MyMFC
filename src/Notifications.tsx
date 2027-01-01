@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { Snapshot } from "./data";
 import { Panel } from "./panels";
 
 const groups = [
@@ -19,15 +20,20 @@ const groups = [
       ["disconnected", "Node connection lost"],
     ],
   ],
+  ["MFCoin network", [["network", "Important Mainnet alerts"]]],
   ["Privacy", [["hideAmounts", "Hide amounts in notifications"]]],
 ] as const;
 type Preferences = Record<(typeof groups)[number][1][number][0], boolean>;
 
 export function Notifications({
+  notices,
+  openAlerts,
   privacy,
   linux,
   macos = false,
 }: {
+  notices: Snapshot["networkNotices"];
+  openAlerts: () => void;
   privacy: boolean;
   linux: boolean;
   macos?: boolean;
@@ -108,6 +114,50 @@ export function Notifications({
                 accounts at mf.life every minute, even when Wallet is locked.
                 The first check skips past activity.
               </small>
+            )}
+            {group === "MFCoin network" && (
+              <>
+                <small>
+                  Checks the official mf.life Atom feed every 15 minutes while
+                  MyMFC is running. No wallet addresses are sent.
+                </small>
+                {settings.network && (
+                  <>
+                    {notices?.failed && (
+                      <small className="bad">
+                        Feed unavailable. Previous notices may be outdated.
+                      </small>
+                    )}
+                    {notices?.checked ? (
+                      <>
+                        <small>
+                          Last successful check ·{" "}
+                          {new Date(notices.checked * 1000).toLocaleString()}
+                        </small>
+                        {notices.latest.length === 0 && (
+                          <small>No recent Mainnet notices.</small>
+                        )}
+                        {notices.latest.map((title, i) => (
+                          <small key={i} style={{ overflowWrap: "anywhere" }}>
+                            {title}
+                          </small>
+                        ))}
+                        {notices.delivery_failed && (
+                          <small className="bad">
+                            Could not send a desktop alert. Check notification
+                            permissions.
+                          </small>
+                        )}
+                      </>
+                    ) : (
+                      !notices?.failed && <small>Checking for notices…</small>
+                    )}
+                  </>
+                )}
+                <button className="link" onClick={openAlerts}>
+                  View official alerts
+                </button>
+              </>
             )}
             {group === "Privacy" && (
               <small>

@@ -102,9 +102,13 @@ Follow the [native menu and alerts checklist](MACOS.md#menu-bar-and-notification
 
 The offline tests cover host and item matching, stale registration, restoration of hidden windows, nonzero notification IDs and the IPC allowlist. Linux-only tests construct D-Bus values without requesting a real notification. Browser fixtures simulate registration, loss, saved preferences, privacy, a failed notification test and recovery. For real panel and notification behavior use the [native desktop checklist](LINUX.md#native-desktop-checklist).
 
+## Mainnet alerts
+
+Run `cargo test --locked notifications::atom` in src-tauri for offline Atom filtering and revision tracking. To parse a saved official feed without contacting the network or showing desktop notifications, set MYMFC_ATOM_FIXTURE to the XML file and run `cargo test --locked notifications::atom::tests::local_snapshot -- --ignored --nocapture`. Verify the default enabled state, the official link and saved opt-out in the UI fixtures. Check that older profiles without the network field enable Mainnet alerts and retain other alert settings. On a disposable profile, confirm that failed requests preserve the last successful check with a stale warning.
+
 ## Windows notifications (0.6.0)
 
-Offline Rust tests cover independent settings, SQLite persistence, masking, integer formatting, first observation, repeated polls, finality and loss of connectivity. Edge mocks cover all seven controls, persistence across navigation, privacy mode and Send test. To request a single native test toast with no account data, run `cargo test --locked notifications::tests::desktop_smoke -- --ignored --exact` from src-tauri. This registers the per-user MyMFC identity and checks Windows API acceptance. Check Notification Center separately for visibility.
+Offline Rust tests cover independent settings, SQLite persistence, masking, integer formatting, first observation, repeated polls, finality and loss of connectivity. Edge mocks cover all eight controls, persistence across navigation, privacy mode and Send test. To request a single native test toast with no account data, run `cargo test --locked notifications::tests::desktop_smoke -- --ignored --exact` from src-tauri. This registers the per-user MyMFC identity and checks Windows API acceptance. Check Notification Center separately for visibility.
 
 ## Contacts and MAX (0.6.0)
 

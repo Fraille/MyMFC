@@ -69,6 +69,12 @@ export type Live = {
   error: string | null;
 };
 export type Snapshot = {
+  networkNotices?: {
+    checked: number | null;
+    failed: boolean;
+    latest: string[];
+    delivery_failed: boolean;
+  };
   trayAvailable: boolean;
   capacity: number;
   workload: number;

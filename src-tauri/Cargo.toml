@@ -11,6 +11,8 @@ tauri-build = { version = "2", features = [] }
 cc = "1"
 
 [dependencies]
+quick-xml = { version = "=0.42.0", features = ["serialize"] }
+time = { version = "=0.3.55", features = ["parsing"] }
 bs58 = "=0.5.1"
 tungstenite = { version = "=0.28.0", features = ["native-tls"] }
 parity-scale-codec = "=3.7.5"

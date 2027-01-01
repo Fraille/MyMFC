@@ -341,7 +341,7 @@ fn snapshot(rig: App) -> Value {
         };
     drop(config);
     let l = rig.live.lock().unwrap();
-    json!({"trayAvailable":rig.tray_available(),"walletEpoch":rig.wallet_epoch.load(Ordering::Relaxed),"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":devices,"sensorError":hw.2})
+    json!({"networkNotices":&*rig.alerts.network_status.lock().unwrap(),"trayAvailable":rig.tray_available(),"walletEpoch":rig.wallet_epoch.load(Ordering::Relaxed),"consoleRequest":rig.console_request.load(Ordering::Relaxed),"workload":workload,"scheduled":scheduled,"capacity":capacity(),"live":&*l,"devices":devices,"sensorError":hw.2})
 }
 #[tauri::command]
 fn configuration(rig: App) -> Value {
@@ -515,6 +515,7 @@ fn external(rig: App, site: String) -> Result<(), String> {
     let base = "https://mf.life/mainnet-explorer/";
     let url = match site.as_str() {
         "releases" => "https://github.com/Fraille/MyMFC/releases".to_string(),
+        "network-alerts" => "https://mf.life/alerts/".to_string(),
         "feedback" => "https://fraille.com/feedback/mymfc".to_string(),
         "fraille" => "https://fraille.com".to_string(),
         "explorer" => {

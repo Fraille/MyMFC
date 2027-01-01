@@ -1219,7 +1219,7 @@ function App() {
                   </div>
                 </div>
               </Panel>}
-              <Notifications privacy={privacy} linux={linux} macos={macos} />
+              <Notifications notices={snap.networkNotices} openAlerts={() => external("network-alerts")} privacy={privacy} linux={linux} macos={macos} />
               <Updates
                 platform={macos ? "macOS" : linux ? "Linux" : "Windows"}
                 active={!!active}
