@@ -10,7 +10,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Fraille/MyMFC/releases"><img src="https://img.shields.io/github/v/release/Fraille/MyMFC?include_prereleases&style=flat-square&label=preview&color=2fe0e8&labelColor=111318" alt="Preview release" /></a>
+  <a href="https://github.com/Fraille/MyMFC/releases"><img src="https://img.shields.io/github/v/release/Fraille/MyMFC?style=flat-square&label=stable&color=2fe0e8&labelColor=111318" alt="Stable channel release" /></a>
   <a href="#download"><img src="https://img.shields.io/badge/platforms-Windows%2011%20%7C%20Ubuntu%20%7C%20macOS%20ARM64-111318?style=flat-square&labelColor=1c2128" alt="Platforms" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2fe0e8?style=flat-square&labelColor=111318" alt="License: MIT" /></a>
   <a href="https://fraille.com/feedback/mymfc"><img src="https://img.shields.io/badge/feedback-fraille.com-111318?style=flat-square&labelColor=1c2128" alt="Feedback" /></a>
@@ -67,7 +67,9 @@ Permanent download links redirect to the latest versioned installers on [GitHub 
 
 ### If Windows or macOS blocks installation
 
-Preview installers are not yet signed with a Windows Authenticode certificate or notarized by Apple, so your OS may show a security prompt on first launch. Only proceed with installers downloaded directly from the official links above, and do not disable system-wide security protections.
+MyMFC remains in **Beta**. The **Stable** channel is the default for regular updates. Choose **Settings → Updates → Preview** to also receive experimental builds and release candidates.
+
+Installers are not yet signed with a Windows Authenticode certificate or notarized by Apple, so your OS may show a security prompt on first launch. Only proceed with installers downloaded directly from the official links above, and do not disable system-wide security protections.
 
 - **Windows (SmartScreen — *"Windows protected your PC"*)**:
   1. Click **More info**.

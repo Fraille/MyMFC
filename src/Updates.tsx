@@ -156,7 +156,7 @@ export function Updates({
           </label>
         ))}
         <small>
-          Preview includes development builds and release candidates.
+          Stable is the default channel. Preview also includes experimental builds and release candidates.
           Installation requires confirmation.
           {platform === "Windows"
             ? " Portable copies update manually."

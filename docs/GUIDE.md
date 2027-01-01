@@ -1,6 +1,6 @@
 # MyMFC User & Feature Guide
 
-Detailed feature reference, operational notes, and Windows build/run instructions for MyMFC (`1.0.2-dev.1`). See [README](../README.md) for the project overview and download links.
+Detailed feature reference, operational notes, and Windows build/run instructions for MyMFC (`1.0.2`). See [README](../README.md) for the project overview and download links.
 
 ## Choose your layout
 
@@ -16,9 +16,9 @@ Every push to `dev` starts [MyMFC desktop builds](https://github.com/Fraille/MyM
 
 | Platform | Artifact | Installation |
 | --- | --- | --- |
-| Windows 11 x64 | `MyMFC_1.0.2-dev.1_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
-| Ubuntu 26.04 amd64 | `MyMFC_1.0.2-dev.1_amd64.deb` | Open in App Center. The mining package is separate. |
-| Apple Silicon | `MyMFC_1.0.2-dev.1_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
+| Windows 11 x64 | `MyMFC_1.0.2_x64-setup.exe` | Run the current-user setup. Mining components are optional. |
+| Ubuntu 26.04 amd64 | `MyMFC_1.0.2_amd64.deb` | Open in App Center. The mining package is separate. |
+| Apple Silicon | `MyMFC_1.0.2_aarch64.dmg` | Open the image and drag MyMFC to Applications. The app includes the verified ARM64 helpers. |
 
 These builds are for testing. Windows and Ubuntu installers are unsigned. The macOS app is ad hoc signed and has no Apple notarization. Automated builds do not use private release keys. See [build checks](TESTING.md#desktop-builds-and-icons) for details.
 
@@ -181,7 +181,7 @@ Check Settings → Mining components → Verify files before manually starting a
 
 **Updater key change:** Install 0.9.2-dev.3 or later manually on every platform. Older builds cannot authenticate the new signing identity.
 
-Open **Settings → Updates** and choose **Check now**. Stable includes final releases. Preview includes development builds and release candidates. For the same base version, development builds precede release candidates and the final version comes last. Starting with 0.9.3-dev.1 you can read GitHub notes before installing and see download progress. Notes are unsigned plain text. Startup checks and notifications of available updates default to on. Automatic downloads default to off. Previously saved choices are retained. Installation requires confirmation. MyMFC checks up to 30 public GitHub releases. Stop mining and finish wallet operations and pending transfers before installation. Keep an encrypted backup.
+Open **Settings → Updates** and choose **Check now**. Stable is the default for regular releases, including MyMFC 1.0.2 Beta. The first upgrade from a legacy Preview profile to 1.0.2 switches to Stable once. You can then explicitly select Preview and keep that choice across updates. Preview includes development builds and release candidates. For the same base version, development builds precede release candidates and the final version comes last. Starting with 0.9.3-dev.1 you can read GitHub notes before installing and see download progress. Notes are unsigned plain text. Startup checks and notifications of available updates default to on. Automatic downloads default to off. Previously saved choices are retained. Installation requires confirmation. MyMFC checks up to 30 public GitHub releases. Stop mining and finish wallet operations and pending transfers before installation. Keep an encrypted backup.
 
 - **Ubuntu amd64 and Apple Silicon** — starting with an installed 0.9.2-dev.5, choose **Download and verify** and **Install and restart**. After native confirmation MyMFC prepares recovery, replaces the application and starts the new version. Ubuntu requests system authorization. If startup fails, MyMFC attempts to restore the previous application. Updating *to* dev.5 from dev.4 still uses the previous manual installer flow. See [Ubuntu](LINUX.md#signed-updates) and [macOS](MACOS.md#signed-updates).
 - **Windows x64** requires the first updater-enabled setup to be installed manually. Portable copies update manually. Installed copies use **Install and restart** and a Windows confirmation. Tauri checks the installer signature and signed version before offering installation and again before setup. Windows Authenticode signing is separate.
@@ -190,7 +190,7 @@ Release metadata is advisory. Verified packages remain in memory until handoff, 
 
 ## Run an existing Windows build
 
-Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_1.0.2-dev.1_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
+Launch `src-tauri/target/release/mymfc.exe` or use `src-tauri/target/release/bundle/nsis/MyMFC_1.0.2_x64-setup.exe`. The installer has no Authenticode signature and targets the current user. Windows requires Microsoft Edge WebView2 Evergreen. The installer can bootstrap the runtime with Internet access. Rust, npm, C++ build tools and the CUDA development toolkit are unnecessary at runtime.
 
 Quit MyMFC from the tray before running setup. On a first install choose an application folder separate from your profile. The Start menu shortcut is included. Interactive setup selects Mining components by default. Clear it for wallet-only use. The desktop shortcut is opt-in. Silent updates skip the optional download. The latter uses Windows PowerShell to download and verify the pinned package. If the download fails, retry or keep the wallet-only installation. Run the installer again to add the components. Launch after setup is opt-in.
 
