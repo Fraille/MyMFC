@@ -100,6 +100,7 @@ The setup script checks MSVC, Windows 11 SDK, WebView2, Git, Node LTS, and stabl
 | Platform Guides | [docs/LINUX.md](docs/LINUX.md) · [docs/MACOS.md](docs/MACOS.md) — Installation, mining components, and platform builds |
 | Security & Audit | [docs/SECURITY.md](docs/SECURITY.md) · [docs/WALLET-AUDIT.md](docs/WALLET-AUDIT.md) — Process boundary, update signing, and audit notes |
 | Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/CONCURRENCY.md](docs/CONCURRENCY.md) — System design and CPU/GPU concurrency |
+| Release verification | [Rebuild packages and verify SHA256SUMS](docs/REPRODUCIBLE_BUILDS.md) |
 | Testing & Parity | [docs/TESTING.md](docs/TESTING.md) · [docs/FUNCTIONAL_PARITY.md](docs/FUNCTIONAL_PARITY.md) — Verification checks and Windows parity audit |
 | Planning | [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/RESEARCH.md](docs/RESEARCH.md) — Roadmap toward 1.0 and verified integration notes |
 | Third-Party Notices | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Upstream mining helpers and dependency licenses |
