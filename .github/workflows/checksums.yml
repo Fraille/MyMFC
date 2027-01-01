@@ -1,0 +1,77 @@
+name: Publish release checksums
+on:
+  release:
+    types: [published, released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: checksums-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  checksums:
+    if: (github.event.release.tag_name || inputs.tag) != 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Verify release assets and publish SHA256SUMS without executing release code
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, re, subprocess
+
+          tag = os.environ['TAG']
+          if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+-]*', tag):
+              raise ValueError('Invalid release tag')
+
+          def gh(*args):
+              return subprocess.check_output(['gh', 'release', *args])
+
+          def assets():
+              release = json.loads(gh('view', tag, '--json', 'assets,isDraft,tagName'))
+              if release['isDraft'] or release['tagName'] != tag:
+                  raise ValueError('Expected a published release')
+              result = {}
+              for a in release['assets']:
+                  name = a['name']
+                  if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+-]*', name) or a['state'] != 'uploaded':
+                      raise ValueError('Unexpected or incomplete asset')
+                  result[name] = a['digest']
+              return result
+
+          def digest(path):
+              with path.open('rb') as f:
+                  return hashlib.file_digest(f, 'sha256').hexdigest()
+
+          manifest = pathlib.Path('SHA256SUMS')
+          original = assets()
+          names = sorted(set(original) - {manifest.name})
+          if not names:
+              raise ValueError('Upload assets before publishing the release')
+          gh('download', tag, '--dir', 'files')
+          lines = []
+          for name in names:
+              value = digest(pathlib.Path('files') / name)
+              if original[name] != 'sha256:' + value:
+                  raise ValueError('Digest mismatch for ' + name)
+              lines.append(f'{value}  {name}\n')
+          manifest.write_text(''.join(lines), encoding='ascii')
+          if assets() != original:
+              raise ValueError('Release changed during verification')
+          if manifest.name not in original:
+              gh('upload', tag, manifest.name)
+          original[manifest.name] = 'sha256:' + digest(manifest)
+          if assets() != original:
+              raise ValueError('Release or manifest mismatch. Review assets manually.')
+          print(f'Verified {len(names)} assets for {tag}')
