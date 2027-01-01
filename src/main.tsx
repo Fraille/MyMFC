@@ -9,7 +9,7 @@ import {
   combined,
 } from "./Devices";
 import { Analytics } from "./Analytics";
-import { version } from "../package.json";
+import { version, betaVersion } from "../package.json";
 import { Features, readLayout, automaticHome, fullLayout, type Layout, type Feature } from "./Features";
 import { Updates, useUpdates } from "./Updates";
 import { Notifications } from "./Notifications";
@@ -594,11 +594,11 @@ function App() {
           }
           onClick={() => changes.current?.showModal()}
         >
-          <span>v{version.split("-")[0]}</span> {updates.result ? "NEW" : version.includes("-rc.") ? "RC" : version.includes("-dev.") ? "DEV" : ""}
+          <span>v{version.split("-")[0]}</span> {updates.result ? "NEW" : version === betaVersion ? "BETA" : version.includes("-rc.") ? "RC" : version.includes("-dev.") ? "DEV" : ""}
         </button>
         <dialog ref={changes}>
           <header>
-            <h2>MyMFC · {version}</h2>
+            <h2>MyMFC · {version === betaVersion ? "1.0.0 Beta" : version}</h2>
             <button onClick={() => changes.current?.close()}>Close</button>
           </header>
           {updates.result && (
@@ -606,6 +606,7 @@ function App() {
               View {updates.result} on GitHub
             </button>
           )}
+          <p>1.0.0 Beta · Public testing build. Use disposable wallet accounts only.</p>
           <p>0.9.3 · Preview now includes release candidates. Review release notes and follow download progress in Settings → Updates.</p>
           <p>0.9.2 · Customize the sidebar and start page in Settings → Appearance. Update checks and notifications are on by default.</p>
           {linux && <p>0.9.1 · Signed updates, hardware monitoring and tray controls.</p>}

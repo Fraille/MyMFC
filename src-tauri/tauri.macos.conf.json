@@ -1,5 +1,5 @@
 {
-  "version": "0.9.3-dev.1",
+  "version": "1.0.0-dev.1",
   "bundle": {
     "targets": ["app"],
     "icon": ["icons/icon.icns", "icons/icon.png"],

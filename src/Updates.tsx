@@ -1,4 +1,4 @@
-import { version } from "../package.json";
+import { version, betaVersion } from "../package.json";
 import { useState, useEffect } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { Panel } from "./panels";
@@ -127,7 +127,7 @@ export function Updates({
       }
     >
       <fieldset className="rows" disabled={!!s.busy}>
-        <small>Installed · {version}</small>
+        <small>Installed · {version}{version === betaVersion && " (Beta)"}</small>
         <label className="pair">
           Update channel
           <select
