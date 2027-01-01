@@ -3,6 +3,7 @@
   "version": "1.0.1-dev.1",
   "betaVersion": "1.0.1-dev.1",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",

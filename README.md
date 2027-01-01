@@ -12,7 +12,7 @@
 <p>
   <a href="https://github.com/Fraille/MyMFC/releases"><img src="https://img.shields.io/github/v/release/Fraille/MyMFC?include_prereleases&style=flat-square&label=preview&color=2fe0e8&labelColor=111318" alt="Preview release" /></a>
   <a href="#download"><img src="https://img.shields.io/badge/platforms-Windows%2011%20%7C%20Ubuntu%20%7C%20macOS%20ARM64-111318?style=flat-square&labelColor=1c2128" alt="Platforms" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Fraille%20S.A.L.%201.0-2fe0e8?style=flat-square&labelColor=111318" alt="License: Fraille S.A.L. 1.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2fe0e8?style=flat-square&labelColor=111318" alt="License: MIT" /></a>
   <a href="https://fraille.com/feedback/mymfc"><img src="https://img.shields.io/badge/feedback-fraille.com-111318?style=flat-square&labelColor=1c2128" alt="Feedback" /></a>
 </p>
 
@@ -106,7 +106,8 @@ The setup script checks MSVC, Windows 11 SDK, WebView2, Git, Node LTS, and stabl
 
 ## License
 
-MyMFC is licensed under the **Fraille Source Available License (Fraille S.A.L.) Version 1.0**.
+MyMFC is licensed under the [MIT License](LICENSE).
+
 Copyright (c) 2026 Roman Filipenko, operating under the Fraille brand.
 
-Source code is publicly available for transparency, inspection, testing, and security verification; unauthorized modification, reuse, and redistribution are restricted. See [`LICENSE`](LICENSE) for full terms and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for third-party component licenses.
+Third-party components retain their respective licenses. See [Third-party notices](THIRD_PARTY_NOTICES.md).
