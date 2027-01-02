@@ -1,6 +1,6 @@
 # MyMFC User & Feature Guide
 
-Detailed feature reference, operational notes, and Windows build/run instructions for MyMFC (`1.0.2`). See [README](../README.md) for the project overview and download links.
+MyMFC is an all-in-one desktop app for MFCoin 2.0. Choose the tools you need to manage your wallet, mine MFC, and explore the network. This guide covers `1.0.2`. See [README](../README.md) for the project overview and download links.
 
 ## Choose your layout
 

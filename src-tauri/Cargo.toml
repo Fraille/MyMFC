@@ -3,6 +3,7 @@ name = "mymfc"
 version = "1.0.2"
 edition = "2024"
 authors = ["Fraille"]
+description = "All-in-one desktop app for MFCoin 2.0"
 license = "MIT"
 
 [build-dependencies]

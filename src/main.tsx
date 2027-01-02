@@ -1315,7 +1315,7 @@ function App() {
                     <small>About and licenses</small>
                   </summary>
                   <pre>
-                    {[appLicense, notices, minerLicense, coinLicense, licenses].join("\n\n")}
+                    {["MyMFC · All-in-one desktop app for MFCoin 2.0", appLicense, notices, minerLicense, coinLicense, licenses].join("\n\n")}
                   </pre>
                 </details>
               </section>

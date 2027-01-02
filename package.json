@@ -3,6 +3,7 @@
   "version": "1.0.2",
   "betaVersion": "1.0.2",
   "private": true,
+  "description": "All-in-one desktop app for MFCoin 2.0",
   "license": "MIT",
   "type": "module",
   "scripts": {

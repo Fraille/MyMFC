@@ -5,8 +5,9 @@
 <h1>MyMFC</h1>
 
 <p>
-  <strong>Independent desktop wallet, network explorer, and mining manager for MFCoin 2.0</strong><br />
-  Built by <a href="https://fraille.com">Fraille</a> for Windows 11 x64, Ubuntu amd64, and Apple Silicon.
+  <strong>The All-in-One Desktop App for MFCoin 2.0</strong><br />
+  Manage your wallet, mine MFC, and explore the network in one place.<br />
+  Independently developed by <a href="https://fraille.com">Fraille</a> for Windows 11 x64, Ubuntu amd64, and Apple Silicon.
 </p>
 
 <p>

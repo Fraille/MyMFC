@@ -275,7 +275,7 @@ Section -Finish
   ${EndIf}
 SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${Core} "Wallet, analytics, mining controls and Start menu shortcut."
+  !insertmacro MUI_DESCRIPTION_TEXT ${Core} "All-in-one desktop app for MFCoin 2.0. Includes a wallet, network explorer, mining controls and a Start menu shortcut."
   !insertmacro MUI_DESCRIPTION_TEXT ${Desktop} "Add a MyMFC shortcut to this desktop."
   !insertmacro MUI_DESCRIPTION_TEXT ${Mining} "Download and verify the unsigned MFC node, CUDA miner and chain specification. Requires internet. No mining starts."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
