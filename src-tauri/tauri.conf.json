@@ -32,6 +32,8 @@
       "nsis"
     ],
     "publisher": "Fraille",
+    "shortDescription": "All-in-one desktop app for MFCoin 2.0",
+    "longDescription": "Manage your wallet, mine MFC, and explore the MFCoin 2.0 network in one app developed independently by Fraille.",
     "license": "MIT",
     "icon": [
       "icons/icon.ico",
