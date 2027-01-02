@@ -40,11 +40,11 @@
 ---
 
 > [!WARNING]
-> **Windows and Ubuntu miners using MyMFC 1.0.0 Beta must upgrade before Mainnet block #632,700.** At the [ASERT transition](https://mf.life/alerts/#mainnet-asert-title), the old 1.10.2 mining components will follow an incompatible chain. Mining may appear to continue, but those blocks will no longer earn Mainnet rewards.
+> **Windows and Ubuntu miners using MyMFC 1.0.0 must upgrade before Mainnet block #632,700.** At the [ASERT transition](https://mf.life/alerts/#mainnet-asert-title), the old 1.10.2 mining components will follow an incompatible chain. Mining may appear to continue, but those blocks will no longer earn Mainnet rewards.
 >
-> Stop mining and [install MyMFC 1.0.1 Beta](https://github.com/Fraille/MyMFC/releases/tag/v1.0.1-dev.1) or newer. On Windows, update the mining components through Setup. On Ubuntu, also install the separate [mymfc-mining 1.10.4 package](https://github.com/Fraille/MyMFC/releases/download/v1.0.1-dev.1/mymfc-mining_1.10.4-1_amd64.deb). Open **Settings → Mining components → Verify files** and confirm verification succeeds before resuming. If the old node ran past activation and cannot sync, see the official recovery instructions linked above.
+> Stop mining and [install MyMFC 1.0.1](https://github.com/Fraille/MyMFC/releases/tag/v1.0.1-dev.1) or newer. On Windows, update the mining components through Setup. On Ubuntu, also install the separate [mymfc-mining 1.10.4 package](https://github.com/Fraille/MyMFC/releases/download/v1.0.1-dev.1/mymfc-mining_1.10.4-1_amd64.deb). Open **Settings → Mining components → Verify files** and confirm verification succeeds before resuming. If the old node ran past activation and cannot sync, see the official recovery instructions linked above.
 >
-> Wallet-only users need no action for ASERT. MyMFC 1.0.0 Beta on Apple Silicon already includes compatible node 0.2.2.
+> Wallet-only users need no action for ASERT. MyMFC 1.0.0 on Apple Silicon already includes compatible node 0.2.2.
 
 > [!NOTE]
 > MyMFC is currently in early development, so occasional bugs and rough edges are expected. For experimental local wallets, please use test accounts while independent security review is pending. Feedback and bug reports are welcome via [GitHub Issues](https://github.com/Fraille/MyMFC/issues) or [fraille.com/feedback/mymfc](https://fraille.com/feedback/mymfc).
